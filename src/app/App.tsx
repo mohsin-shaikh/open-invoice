@@ -8,6 +8,7 @@ import { Dashboard } from "../dashboard/Dashboard"
 import { colorScheme } from "../theme/colorScheme"
 import { CreateInvoice } from "../invoices/pages/CreateInvoice"
 import { EditInvoice } from "../invoices/pages/EditInvoice"
+import { CopyInvoice } from "../invoices/pages/CopyInvoice"
 import { InvoiceList } from "../invoices/pages/InvoiceList"
 import { NotFound, Root } from "./Root"
 
@@ -18,6 +19,7 @@ const routes = [
       { index: true, element: <Dashboard /> },
       { path: "invoices", element: <InvoiceList /> },
       { path: "invoices/new", element: <CreateInvoice /> },
+      { path: "invoices/:id/copy", element: <CopyInvoice /> },
       { path: "invoices/:id", element: <EditInvoice /> },
       { path: "clients", element: <ClientList /> },
       { path: "clients/new", element: <CreateClient /> },

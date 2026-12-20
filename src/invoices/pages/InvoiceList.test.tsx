@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from "@testing-library/react"
 import { describe, expect, test, vi } from "vitest"
-import { renderApp, seed } from "../../test/app"
+import { renderApp, savedInvoices, seed } from "../../test/app"
 
 const numbers = () =>
   within(screen.getByRole("table"))
@@ -88,6 +88,44 @@ describe("invoice list", () => {
 
     await user.click(screen.getByRole("button", { name: "Mark paid INV-0001" }))
     await waitFor(() => expect(pill("INV-0001")).toBe("Paid"))
+  })
+
+  test("copies an invoice into a new draft", async () => {
+    await seed(
+      {
+        number: "INV-0001",
+        toName: "Globex",
+        toEmail: "ap@globex.example",
+        currency: "EUR",
+        status: "sent",
+        items: [
+          { id: crypto.randomUUID(), description: "Design", quantity: 2, rate: 100 },
+          { id: crypto.randomUUID(), description: "Build", quantity: 1, rate: 500 },
+        ],
+        taxRate: 0.2,
+        discount: 20,
+        notes: "Net 30",
+      },
+      { number: "INV-0002", toName: "Initech", status: "draft" },
+    )
+    const { user } = await renderApp()
+
+    await user.click(screen.getByRole("link", { name: "Copy INV-0001" }))
+
+    expect(await screen.findByRole("heading", { level: 2, name: "Copy invoice INV-0001" })).toBeTruthy()
+    expect((screen.getByRole("textbox", { name: "Invoice number" }) as HTMLInputElement).value).toBe("INV-0003")
+
+    await user.click(screen.getByRole("button", { name: "Create copy" }))
+    expect(await screen.findByText("Invoice copied")).toBeTruthy()
+
+    const saved = await savedInvoices()
+    expect(saved.map((invoice) => invoice.number).sort()).toEqual(["INV-0001", "INV-0002", "INV-0003"])
+    const copy = saved.find((invoice) => invoice.number === "INV-0003")!
+    expect(copy.status).toBe("draft")
+    expect(copy.toName).toBe("Globex")
+    expect(copy.currency).toBe("EUR")
+    expect(copy.notes).toBe("Net 30")
+    expect(copy.items.map((item) => item.description)).toEqual(["Design", "Build"])
   })
 
   test("exports the invoices on screen as CSV", async () => {

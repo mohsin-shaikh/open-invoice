@@ -172,6 +172,9 @@ function InvoiceList() {
                           <Button render={<Link to={`/invoices/${invoice.id}`} />}>
                             <RowLabel text="Edit" context={invoice.number} />
                           </Button>
+                          <Button render={<Link to={`/invoices/${invoice.id}/copy`} />}>
+                            <RowLabel text="Copy" context={invoice.number} />
+                          </Button>
                           {invoice.status === "draft" && (
                             <Button
                               disabled={marking === invoice.id}
