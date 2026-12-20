@@ -14,7 +14,7 @@ flowchart LR
     File[("invoices.db<br/>File System Access")]
     Bridge["Agent bridge: window.agent<br/>snapshot · query · act<br/>(src/agent/agent.ts)"]
     Approval["Approval dialog<br/>(askPerson, for deletes)"]
-    Box["Assistant box (dev only)<br/>src/assistant/AssistantBox.tsx"]
+    Box["Assistant chat panel (dev only)<br/>AssistantPanel.tsx + chat.ts"]
     Runner["Runner<br/>checks the plan, runs it step by step<br/>(runner.ts, plan.ts, page.ts)"]
     Planner["Needle planner + app tools<br/>(needle/planner.ts, needle/tools.ts)"]
     subgraph Worker["Web Worker (needle.worker.ts)"]
@@ -58,10 +58,19 @@ on anything marked `data-agent-confirm`, such as deleting an invoice, wait for t
 (`askPerson`). No caller, the assistant included, can skip it, because the check lives in the
 bridge's `allow`. In dev builds the bridge is also on `window.agent`.
 
-**Assistant box (dev only).** `src/assistant/AssistantBox.tsx` appears at the bottom of every page
-with `?assistant` in the address. It starts loading Needle when the page is idle, shows progress,
-load and warm-up times, threads and cross-origin isolation, and after each command the time in the
-model and tokens per second. When a reply can't be used, it shows why and the raw reply.
+**Assistant chat panel (dev only).** `src/assistant/AssistantPanel.tsx` is a chat docked on the
+right of every page, turned on with `?assistant` in the address. `Root.tsx` renders it next to the
+routed page, not inside it, so changing pages never unmounts it, and it collapses to a round button
+in the corner (Escape or the arrow button; the choice is kept in `localStorage`). On wide screens
+the page makes room for it; below 64rem it lies over the page. The conversation lives in
+`src/assistant/chat.ts`, a store outside React: a command keeps running while the panel is
+collapsed or the runner changes pages, Stop ends it before its plan runs, and the last 60 messages
+are kept in `localStorage` across reloads (a run cut off by a reload reads as stopped). Each reply
+can open to show the steps that ran, the time and tokens per second, and, when a reply couldn't be
+used, why and the raw replies. The footer shows Needle's load progress, device, threads and
+cross-origin isolation. The worker is a module-level singleton (`model.ts`) that starts loading when
+the page is idle, so it's warmed up once per visit. The panel is marked `data-agent-hidden`, so
+the planner reads the page, never the chat.
 
 **Worker and runtime.** Needle runs in a Web Worker (`src/assistant/needle/needle.worker.ts`), so
 the page never waits on it. On first use it downloads Cactus Compute's `needle3.cact` archive and
@@ -102,14 +111,14 @@ that program for an MCP client. `?relay=off` stops the port search.
 ```mermaid
 sequenceDiagram
   actor P as Person
-  participant AB as Assistant box
+  participant AB as Chat panel
   participant R as Runner
   participant Pl as Needle planner
   participant W as Worker (Needle 3)
   participant B as window.agent
   participant App as App + store
 
-  P->>AB: types the command, presses Run
+  P->>AB: types the command, presses Enter
   AB->>R: runCommand(command)
   R->>B: snapshot()
   B-->>R: components on the page
@@ -126,7 +135,7 @@ sequenceDiagram
   B->>App: fills the form and saves
   App-->>App: store writes invoices.db
   R-->>AB: Done
-  AB-->>P: "Done." with time, turns and tokens/s
+  AB-->>P: "Done.", and the steps, time and tokens/s under it
 ```
 
 A delete goes the same way, except that `act` stops at the delete step until the person answers

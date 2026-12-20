@@ -55,9 +55,12 @@ npm run dev
 # open http://localhost:5173/?assistant
 ```
 
-A command box appears at the bottom of every page (dev builds only; `?assistant=off` hides it
-again). Needle starts downloading once the page is idle, or when you click into the box, and shows
-its progress. A command typed before it's ready waits for it, and says so.
+A chat panel docks on the right of every page (dev builds only; `?assistant=off` hides it again).
+It collapses to a round button with Escape or its arrow button, and keeps the conversation across
+pages and reloads. Needle starts downloading once the page is idle, or when you click into the
+message box, and the panel's footer shows its progress. A command sent before it's ready waits for
+it, and says so. Under each reply, "Ran N steps" (or "Why") opens the steps, the timing and the
+raw model replies.
 
 It runs in a Web Worker on the CPU (WebAssembly, fp32) by default. The port's author measured about
 55 tokens/s there against about 15 on WebGPU, where decoding one token at a time is bound by kernel
@@ -67,7 +70,7 @@ launches. `?assistant=webgpu` switches to WebGPU (fp16 where the GPU has it) to 
 The dev and preview servers send the cross-origin isolation headers (`Cross-Origin-Opener-Policy:
 same-origin`, `Cross-Origin-Embedder-Policy: require-corp`), so the CPU path runs on up to 4
 WebAssembly threads. `ISOLATION=off npm run dev` turns them off. If the threads fail to start, the
-box restarts Needle on one thread and remembers that for the browser. A production host would need
+app restarts Needle on one thread and remembers that for the browser. A production host would need
 the same two headers, and onnxruntime-web's `ort.webgpu.bundle.min.mjs` served next to the worker,
 since its threads start from that file.
 
