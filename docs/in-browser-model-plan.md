@@ -1,6 +1,6 @@
 # Plan: a small model in the browser that drives the app
 
-Status: phase 1 (the spike) built and scored on 2026-12-20. **The model is now Needle 3**, which scored 35 of 42 end to end; Gemma 3 270M scored 0 of 42 and was removed. Code in `src/assistant/`, harness, results and how to run it in `eval/README.md`. Written 2026-12-20.
+Status: phase 1 (the spike) built and scored on 2026-12-20. **The model is now Needle 3**, which scored 35 of 42 end to end; Gemma 3 270M scored 0 of 42 and was removed. Code in `src/assistant/`, harness, results and how to run it in `eval/README.md`. Written 2026-12-20. How the built parts fit together, with diagrams: [architecture.md](architecture.md).
 
 ## Update, 2026-12-20: Needle 3 replaces Gemma 3 270M
 
