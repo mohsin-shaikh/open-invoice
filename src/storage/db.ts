@@ -120,7 +120,7 @@ export function openInvoiceDb(SQL: SqlJsStatic, bytes?: Uint8Array) {
     }
     if (version > schemaVersion) {
       throw new NotAnInvoiceDatabase(
-        "This file was made by a newer version of the invoice builder.",
+        "This file was made by a newer version of the Open Invoice.",
       )
     }
     if (version < schemaVersion) {

@@ -1,6 +1,6 @@
 # open-invoice
 
-An invoice builder that people and agents can drive through the same page.
+An Open Invoice that people and agents can drive through the same page.
 
 - [How it all fits together](docs/architecture.md): the in-browser assistant, Needle 3, the agent bridge, the WebMCP relay and the eval, with diagrams.
 - [In-browser model plan](docs/in-browser-model-plan.md)

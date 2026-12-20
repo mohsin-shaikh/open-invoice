@@ -27,7 +27,7 @@ function NavBar() {
         <h1 className="brand">
           <Link to="/">
             <LogoIcon />
-            Invoice builder
+            Open Invoice
           </Link>
         </h1>
         {store && (

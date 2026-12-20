@@ -29,7 +29,7 @@ describe("navbar", () => {
     expect(window.location.pathname).toBe(`/invoices/${invoice.id}`)
     expect(current()).toEqual(["Invoices"])
 
-    await user.click(screen.getByRole("link", { name: "Invoice builder" }))
+    await user.click(screen.getByRole("link", { name: "Open Invoice" }))
     expect(current()).toEqual(["Dashboard"])
   })
 
