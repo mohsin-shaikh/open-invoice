@@ -19,19 +19,23 @@ const tool = (
 export const TOOLS: ToolSchema[] = [
   tool(
     "create_invoice",
-    "Create a new invoice for a client, with an optional first line item.",
+    "Create, make or bill a new invoice for a client, with its first line item. Use it whenever a request names a client to invoice or bill, like \"invoice for Acme, logo 5000\" or \"bill Acme 5000 for design\".",
     {
       client: text("Client name"),
       description: text("What the line item is for"),
-      quantity: number("How many, or hours"),
-      rate: number("Price per unit or hour"),
+      quantity: number("How many, or hours. 1 when only a price is given"),
+      rate: number("Price, amount or cost per unit or hour. A lone amount is the rate"),
     },
     ["client"],
   ),
   tool(
     "add_line_item",
-    "Add a line item to the invoice that's open.",
-    { description: text("What it's for"), quantity: number("How many"), rate: number("Price per unit") },
+    "Add another line item to the invoice that's already open. For a new invoice for a client, use create_invoice.",
+    {
+      description: text("What it's for"),
+      quantity: number("How many. 1 when only a price is given"),
+      rate: number("Price, amount or cost per unit. A lone amount is the rate"),
+    },
     ["description"],
   ),
   tool("set_tax", "Set the tax rate on the invoice that's open.", { percent: number("Tax in percent, like 18") }, ["percent"]),
@@ -84,15 +88,23 @@ export type Cursor = {
   labels: string[]
   // Line items on the invoice form, and whether the first one is still empty.
   items: number
-  // An invoice started by create_invoice in this reply, not saved yet.
+  // An invoice started in this plan, not saved yet.
   creating: boolean
   firstItemFree: boolean
+  // The person's words, for amounts and a client name the model left out.
+  command: string
+  // A new invoice was started in this plan, so another one isn't started for later calls.
+  madeInvoice: boolean
+  // Descriptions of the line items this plan added.
+  added: string[]
+  // Calls that couldn't do anything from where the plan was, and why.
+  notes: string[]
 }
 
-export function startCursor(page: PageContext): Cursor {
+export function startCursor(page: PageContext, command = ""): Cursor {
   const labels = page.labels.map((line) => line.slice(0, line.lastIndexOf(":")))
   const items = labels.filter((label) => /^Item \d+ description$/.test(label)).length
-  return { path: page.path, labels, items, creating: false, firstItemFree: false }
+  return { path: page.path, labels, items, creating: false, firstItemFree: false, command, madeInvoice: false, added: [], notes: [] }
 }
 
 const onForm = (cursor: Cursor) => cursor.path === "/invoices/new" || cursor.path === "/invoices/:id"
@@ -117,11 +129,76 @@ function goTo(cursor: Cursor, page: "dashboard" | "invoices" | "clients"): PlanS
 }
 
 // Ends an invoice that create_invoice started, once the calls that fill it are done.
-function finishCreate(cursor: Cursor): PlanStep[] {
+export function finishCreate(cursor: Cursor): PlanStep[] {
   if (!cursor.creating) return []
   cursor.creating = false
   cursor.path = "/invoices"
   return [press("Create invoice")]
+}
+
+const amount = String.raw`(?:₹|\$|€|£|rs\.?\s*|inr\s*|usd\s*|eur\s*)?(\d[\d,]*(?:\.\d+)?)`
+const toNumber = (raw: string) => Number(raw.replace(/,/g, ""))
+
+// Amounts in the person's words: "3 x 120", "2 at 50" or "5 @ 10" give quantity and rate; a lone
+// amount is the rate. Invoice numbers, percentages, days and counted units don't count as amounts.
+export function amountsIn(command: string): { quantity?: number; rate?: number } {
+  const pair = command.match(new RegExp(String.raw`\b(\d+(?:\.\d+)?)\s*(?:x|×|\*|@|at)\s*` + amount, "i"))
+  if (pair) return { quantity: toNumber(pair[1]), rate: toNumber(pair[2]) }
+  const found = [...command.matchAll(new RegExp(amount, "gi"))].filter((match) => {
+    const before = command.slice(0, match.index)
+    const after = command.slice(match.index + match[0].length)
+    return !/inv-?\s*0*$/i.test(before) && !/^\s*(%|percent|days?|weeks?|months?|hours?|hrs?|h\b|units?|pcs|pieces|items?)/i.test(after)
+  })
+  const counted = /\d\s*(hours?|hrs?|h\b|units?|pcs|pieces|items?)/i.test(command)
+  return found.length === 1 && !counted ? { quantity: 1, rate: toNumber(found[0][1]) } : {}
+}
+
+// The client a command names, for a line item asked for with no invoice open: "invoice for Acme,
+// logo 5000" or "bill Acme 5000 for logo".
+export function clientIn(command: string): string | undefined {
+  // Not case-insensitive: after the first word, only capitalised words belong to the name.
+  const match = command.match(/\b(?:[Ii]nvoice|[Ii]nvocie|[Bb]ill|[Cc]harge)\s+(?:[Ff]or\s+|[Tt]o\s+)?([A-Za-z][\w&.'-]*(?:\s+[A-Z][\w&.'-]*)*)/)
+  const name = match?.[1].replace(/[.,]+$/, "")
+  if (!name || /^(a|an|the|me|my|this|that|it|for|to|of|new|one)$/i.test(name)) return undefined
+  return name
+}
+
+// A line item's amounts: the model's, unless it left the rate out, as a small model often does
+// with "logo 5000" (it reads 5000 as the quantity). Then the person's own words decide.
+function itemAmounts(cursor: Cursor, args: Record<string, unknown>) {
+  const quantity = value(args, "quantity")
+  const rate = value(args, "rate")
+  if (rate !== undefined && rate !== "") return { quantity, rate }
+  const said = amountsIn(cursor.command)
+  if (said.rate === undefined) return { quantity, rate }
+  return { quantity: said.quantity, rate: said.rate }
+}
+
+// For a call that needs an invoice when none is open: starts a new one, named for the client the
+// command gives, if any. Only one per plan.
+function startInvoice(cursor: Cursor, call: string): PlanStep[] | undefined {
+  if (cursor.madeInvoice) {
+    cursor.notes.push(`${call}: the new invoice is already done, and there's no invoice open.`)
+    return undefined
+  }
+  const steps: PlanStep[] = []
+  if (cursor.path !== "/" && cursor.path !== "/invoices") steps.push(...goTo(cursor, "invoices"))
+  steps.push(press("New invoice"))
+  cursor.path = "/invoices/new"
+  cursor.items = 1
+  cursor.creating = true
+  cursor.madeInvoice = true
+  cursor.firstItemFree = true
+  const client = clientIn(cursor.command)
+  if (client) steps.push(set("Client name", client))
+  return steps
+}
+
+// Steps for a call that changes the open invoice, starting one first when none is open.
+function onInvoice(cursor: Cursor, call: string, fill: () => PlanStep[]): PlanStep[] {
+  if (onForm(cursor)) return fill()
+  const start = startInvoice(cursor, call)
+  return start ? [...start, ...fill()] : []
 }
 
 function lineItem(cursor: Cursor, args: Record<string, unknown>): PlanStep[] {
@@ -135,8 +212,8 @@ function lineItem(cursor: Cursor, args: Record<string, unknown>): PlanStep[] {
     n = ++cursor.items
   }
   const description = value(args, "description")
-  const quantity = value(args, "quantity")
-  const rate = value(args, "rate")
+  if (description !== undefined) cursor.added.push(String(description).trim().toLowerCase())
+  const { quantity, rate } = itemAmounts(cursor, args)
   if (description !== undefined) steps.push(set(`Item ${n} description`, description))
   if (quantity !== undefined) steps.push(set(`Item ${n} quantity`, quantity))
   if (rate !== undefined) steps.push(set(`Item ${n} rate`, rate))
@@ -151,16 +228,30 @@ export class UnknownCall extends Error {}
 export function stepsFor(call: ToolCall, cursor: Cursor): PlanStep[] {
   const args = call.arguments
   const steps: PlanStep[] = []
-  if (cursor.creating && !fieldCalls.has(call.name) && call.name !== "save_invoice") steps.push(...finishCreate(cursor))
+  // A line item that came first already started this new invoice: fill it in, don't start another.
+  const joining = call.name === "create_invoice" && cursor.creating
+  if (cursor.creating && !joining && !fieldCalls.has(call.name) && call.name !== "save_invoice") steps.push(...finishCreate(cursor))
 
   switch (call.name) {
     case "create_invoice": {
+      if (joining || cursor.madeInvoice) {
+        if (!cursor.creating) {
+          cursor.notes.push("create_invoice: a new invoice is already made for this request.")
+          return steps
+        }
+        const client = value(args, "client")
+        if (client !== undefined && client !== "") steps.push(set("Client name", client))
+        const description = String(value(args, "description") ?? "").trim().toLowerCase()
+        const hasItem = description !== "" && !cursor.added.includes(description)
+        return hasItem ? [...steps, ...lineItem(cursor, args)] : steps
+      }
       if (cursor.path === "/invoices/:id" || (cursor.path !== "/" && cursor.path !== "/invoices" && cursor.path !== "/invoices/new"))
         steps.push(...goTo(cursor, "invoices"))
       if (cursor.path !== "/invoices/new") steps.push(press("New invoice"))
       cursor.path = "/invoices/new"
       cursor.items = 1
       cursor.creating = true
+      cursor.madeInvoice = true
       steps.push(set("Client name", value(args, "client") ?? ""))
       const hasItem = ["description", "quantity", "rate"].some((key) => value(args, key) !== undefined)
       cursor.firstItemFree = !hasItem
@@ -171,9 +262,9 @@ export function stepsFor(call: ToolCall, cursor: Cursor): PlanStep[] {
       return steps
     }
     case "add_line_item":
-      return onForm(cursor) ? [...steps, ...lineItem(cursor, args)] : steps
+      return [...steps, ...onInvoice(cursor, call.name, () => lineItem(cursor, args))]
     case "set_tax":
-      return onForm(cursor) ? [...steps, set("Tax rate", value(args, "percent") ?? 0)] : steps
+      return [...steps, ...onInvoice(cursor, call.name, () => [set("Tax rate", value(args, "percent") ?? 0)])]
     case "set_currency": {
       // The dashboard's currency only shows when invoices use more than one.
       if (!onForm(cursor) && cursor.path !== "/") steps.push(...goTo(cursor, "dashboard"))
@@ -181,13 +272,19 @@ export function stepsFor(call: ToolCall, cursor: Cursor): PlanStep[] {
     }
     case "set_due_date": {
       const days = Number(value(args, "days_from_today"))
-      return onForm(cursor) && Number.isFinite(days) ? [...steps, set("Due date", { inDays: Math.round(days) })] : steps
+      if (!Number.isFinite(days)) {
+        cursor.notes.push("set_due_date: days_from_today must be a number.")
+        return steps
+      }
+      return [...steps, ...onInvoice(cursor, call.name, () => [set("Due date", { inDays: Math.round(days) })])]
     }
     case "set_discount":
-      return onForm(cursor) ? [...steps, set("Discount", value(args, "amount") ?? 0)] : steps
+      return [...steps, ...onInvoice(cursor, call.name, () => [set("Discount", value(args, "amount") ?? 0)])]
     case "save_invoice":
       if (cursor.creating) return [...steps, ...finishCreate(cursor)]
-      return cursor.path === "/invoices/:id" ? [...steps, press("Save changes")] : steps
+      if (cursor.path === "/invoices/:id") return [...steps, press("Save changes")]
+      if (!cursor.madeInvoice) cursor.notes.push("save_invoice: no invoice is open to save.")
+      return steps
     case "open_invoice": {
       const number = invoiceNumber(args.number)
       if (cursor.path === "/" && cursor.labels.includes(`Open ${number}`)) {
@@ -226,7 +323,11 @@ export function stepsFor(call: ToolCall, cursor: Cursor): PlanStep[] {
 // All the calls of one reply, plus closing an invoice that was started but not saved. A call that
 // names a function or page we don't have is skipped, not fatal, so one odd call doesn't sink the
 // rest of the reply.
-export function stepsForCalls(calls: ToolCall[], cursor: Cursor): { steps: PlanStep[]; skipped: string[] } {
+export function stepsForCalls(
+  calls: ToolCall[],
+  cursor: Cursor,
+  { finish = true }: { finish?: boolean } = {},
+): { steps: PlanStep[]; skipped: string[] } {
   const steps: PlanStep[] = []
   const skipped: string[] = []
   for (const call of calls) {
@@ -237,5 +338,5 @@ export function stepsForCalls(calls: ToolCall[], cursor: Cursor): { steps: PlanS
       skipped.push(error.message)
     }
   }
-  return { steps: [...steps, ...finishCreate(cursor)], skipped }
+  return { steps: finish ? [...steps, ...finishCreate(cursor)] : steps, skipped }
 }

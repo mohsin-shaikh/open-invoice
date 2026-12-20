@@ -17,7 +17,7 @@ make a second invoice.
 
 | File | What it does |
 | --- | --- |
-| `commands.json` | The plan's 14 test commands plus one from trying the app (adding a client with an address), each in 3 wordings (45 runs). Each has a start page, the expected plan (plus accepted alternatives), Needle's ideal calls, and the end state the app must reach. |
+| `commands.json` | The plan's 14 test commands plus three from trying the app (adding a client with an address, and two line items asked for with no invoice open, like "invoice for Acme, logo design 5000"), each in 3 wordings (51 runs). Each has a start page, the expected plan (plus accepted alternatives), Needle's ideal calls, and the end state the app must reach. |
 | `pages.json` | The labels on each start page, taken from the real app. The Node run uses it in place of a page. A test fails when a label changes, so the tools can't drift from the UI. |
 | `run-model.ts` | **Plan score**, in Node on the CPU, greedy decoding. Writes `results/<model>-<time>.json` (git ignores `results/`). |
 | `needle-node.ts` | Loads Needle 3 on onnxruntime-node, downloading and caching its files in `eval/.cache/needle3`. |
@@ -34,7 +34,7 @@ the first run downloads Needle 3 from: the 35 MB archive and the 1.8 MB graph. I
 fp32 weights file (484 MB) from the archive into `eval/.cache/needle3` (git ignores it).
 
 ```sh
-npm run eval                                   # Needle 3, all 45 runs, prints the plan score
+npm run eval                                   # Needle 3, all 51 runs, prints the plan score
 npm run eval -- --rounds 1                     # one Needle turn per command, no follow-up
 npm run eval -- --case 2 --case 10             # some cases only
 npm run eval -- --show                         # print every raw model reply
@@ -75,7 +75,7 @@ the same two headers, and onnxruntime-web's `ort.webgpu.bundle.min.mjs` served n
 since its threads start from that file.
 
 After loading, Needle reads its instructions and tools once (the warm-up), so the first command
-doesn't pay for that. The box shows the load and warm-up times, the thread count and whether the
+doesn't pay for that. The panel shows the load and warm-up times, the thread count and whether the
 page is cross-origin isolated.
 
 The dev-only WebMCP relay looks for a local relay on ports 9333 to 9348 of `127.0.0.1` and `[::1]`,
@@ -83,7 +83,7 @@ and the console logs a failed WebSocket for each port when none is running. That
 `?relay=off` stops it for this browser (the relay then connects only when asked); `?relay=on`
 starts it again.
 
-After each command the box shows the total time, the turns, the time in the model and the decoding
+After each command the panel shows the total time, the turns, the time in the model and the decoding
 speed. When the model's reply can't be used, it shows why and the raw reply, and every run is
 logged to the console as `Assistant run`.
 
@@ -104,7 +104,9 @@ Needle 3's misses on that run:
 
 Changes since that run, which need a new run to score: `add_client` takes an address; a call to a
 function we don't have is skipped instead of failing the whole reply; the date line in the prompt
-no longer changes every minute; replies may run to 400 tokens instead of 256.
+no longer changes every minute; replies may run to 400 tokens instead of 256; a line item or tax,
+due date or discount with no invoice open starts a new one; a lone amount is the rate; the next
+round hears what couldn't be done; `create_invoice` and `add_line_item` have fuller descriptions.
 
 ## What the result decides (plan, section 5.4)
 

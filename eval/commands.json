@@ -1,5 +1,5 @@
 {
-  "about": "Phase 1 eval for the in-browser model (docs/in-browser-model-plan.md, section 5.2). Each case has a start page, two or three wordings, the expected plan (plus accepted alternatives), and the end state the app must reach. Start state for every case: client Initech, and invoices INV-0001 (Initech, USD), INV-0002 (Initech, EUR) and INV-0003 (Initech, USD). For Needle 3, which answers with function calls, needleCalls is the ideal call list for the case (used only by the needle-oracle check of the call-to-steps mapping).",
+  "about": "Phase 1 eval for the in-browser model (docs/in-browser-model-plan.md, section 5.2). Each case has a start page, two or three wordings, the expected plan (plus accepted alternatives), and the end state the app must reach. Start state for every case: client Initech, and invoices INV-0001 (Initech, USD), INV-0002 (Initech, EUR) and INV-0003 (Initech, USD). Cases 16 and 17 ask for a line item with no invoice open: the app starts a new one. For Needle 3, which answers with function calls, needleCalls is the ideal call list for the case (used only by the needle-oracle check of the call-to-steps mapping).",
   "cases": [
     {
       "id": 1,
@@ -663,6 +663,181 @@
             "name": "Acme",
             "email": "info@therateacme.com",
             "address": "dummy"
+          }
+        }
+      ]
+    },
+    {
+      "id": 16,
+      "start": "/",
+      "wordings": [
+        "invoice for Acme, logo design 5000",
+        "bill Acme 5000 for logo design",
+        "Make Acme an invoice for logo design, ₹5,000"
+      ],
+      "expected": {
+        "steps": [
+          {
+            "ref": "New invoice",
+            "action": "press"
+          },
+          {
+            "ref": "Client name",
+            "action": "setValue",
+            "args": [
+              "Acme"
+            ]
+          },
+          {
+            "ref": "Item 1 description",
+            "action": "setValue",
+            "args": [
+              "logo design"
+            ]
+          },
+          {
+            "ref": "Item 1 quantity",
+            "action": "setValue",
+            "args": [
+              1
+            ]
+          },
+          {
+            "ref": "Item 1 rate",
+            "action": "setValue",
+            "args": [
+              5000
+            ]
+          },
+          {
+            "ref": "Create invoice",
+            "action": "press"
+          }
+        ]
+      },
+      "alternatives": [
+        {
+          "steps": [
+            {
+              "ref": "New invoice",
+              "action": "press"
+            },
+            {
+              "ref": "Client name",
+              "action": "setValue",
+              "args": [
+                "Acme"
+              ]
+            },
+            {
+              "ref": "Item 1 description",
+              "action": "setValue",
+              "args": [
+                "logo design"
+              ]
+            },
+            {
+              "ref": "Item 1 rate",
+              "action": "setValue",
+              "args": [
+                5000
+              ]
+            },
+            {
+              "ref": "Create invoice",
+              "action": "press"
+            }
+          ]
+        }
+      ],
+      "check": {
+        "newInvoice": {
+          "toName": "Acme",
+          "items": [
+            {
+              "description": "logo design",
+              "quantity": 1,
+              "rate": 5000
+            }
+          ]
+        }
+      },
+      "needleCalls": [
+        {
+          "name": "create_invoice",
+          "arguments": {
+            "client": "Acme",
+            "description": "logo design",
+            "quantity": 1,
+            "rate": 5000
+          }
+        }
+      ]
+    },
+    {
+      "id": 17,
+      "start": "/clients",
+      "wordings": [
+        "add a line item: logo design, 5000",
+        "add logo design at 5000",
+        "line item for logo design, 1 x 5000"
+      ],
+      "expected": {
+        "steps": [
+          {
+            "ref": "Invoices",
+            "action": "press"
+          },
+          {
+            "ref": "New invoice",
+            "action": "press"
+          },
+          {
+            "ref": "Item 1 description",
+            "action": "setValue",
+            "args": [
+              "logo design"
+            ]
+          },
+          {
+            "ref": "Item 1 quantity",
+            "action": "setValue",
+            "args": [
+              1
+            ]
+          },
+          {
+            "ref": "Item 1 rate",
+            "action": "setValue",
+            "args": [
+              5000
+            ]
+          },
+          {
+            "ref": "Create invoice",
+            "action": "press"
+          }
+        ]
+      },
+      "check": {
+        "newInvoice": {
+          "toName": "",
+          "items": [
+            {
+              "description": "logo design",
+              "quantity": 1,
+              "rate": 5000
+            }
+          ]
+        }
+      },
+      "needleCalls": [
+        {
+          "name": "add_line_item",
+          "arguments": {
+            "description": "logo design",
+            "quantity": 1,
+            "rate": 5000
           }
         }
       ]

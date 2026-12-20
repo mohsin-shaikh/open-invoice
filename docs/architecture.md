@@ -88,11 +88,19 @@ defines app-level tools (`create_invoice`, `add_line_item`, `set_tax`, `set_curr
 `go_to_page`) and turns each call into bridge steps for the page it's on. For example, `add_client`
 on the dashboard becomes: press "New client", set "Name", "Email" and "Address", press "Add
 client". The model only picks the tool and pulls out the values; the steps are always ours.
+A call that needs an open invoice (`add_line_item`, `set_tax`, `set_due_date`, `set_discount`)
+starts a new one when none is open, named for a client the command gives ("invoice for Acme …",
+"bill Acme …"), and once per command. When the model leaves a line item's rate out, the command's
+own words decide: a lone amount is the rate with quantity 1, and "3 x 120" or "3 at 120" give
+both (`amountsIn` and `clientIn` in `tools.ts`).
 
-**Rounds loop.** `needle/planner.ts` asks Needle once, then again with what's done ("Already done:
-… If that covers it, call no function."), for up to 3 rounds. It stops when a round adds nothing
-new. Repeated calls are dropped, and calls like `create_invoice` count once per command, so a
-second round can't make a second invoice. A call for a function that doesn't exist is skipped.
+**Rounds loop.** `needle/planner.ts` asks Needle once, then again with what's done and what
+couldn't be done and why ("Already done: … Couldn't do: … If that covers it, call no function."),
+for up to 3 rounds. It stops when a round adds nothing new; a call that only differs by empty
+arguments (`rate: null`) counts as a repeat. Calls like `create_invoice` count once per command, so a
+second round can't make a second invoice, and a new invoice stays open until the last round, so a
+later round's line item goes on it. A call for a function that doesn't exist is skipped. When
+nothing could be done, the answer says why.
 
 **Runner.** `src/assistant/runner.ts` reads the page (`snapshot`, cut to labels by `page.ts`),
 gets a plan from the planner, checks it (`plan.ts`: at most 20 steps, at most one delete, dates and
@@ -145,7 +153,7 @@ the approval dialog. If they say no, the run ends and the model doesn't get anot
 
 ```mermaid
 flowchart LR
-  Cmds["eval/commands.json<br/>15 commands × 3 wordings"]
+  Cmds["eval/commands.json<br/>17 commands × 3 wordings"]
   Pages["eval/pages.json<br/>labels of each start page"]
   RunModel["npm run eval<br/>eval/run-model.ts"]
   NodeNeedle["Needle 3 on onnxruntime-node<br/>eval/needle-node.ts<br/>(files in eval/.cache)"]
