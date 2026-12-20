@@ -62,8 +62,23 @@ its progress. A command typed before it's ready waits for it, and says so.
 It runs in a Web Worker on the CPU (WebAssembly, fp32) by default. The port's author measured about
 55 tokens/s there against about 15 on WebGPU, where decoding one token at a time is bound by kernel
 launches. `?assistant=webgpu` switches to WebGPU (fp16 where the GPU has it) to compare;
-`?assistant` switches back. The CPU path uses one thread unless the page is cross-origin isolated:
-`ASSISTANT_THREADS=1 npm run dev` turns that on (it isn't checked against the WebMCP relay yet).
+`?assistant` switches back.
+
+The dev and preview servers send the cross-origin isolation headers (`Cross-Origin-Opener-Policy:
+same-origin`, `Cross-Origin-Embedder-Policy: require-corp`), so the CPU path runs on up to 4
+WebAssembly threads. `ISOLATION=off npm run dev` turns them off. If the threads fail to start, the
+box restarts Needle on one thread and remembers that for the browser. A production host would need
+the same two headers, and onnxruntime-web's `ort.webgpu.bundle.min.mjs` served next to the worker,
+since its threads start from that file.
+
+After loading, Needle reads its instructions and tools once (the warm-up), so the first command
+doesn't pay for that. The box shows the load and warm-up times, the thread count and whether the
+page is cross-origin isolated.
+
+The dev-only WebMCP relay looks for a local relay on ports 9333 to 9348 of `127.0.0.1` and `[::1]`,
+and the console logs a failed WebSocket for each port when none is running. That's harmless.
+`?relay=off` stops it for this browser (the relay then connects only when asked); `?relay=on`
+starts it again.
 
 After each command the box shows the total time, the turns, the time in the model and the decoding
 speed. When the model's reply can't be used, it shows why and the raw reply, and every run is

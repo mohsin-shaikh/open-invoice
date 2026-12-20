@@ -11,16 +11,19 @@ import type { Planner } from "./runner"
 export type ModelState =
   | { status: "idle" }
   | { status: "loading"; percent: number }
-  | { status: "ready"; device: DevicePath; loadMs: number; threads: number }
+  | { status: "warming" }
+  | { status: "ready"; device: DevicePath; loadMs: number; warmMs: number; threads: number; isolated: boolean }
   | { status: "failed"; error: string }
 
-type Pending = { resolve: (text: string) => void; reject: (error: Error) => void }
+type Pending = { resolve: (text: string) => void; reject: (error: Error) => void; message: Record<string, unknown> }
 
 // One model reply: how long the worker spent on it, and what it cost.
 export type ReplyLog = { ms: number; stats?: CompleteStats }
 
 // Remembers a WebGPU failure on this device, so the next visit goes straight to the CPU path.
 const avoidKey = "assistant:needle-3:avoid-webgpu"
+// Remembers that several WASM threads failed to start, so the next start uses one.
+const singleThreadKey = "assistant:needle-3:single-thread"
 
 class AssistantModel {
   state: ModelState = { status: "idle" }
@@ -58,9 +61,18 @@ class AssistantModel {
     this.set({ status: "loading", percent: 0 })
     // Keep the files cached even when the browser is short on space.
     void navigator.storage?.persist?.()
+    this.start()
+  }
+
+  private start() {
     this.worker = new Worker(new URL("./needle/needle.worker.ts", import.meta.url), { type: "module" })
     this.worker.onmessage = ({ data }: MessageEvent<NeedleReply>) => this.receive(data)
-    this.worker.postMessage({ type: "load", device: assistantDevice(), avoidWebGpu: localStorage.getItem(avoidKey) === "1" })
+    this.worker.postMessage({
+      type: "load",
+      device: assistantDevice(),
+      avoidWebGpu: localStorage.getItem(avoidKey) === "1",
+      singleThread: localStorage.getItem(singleThreadKey) === "1",
+    })
   }
 
   // Starts loading when the browser is idle after the app opens.
@@ -75,8 +87,9 @@ class AssistantModel {
     this.load()
     const id = this.nextId++
     return new Promise<string>((resolve, reject) => {
-      this.pending.set(id, { resolve, reject })
-      this.worker!.postMessage({ type: "complete", id, system, tools, query })
+      const message = { type: "complete", system, tools, query }
+      this.pending.set(id, { resolve, reject, message })
+      this.worker!.postMessage({ ...message, id })
     })
   }
 
@@ -90,7 +103,24 @@ class AssistantModel {
       case "progress":
         return this.set({ status: "loading", percent: message.percent })
       case "ready":
-        return this.set({ status: "ready", device: message.device, loadMs: message.loadMs, threads: message.threads })
+        return this.set({
+          status: "ready",
+          device: message.device,
+          loadMs: message.loadMs,
+          warmMs: message.warmMs,
+          threads: message.threads,
+          isolated: message.isolated,
+        })
+      case "warming":
+        return this.set({ status: "warming" })
+      case "threads-failed":
+        // Start again on one thread; pending requests carry over to the new worker.
+        console.warn("Assistant: WASM threads failed to start, using one thread.", message.error)
+        localStorage.setItem(singleThreadKey, "1")
+        this.worker?.terminate()
+        this.start()
+        for (const [id, { message: request }] of this.pending) this.worker!.postMessage({ ...request, id })
+        return
       case "webgpu-failed":
         localStorage.setItem(avoidKey, "1")
         return console.warn("Assistant: WebGPU failed, using the CPU instead.", message.error)

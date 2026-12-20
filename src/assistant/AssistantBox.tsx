@@ -11,8 +11,10 @@ function modelLine(state: ModelState, name: string, size: string) {
       return `${name} loads in the background (about ${size} the first time).`
     case "loading":
       return `Getting the assistant ready, ${state.percent}%`
+    case "warming":
+      return `Warming up ${name}…`
     case "ready":
-      return `${name} is ready, on ${deviceName(state)}. Loaded in ${(state.loadMs / 1000).toFixed(1)} s.`
+      return `${name} is ready, on ${deviceName(state)}. Loaded in ${(state.loadMs / 1000).toFixed(1)} s, warmed up in ${(state.warmMs / 1000).toFixed(1)} s.`
     case "failed":
       return `The assistant couldn't load: ${state.error}`
   }
@@ -20,7 +22,8 @@ function modelLine(state: ModelState, name: string, size: string) {
 
 function deviceName(state: Extract<ModelState, { status: "ready" }>) {
   if (state.device !== "wasm") return "WebGPU"
-  return `the CPU, ${state.threads} thread${state.threads === 1 ? "" : "s"}`
+  const isolation = state.isolated ? "cross-origin isolated" : "not cross-origin isolated"
+  return `the CPU, ${state.threads} thread${state.threads === 1 ? "" : "s"} (${isolation})`
 }
 
 // What the model's replies cost: turns, time in the model, and decoding speed.
@@ -69,7 +72,7 @@ function AssistantBox() {
     abort.current = new AbortController()
     const started = performance.now()
     model.takeLog()
-    if (model.getState().status !== "ready") setLine("Waiting for Needle to finish loading…")
+    if (model.getState().status !== "ready") setLine("Waiting for Needle to finish loading and warming up…")
     try {
       const result = await runCommand(text, {
         bridge: agent,

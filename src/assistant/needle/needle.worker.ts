@@ -10,15 +10,18 @@ import { parseCact, recordBytes } from "./cact"
 import { ARCHIVE_URLS, fetchFirst, graphUrls } from "./files"
 import { NeedleModel, type CompleteStats, type SessionLike, type TensorCtor, type ToolSchema } from "./model"
 import { Tokenizer } from "./tokenizer"
+import { systemPrompt, TOOLS } from "./tools"
 import { buildWeights, type Manifest } from "./weights"
 
 export type NeedleRequest =
-  | { type: "load"; device: "cpu" | "webgpu"; avoidWebGpu: boolean }
+  | { type: "load"; device: "cpu" | "webgpu"; avoidWebGpu: boolean; singleThread: boolean }
   | { type: "complete"; id: number; system: string; tools: ToolSchema[]; query: string }
 
 export type NeedleReply =
   | { type: "progress"; percent: number }
-  | { type: "ready"; device: DevicePath; loadMs: number; threads: number }
+  | { type: "ready"; device: DevicePath; loadMs: number; warmMs: number; threads: number; isolated: boolean }
+  | { type: "warming" }
+  | { type: "threads-failed"; error: string }
   | { type: "webgpu-failed"; error: string }
   | { type: "load-failed"; error: string }
   | { type: "reply"; id: number; text: string; ms: number; stats?: CompleteStats }
@@ -27,9 +30,20 @@ export type NeedleReply =
 const post = (message: NeedleReply) => self.postMessage(message)
 const CACHE = "needle3-a27b28c"
 let model: NeedleModel | undefined
+// Requests that arrive while loading wait for it, and run one at a time: the model keeps a cache
+// between calls, so two at once would share it.
+let queue: Promise<unknown> = Promise.resolve()
+const enqueue = <T>(work: () => Promise<T>) => {
+  const next = queue.then(work, work)
+  queue = next.catch(() => undefined)
+  return next
+}
 
-// Several WASM threads need a cross-origin isolated page (COOP and COEP headers); otherwise one.
-const threads = () => (self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 1) : 1)
+// Several WASM threads need a cross-origin isolated page (COOP and COEP headers, which the dev
+// server sends); otherwise one. Capped at 4: past that, a model this small gains little.
+let singleThread = false
+const threads = () =>
+  self.crossOriginIsolated && !singleThread ? Math.max(1, Math.min(4, navigator.hardwareConcurrency || 1)) : 1
 
 async function download(urls: string[], onProgress?: (fraction: number) => void): Promise<Uint8Array> {
   const cache = await caches.open(CACHE).catch(() => undefined)
@@ -91,13 +105,20 @@ async function load(device: DevicePath) {
   return new NeedleModel(session as unknown as SessionLike, ort.Tensor as unknown as TensorCtor, tokenizer, cact.config.engram_slots)
 }
 
-self.onmessage = async ({ data }: MessageEvent<NeedleRequest>) => {
+self.onmessage = ({ data }: MessageEvent<NeedleRequest>) => {
+  void enqueue(() => handle(data))
+}
+
+async function handle(data: NeedleRequest) {
   if (data.type === "load") {
     const started = performance.now()
+    singleThread = data.singleThread
     let device: DevicePath = data.device === "webgpu" && !data.avoidWebGpu ? await pickDevice() : "wasm"
     try {
       model = await load(device)
     } catch (error) {
+      // onnxruntime fixes its thread count when it first starts, so the page restarts this worker.
+      if (device === "wasm" && threads() > 1) return post({ type: "threads-failed", error: String(error) })
       if (device === "wasm") return post({ type: "load-failed", error: String(error) })
       post({ type: "webgpu-failed", error: String(error) })
       device = "wasm"
@@ -107,7 +128,21 @@ self.onmessage = async ({ data }: MessageEvent<NeedleRequest>) => {
         return post({ type: "load-failed", error: String(again) })
       }
     }
-    post({ type: "ready", device, loadMs: Math.round(performance.now() - started), threads: device === "wasm" ? threads() : 0 })
+    const loaded = performance.now()
+    post({ type: "warming" })
+    try {
+      await model.warm(systemPrompt(new Date()), TOOLS)
+    } catch (error) {
+      return post({ type: "load-failed", error: `Warm-up failed: ${String(error)}` })
+    }
+    post({
+      type: "ready",
+      device,
+      loadMs: Math.round(loaded - started),
+      warmMs: Math.round(performance.now() - loaded),
+      threads: device === "wasm" ? threads() : 0,
+      isolated: self.crossOriginIsolated,
+    })
     return
   }
   if (!model) return post({ type: "reply-failed", id: data.id, error: "Needle 3 isn't loaded." })

@@ -27,14 +27,20 @@ function webmcpRelay(): Plugin {
   }
 }
 
-// ASSISTANT_THREADS=1 npm run dev makes the page cross-origin isolated, so the assistant's model
-// can use several WebAssembly threads. Off by default: it changes what other pages and frames the
-// app can load, and hasn't been checked against the WebMCP relay.
-const isolated = process.env.ASSISTANT_THREADS
-  ? { "Cross-Origin-Opener-Policy": "same-origin", "Cross-Origin-Embedder-Policy": "credentialless" }
-  : undefined
+// Cross-origin isolation, so the assistant's model can use several WebAssembly threads
+// (SharedArrayBuffer). The app loads nothing from other origins without CORS, and the WebMCP
+// relay's frame is a blob URL, which inherits the page's policy. A production host needs the same
+// two headers on the page and its scripts. ISOLATION=off npm run dev turns them off.
+const isolation =
+  process.env.ISOLATION === "off"
+    ? undefined
+    : { "Cross-Origin-Opener-Policy": "same-origin", "Cross-Origin-Embedder-Policy": "require-corp" }
 
 export default defineConfig({
   plugins: [react(), webmcpRelay()],
-  server: { port: 5173, strictPort: true, headers: isolated },
+  server: { port: 5173, strictPort: true, headers: isolation },
+  preview: { headers: isolation },
+  // onnxruntime-web starts its WASM threads from its own file (ort.webgpu.bundle.min.mjs, next to
+  // import.meta.url). Pre-bundled into .vite/deps, that file isn't there, so serve it as it ships.
+  optimizeDeps: { exclude: ["onnxruntime-web"] },
 })

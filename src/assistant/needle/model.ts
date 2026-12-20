@@ -113,8 +113,14 @@ export class NeedleModel {
     state.value.dispose?.()
   }
 
+  // Reads the system line and tools into the cache and runs a couple of decode steps, so the
+  // first real command only pays for its own words.
+  async warm(system: string, tools: ToolSchema[]) {
+    await this.complete(system, tools, "hello", 2)
+  }
+
   // The model's raw reply (from <think> on) to one query with these tools.
-  async complete(system: string, tools: ToolSchema[], query: string): Promise<string> {
+  async complete(system: string, tools: ToolSchema[], query: string, maxNewTokens = MAX_NEW_TOKENS): Promise<string> {
     const key = system + JSON.stringify(tools)
     const started = performance.now()
     const prefixCached = this.cached?.key === key
@@ -140,7 +146,7 @@ export class NeedleModel {
       const token = out.length === 0 ? this.ids.think : argmax(logits)
       out.push(token)
       if (this.ids.stops.has(token)) break
-      if (out.length >= MAX_NEW_TOKENS) {
+      if (out.length >= maxNewTokens) {
         cutOff = true
         break
       }
