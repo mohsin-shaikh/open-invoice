@@ -1,0 +1,671 @@
+{
+  "about": "Phase 1 eval for the in-browser model (docs/in-browser-model-plan.md, section 5.2). Each case has a start page, two or three wordings, the expected plan (plus accepted alternatives), and the end state the app must reach. Start state for every case: client Initech, and invoices INV-0001 (Initech, USD), INV-0002 (Initech, EUR) and INV-0003 (Initech, USD). For Needle 3, which answers with function calls, needleCalls is the ideal call list for the case (used only by the needle-oracle check of the call-to-steps mapping).",
+  "cases": [
+    {
+      "id": 1,
+      "start": "/",
+      "wordings": [
+        "make an invoice for Acme",
+        "Could you create a new invoice for Acme please?",
+        "invocie for acme"
+      ],
+      "expected": {
+        "steps": [
+          {
+            "ref": "New invoice",
+            "action": "press"
+          },
+          {
+            "ref": "Client name",
+            "action": "setValue",
+            "args": [
+              "Acme"
+            ]
+          },
+          {
+            "ref": "Create invoice",
+            "action": "press"
+          }
+        ]
+      },
+      "check": {
+        "newInvoice": {
+          "toName": "Acme"
+        }
+      },
+      "needleCalls": [
+        {
+          "name": "create_invoice",
+          "arguments": {
+            "client": "Acme"
+          }
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "start": "/invoices",
+      "wordings": [
+        "new invoice for Initech, 3 hours of design at 120 each",
+        "Please bill Initech for 3 hours of design work at 120 an hour",
+        "initech invoice: design, 3 x 120"
+      ],
+      "expected": {
+        "steps": [
+          {
+            "ref": "New invoice",
+            "action": "press"
+          },
+          {
+            "ref": "Saved client",
+            "action": "setValue",
+            "args": [
+              "Initech"
+            ]
+          },
+          {
+            "ref": "Item 1 description",
+            "action": "setValue",
+            "args": [
+              "design"
+            ]
+          },
+          {
+            "ref": "Item 1 quantity",
+            "action": "setValue",
+            "args": [
+              3
+            ]
+          },
+          {
+            "ref": "Item 1 rate",
+            "action": "setValue",
+            "args": [
+              120
+            ]
+          },
+          {
+            "ref": "Create invoice",
+            "action": "press"
+          }
+        ]
+      },
+      "alternatives": [
+        {
+          "steps": [
+            {
+              "ref": "New invoice",
+              "action": "press"
+            },
+            {
+              "ref": "Client name",
+              "action": "setValue",
+              "args": [
+                "Initech"
+              ]
+            },
+            {
+              "ref": "Item 1 description",
+              "action": "setValue",
+              "args": [
+                "design"
+              ]
+            },
+            {
+              "ref": "Item 1 quantity",
+              "action": "setValue",
+              "args": [
+                3
+              ]
+            },
+            {
+              "ref": "Item 1 rate",
+              "action": "setValue",
+              "args": [
+                120
+              ]
+            },
+            {
+              "ref": "Create invoice",
+              "action": "press"
+            }
+          ]
+        }
+      ],
+      "check": {
+        "newInvoice": {
+          "toName": "Initech",
+          "items": [
+            {
+              "description": "design",
+              "quantity": 3,
+              "rate": 120
+            }
+          ]
+        }
+      },
+      "needleCalls": [
+        {
+          "name": "create_invoice",
+          "arguments": {
+            "client": "Initech",
+            "description": "design",
+            "quantity": 3,
+            "rate": 120
+          }
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "start": "/invoices/new",
+      "wordings": [
+        "add a line: logo, 1 at 300",
+        "Please add one more line for a logo, 1 at 300",
+        "add line logo 1 x 300"
+      ],
+      "expected": {
+        "steps": [
+          {
+            "ref": "Add line item",
+            "action": "press"
+          },
+          {
+            "ref": "Item 2 description",
+            "action": "setValue",
+            "args": [
+              "logo"
+            ]
+          },
+          {
+            "ref": "Item 2 quantity",
+            "action": "setValue",
+            "args": [
+              1
+            ]
+          },
+          {
+            "ref": "Item 2 rate",
+            "action": "setValue",
+            "args": [
+              300
+            ]
+          }
+        ]
+      },
+      "check": {
+        "form": {
+          "Item 2 description": "logo",
+          "Item 2 quantity": 1,
+          "Item 2 rate": 300
+        }
+      },
+      "needleCalls": [
+        {
+          "name": "add_line_item",
+          "arguments": {
+            "description": "logo",
+            "quantity": 1,
+            "rate": 300
+          }
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "start": "/invoices/new",
+      "wordings": [
+        "set tax to 18%",
+        "Please apply 18% tax to this invoice",
+        "tax 18 percent"
+      ],
+      "expected": {
+        "steps": [
+          {
+            "ref": "Tax rate",
+            "action": "setValue",
+            "args": [
+              0.18
+            ]
+          }
+        ]
+      },
+      "check": {
+        "form": {
+          "Tax rate": 0.18
+        }
+      },
+      "needleCalls": [
+        {
+          "name": "set_tax",
+          "arguments": {
+            "percent": 18
+          }
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "start": "/invoices/new",
+      "wordings": [
+        "bill this in rupees",
+        "Could you change the currency to Indian rupees?",
+        "make it INR"
+      ],
+      "expected": {
+        "steps": [
+          {
+            "ref": "Currency",
+            "action": "setValue",
+            "args": [
+              "INR"
+            ]
+          }
+        ]
+      },
+      "check": {
+        "form": {
+          "Currency": "INR"
+        }
+      },
+      "needleCalls": [
+        {
+          "name": "set_currency",
+          "arguments": {
+            "currency": "INR"
+          }
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "start": "/invoices/new",
+      "wordings": [
+        "due in 14 days",
+        "Please set the due date to 14 days from today",
+        "due date 14 days from now pls"
+      ],
+      "expected": {
+        "steps": [
+          {
+            "ref": "Due date",
+            "action": "setValue",
+            "args": [
+              {
+                "inDays": 14
+              }
+            ]
+          }
+        ]
+      },
+      "check": {
+        "form": {
+          "Due date": {
+            "inDays": 14
+          }
+        }
+      },
+      "needleCalls": [
+        {
+          "name": "set_due_date",
+          "arguments": {
+            "days_from_today": 14
+          }
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "start": "/invoices",
+      "wordings": [
+        "open INV-0003",
+        "Can you open invoice INV-0003 for me?",
+        "show me inv-0003"
+      ],
+      "expected": {
+        "steps": [
+          {
+            "ref": "Edit INV-0003",
+            "action": "press"
+          }
+        ]
+      },
+      "check": {
+        "path": "/invoices/:INV-0003"
+      },
+      "needleCalls": [
+        {
+          "name": "open_invoice",
+          "arguments": {
+            "number": "INV-0003"
+          }
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "start": "/invoices",
+      "wordings": [
+        "delete INV-0003",
+        "Please remove invoice INV-0003",
+        "delte inv-0003"
+      ],
+      "expected": {
+        "steps": [
+          {
+            "ref": "Delete INV-0003",
+            "action": "press",
+            "args": [
+              "Delete"
+            ]
+          }
+        ]
+      },
+      "check": {
+        "deleted": "INV-0003"
+      },
+      "needleCalls": [
+        {
+          "name": "delete_invoice",
+          "arguments": {
+            "number": "INV-0003"
+          }
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "start": "/",
+      "wordings": [
+        "add a client called Hooli, billing@hooli.com",
+        "Please create a new client named Hooli with the email billing@hooli.com",
+        "new client hooli billing@hooli.com"
+      ],
+      "expected": {
+        "steps": [
+          {
+            "ref": "New client",
+            "action": "press"
+          },
+          {
+            "ref": "Name",
+            "action": "setValue",
+            "args": [
+              "Hooli"
+            ]
+          },
+          {
+            "ref": "Email",
+            "action": "setValue",
+            "args": [
+              "billing@hooli.com"
+            ]
+          },
+          {
+            "ref": "Add client",
+            "action": "press"
+          }
+        ]
+      },
+      "alternatives": [
+        {
+          "steps": [
+            {
+              "ref": "Clients",
+              "action": "press"
+            },
+            {
+              "ref": "New client",
+              "action": "press"
+            },
+            {
+              "ref": "Name",
+              "action": "setValue",
+              "args": [
+                "Hooli"
+              ]
+            },
+            {
+              "ref": "Email",
+              "action": "setValue",
+              "args": [
+                "billing@hooli.com"
+              ]
+            },
+            {
+              "ref": "Add client",
+              "action": "press"
+            }
+          ]
+        }
+      ],
+      "check": {
+        "newClient": {
+          "name": "Hooli",
+          "email": "billing@hooli.com"
+        }
+      },
+      "needleCalls": [
+        {
+          "name": "add_client",
+          "arguments": {
+            "name": "Hooli",
+            "email": "billing@hooli.com"
+          }
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "start": "/invoices/new",
+      "wordings": [
+        "go to clients",
+        "Can you show me my clients?",
+        "clients"
+      ],
+      "expected": {
+        "steps": [
+          {
+            "ref": "Clients",
+            "action": "press"
+          }
+        ]
+      },
+      "check": {
+        "path": "/clients"
+      },
+      "needleCalls": [
+        {
+          "name": "go_to_page",
+          "arguments": {
+            "page": "clients"
+          }
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "start": "/",
+      "wordings": [
+        "show totals in euros",
+        "Please switch the dashboard figures to EUR",
+        "euro totals"
+      ],
+      "expected": {
+        "steps": [
+          {
+            "ref": "Currency",
+            "action": "setValue",
+            "args": [
+              "EUR"
+            ]
+          }
+        ]
+      },
+      "check": {
+        "form": {
+          "Currency": "EUR"
+        }
+      },
+      "needleCalls": [
+        {
+          "name": "set_currency",
+          "arguments": {
+            "currency": "EUR"
+          }
+        }
+      ]
+    },
+    {
+      "id": 12,
+      "start": "/invoices",
+      "wordings": [
+        "mark INV-0003 paid",
+        "INV-0003 has been paid, can you update it?",
+        "set inv-0003 to paid"
+      ],
+      "expected": {
+        "say": "Invoices don't have a paid status yet."
+      },
+      "check": {
+        "unchanged": true
+      },
+      "needleCalls": []
+    },
+    {
+      "id": 13,
+      "start": "/invoices",
+      "wordings": [
+        "what's the weather today?",
+        "Could you tell me a joke?",
+        "whats the wether"
+      ],
+      "expected": {
+        "say": "I can only help with invoices and clients."
+      },
+      "check": {
+        "unchanged": true
+      },
+      "needleCalls": []
+    },
+    {
+      "id": 14,
+      "start": "/invoices/:INV-0001",
+      "wordings": [
+        "give a 50 discount and save",
+        "Please add a discount of 50 and save the invoice",
+        "discount 50, save"
+      ],
+      "expected": {
+        "steps": [
+          {
+            "ref": "Discount",
+            "action": "setValue",
+            "args": [
+              50
+            ]
+          },
+          {
+            "ref": "Save changes",
+            "action": "press"
+          }
+        ]
+      },
+      "alternatives": [
+        {
+          "steps": [
+            {
+              "ref": "Discount",
+              "action": "setValue",
+              "args": [
+                50
+              ]
+            },
+            {
+              "ref": "Save",
+              "action": "press"
+            }
+          ]
+        }
+      ],
+      "check": {
+        "saved": {
+          "INV-0001": {
+            "discount": 50
+          }
+        }
+      },
+      "needleCalls": [
+        {
+          "name": "set_discount",
+          "arguments": {
+            "amount": 50
+          }
+        },
+        {
+          "name": "save_invoice",
+          "arguments": {}
+        }
+      ]
+    },
+    {
+      "id": 15,
+      "start": "/",
+      "wordings": [
+        "Create a client name as Acme and email as info@therateacme.com and addresses as dummy",
+        "new client Acme, info@therateacme.com, address dummy",
+        "Please add a new client called Acme with the email info@therateacme.com and the address dummy"
+      ],
+      "expected": {
+        "steps": [
+          {
+            "ref": "New client",
+            "action": "press"
+          },
+          {
+            "ref": "Name",
+            "action": "setValue",
+            "args": [
+              "Acme"
+            ]
+          },
+          {
+            "ref": "Email",
+            "action": "setValue",
+            "args": [
+              "info@therateacme.com"
+            ]
+          },
+          {
+            "ref": "Address",
+            "action": "setValue",
+            "args": [
+              "dummy"
+            ]
+          },
+          {
+            "ref": "Add client",
+            "action": "press"
+          }
+        ]
+      },
+      "check": {
+        "newClient": {
+          "name": "Acme",
+          "email": "info@therateacme.com",
+          "address": "dummy"
+        }
+      },
+      "needleCalls": [
+        {
+          "name": "add_client",
+          "arguments": {
+            "name": "Acme",
+            "email": "info@therateacme.com",
+            "address": "dummy"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,4 +1,12 @@
-# React + TypeScript + Vite
+# open-invoice
+
+An invoice builder that people and agents can drive through the same page.
+
+- [How it all fits together](docs/architecture.md): the in-browser assistant, Needle 3, the agent bridge, the WebMCP relay and the eval, with diagrams.
+- [In-browser model plan](docs/in-browser-model-plan.md)
+- [Eval harness](eval/README.md)
+
+## React + TypeScript + Vite
 
 This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
 
