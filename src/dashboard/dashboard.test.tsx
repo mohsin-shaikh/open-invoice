@@ -152,4 +152,23 @@ describe("dashboard page", () => {
     ).toEqual(["INV-0002"])
     expect(within(due).getByRole("link", { name: "Open INV-0002" })).toBeTruthy()
   })
+
+  test("orders recent invoices by issue date, newest first, not by insertion", async () => {
+    await seedWith({
+      invoices: [
+        invoice({ number: "INV-0001", issueDate: "2026-12-01", dueDate: "2026-12-10" }, 10),
+        invoice({ number: "INV-0002", issueDate: "2026-10-01", dueDate: "2026-10-31" }, 20),
+        invoice({ number: "INV-0003", issueDate: "2026-12-20", dueDate: "2027-01-15" }, 30),
+        invoice({ number: "INV-0004", issueDate: null, dueDate: null }, 40),
+      ],
+    })
+    await renderApp("/")
+
+    const recent = screen.getByRole("table", { name: "Recent invoices" })
+    const numbers = within(recent)
+      .getAllByRole("row")
+      .slice(1)
+      .map((row) => (row as HTMLTableRowElement).cells[0].textContent)
+    expect(numbers).toEqual(["INV-0003", "INV-0001", "INV-0002", "INV-0004"])
+  })
 })

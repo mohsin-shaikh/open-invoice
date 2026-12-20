@@ -192,6 +192,13 @@
   text-align: end;
 }
 
+/* Dashboard cards are narrow: long client names truncate instead of forcing overflow. */
+.data-table .cell-truncate {
+  max-width: 12rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .stack {
   display: grid;
   gap: 1rem;
