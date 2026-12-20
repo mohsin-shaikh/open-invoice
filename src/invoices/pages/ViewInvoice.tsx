@@ -1,6 +1,7 @@
 import { Button } from "@ui-sdk/react/button"
 import { Link, useParams } from "react-router"
 import { InvoicePreview } from "../components/InvoicePreview"
+import { PaymentsSection } from "../components/PaymentsSection"
 import { useStore } from "../../storage/store"
 
 function ViewInvoice() {
@@ -34,6 +35,7 @@ function ViewInvoice() {
         </div>
       </div>
       <InvoicePreview invoice={invoice} />
+      <PaymentsSection invoice={invoice} />
     </div>
   )
 }

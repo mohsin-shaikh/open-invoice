@@ -32,11 +32,11 @@ describe("csv", () => {
     const rows = invoicesCsv([invoice]).replace(/^\uFEFF/, "").split("\r\n")
 
     expect(rows[0]).toBe(
-      "Number,Status,Client name,Client email,Currency,Issue date,Due date,Items,Subtotal,Discount,Tax rate,Tax,Total,Notes",
+      "Number,Status,Client name,Client email,Currency,Issue date,Due date,Items,Subtotal,Discount,Tax rate,Tax,Total,Paid,Balance due,Notes",
     )
     expect(rows[1]).toBe(
       '"INV-0001, ""reissue""",sent,"Acme, Inc.",ap@acme.example,EUR,2026-12-01,2026-12-31,' +
-        "Design work; Hosting,250,10,0.2,48,288,Pay by transfer",
+        "Design work; Hosting,250,10,0.2,48,288,0,288,Pay by transfer",
     )
     expect(rows).toHaveLength(2)
   })
@@ -47,6 +47,6 @@ describe("csv", () => {
     ])
       .replace(/^\uFEFF/, "")
       .split("\r\n")
-    expect(rows[1]).toBe("INV-0001,draft,,,USD,,,,0,0,0,0,0,")
+    expect(rows[1]).toBe("INV-0001,draft,,,USD,,,,0,0,0,0,0,0,0,")
   })
 })

@@ -789,12 +789,14 @@
   .navbar,
   .page-head,
   .editor,
+  .payments,
   [data-slot="toast-region"] {
     display: none;
   }
 
   /* The view page prints the invoice alone, with a document title instead. */
-  .view-page > .page-head {
+  .view-page > .page-head,
+  .print-hide {
     display: none;
   }
 

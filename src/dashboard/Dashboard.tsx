@@ -10,7 +10,15 @@ import {
 } from "@ui-sdk/react/select"
 import { useState } from "react"
 import { Link } from "react-router"
-import { nextNumber, currencies, formatDate, formatMoney, totals } from "../invoices/invoice"
+import {
+  balanceDue,
+  nextNumber,
+  currencies,
+  formatDate,
+  formatMoney,
+  paidAmount,
+  totals,
+} from "../invoices/invoice"
 import { RowLabel } from "../shared/RowLabel"
 import { useStore } from "../storage/store"
 import { MonthlyChart } from "./MonthlyChart"
@@ -56,7 +64,7 @@ function Dashboard() {
   const invoices = store.invoices.filter((invoice) => invoice.currency === currency)
   const stats = summary(invoices, today)
   const money = (value: number) => formatMoney(value, currency)
-  const late = overdue(invoices, today)
+  const late = overdue(invoices, today, store.paymentsFor)
   const recent = invoices
     .slice()
     .sort((a, b) =>
@@ -64,7 +72,7 @@ function Dashboard() {
       nextNumber([b.number]).localeCompare(nextNumber([a.number])),
     )
     .slice(0, 5)
-  const due = upcomingDue(invoices, today)
+  const due = upcomingDue(invoices, today, 5, store.paymentsFor)
   const year = isoDay(today).slice(0, 4)
   const others = used.length - 1
 
@@ -169,13 +177,20 @@ function Dashboard() {
             title="Coming due"
             empty="No due dates ahead."
             dateLabel="Due"
-            rows={due.map((invoice) => ({
-              id: invoice.id,
-              number: invoice.number,
-              client: invoice.toName,
-              date: formatDate(invoice.dueDate),
-              total: money(totals(invoice).total),
-            }))}
+            rows={due.map((invoice) => {
+              const payments = store.paymentsFor(invoice.id)
+              const paid = paidAmount(payments)
+              return {
+                id: invoice.id,
+                number: invoice.number,
+                client: invoice.toName,
+                date: formatDate(invoice.dueDate),
+                total:
+                  paid > 0
+                    ? `${money(balanceDue(invoice, payments))} of ${money(totals(invoice).total)}`
+                    : money(totals(invoice).total),
+              }
+            })}
           />
         </div>
       </div>

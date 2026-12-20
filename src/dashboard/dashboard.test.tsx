@@ -1,7 +1,7 @@
 import { screen, within } from "@testing-library/react"
 import { createAgent } from "@ui-sdk/react/agent"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
-import { blankInvoice, type Invoice } from "../invoices/invoice"
+import { blankInvoice, balanceDue, type Invoice } from "../invoices/invoice"
 import { renderApp, seedWith } from "../test/app"
 import { monthlyTotals, niceMax, overdue, summary, topClients, upcomingDue } from "./stats"
 
@@ -56,10 +56,12 @@ describe("dashboard figures", () => {
   })
 
   test("lists due dates from today on, soonest first", () => {
-    expect(upcomingDue(invoices, today).map((entry) => entry.dueDate)).toEqual([
-      "2026-12-28",
-      "2027-01-01",
-    ])
+    expect(
+      upcomingDue(
+        invoices.map((entry) => ({ ...entry, status: "sent" as const })),
+        today,
+      ).map((entry) => entry.dueDate),
+    ).toEqual(["2026-12-28", "2027-01-01"])
   })
 
   test("leaves paid invoices out of coming due", () => {
@@ -67,10 +69,22 @@ describe("dashboard figures", () => {
       { issueDate: "2026-12-02", dueDate: "2026-12-21", toName: "Globex", status: "paid" },
       300,
     )
-    expect(upcomingDue([paid, ...invoices], today).map((entry) => entry.dueDate)).toEqual([
+    const rest = invoices.map((entry) => ({ ...entry, status: "sent" as const }))
+    expect(upcomingDue([paid, ...rest], today).map((entry) => entry.dueDate)).toEqual([
       "2026-12-28",
       "2027-01-01",
     ])
+  })
+
+  test("leaves partly paid invoices in coming due for what is left", () => {
+    const partial = invoice(
+      { issueDate: "2026-12-02", dueDate: "2026-12-28", toName: "Globex", status: "sent" },
+      300,
+    )
+    const payments = [{ id: "p1", paidOn: "2026-12-10", amount: 100, method: "card", note: "" }]
+    const due = upcomingDue([partial], today, 5, (id) => (id === partial.id ? payments : []))
+    expect(due).toHaveLength(1)
+    expect(balanceDue(partial, payments)).toBe(200)
   })
 
   test("counts unpaid invoices past due with their total", () => {
@@ -145,8 +159,14 @@ describe("dashboard page", () => {
   test("lists recent invoices and what's coming due", async () => {
     await seedWith({
       invoices: [
-        invoice({ number: "INV-0001", issueDate: "2026-12-01", dueDate: "2026-12-10" }, 10),
-        invoice({ number: "INV-0002", issueDate: "2026-12-02", dueDate: "2027-01-05" }, 20),
+        invoice(
+          { number: "INV-0001", issueDate: "2026-12-01", dueDate: "2026-12-10", status: "sent" },
+          10,
+        ),
+        invoice(
+          { number: "INV-0002", issueDate: "2026-12-02", dueDate: "2027-01-05", status: "sent" },
+          20,
+        ),
       ],
     })
     await renderApp("/")
@@ -173,7 +193,12 @@ describe("dashboard page", () => {
           status: "sent",
           toName: "Late Pay",
         }, 120),
-        invoice({ number: "INV-0011", issueDate: "2026-12-02", dueDate: "2027-01-05" }, 20),
+        invoice({
+          number: "INV-0011",
+          issueDate: "2026-12-02",
+          dueDate: "2027-01-05",
+          status: "sent",
+        }, 20),
       ],
     })
     await renderApp("/")

@@ -12,7 +12,16 @@ import { Link } from "react-router"
 import { isoDay } from "../../dashboard/stats"
 import { DeleteInvoiceDialog } from "../components/DeleteInvoiceDialog"
 import { invoicesCsv } from "../csv"
-import { formatDate, formatMoney, statusLabel, totals, type InvoiceStatus } from "../invoice"
+import {
+  balanceDue,
+  formatDate,
+  formatMoney,
+  paidAmount,
+  settled,
+  statusLabel,
+  totals,
+  type InvoiceStatus,
+} from "../invoice"
 import { RowLabel } from "../../shared/RowLabel"
 import { useStore } from "../../storage/store"
 
@@ -23,8 +32,8 @@ const filters: { value: "all" | InvoiceStatus; label: string }[] = [
   { value: "paid", label: "Paid" },
 ]
 
-const isOverdue = (status: InvoiceStatus, dueDate: string | null, today: string) =>
-  status !== "paid" && dueDate !== null && dueDate < today
+const isOverdue = (paid: boolean, dueDate: string | null, today: string) =>
+  !paid && dueDate !== null && dueDate < today
 
 function InvoiceList() {
   const store = useStore()
@@ -48,9 +57,23 @@ function InvoiceList() {
     }
   }
 
+  const paymentsOf = (id: string) => store.paymentsFor(id)
+  const isPaid = (invoice: (typeof store.invoices)[number]) => settled(invoice, paymentsOf(invoice.id))
+  const isUnpaid = (invoice: (typeof store.invoices)[number]) =>
+    invoice.status !== "draft" && !isPaid(invoice)
+  const isPartlyPaid = (invoice: (typeof store.invoices)[number]) =>
+    isUnpaid(invoice) && paidAmount(paymentsOf(invoice.id)) > 0
+
+  const matchesFilter = (invoice: (typeof store.invoices)[number]) => {
+    if (filter === "all") return true
+    if (filter === "draft") return invoice.status === "draft"
+    if (invoice.status === "draft") return false
+    return filter === "paid" ? isPaid(invoice) : !isPaid(invoice)
+  }
+
   const shown = store.invoices.filter(
     (invoice) =>
-      (filter === "all" || invoice.status === filter) &&
+      matchesFilter(invoice) &&
       (!words ||
         invoice.number.toLowerCase().includes(words) ||
         invoice.toName.toLowerCase().includes(words) ||
@@ -66,7 +89,7 @@ function InvoiceList() {
           <Button
             onClick={() => {
               const url = URL.createObjectURL(
-                new Blob([invoicesCsv(shown)], { type: "text/csv;charset=utf-8" }),
+                new Blob([invoicesCsv(shown, store.paymentsFor)], { type: "text/csv;charset=utf-8" }),
               )
               const link = document.createElement("a")
               link.href = url
@@ -151,7 +174,7 @@ function InvoiceList() {
                       <td>{formatDate(invoice.issueDate)}</td>
                       <td>
                         {formatDate(invoice.dueDate)}
-                        {isOverdue(invoice.status, invoice.dueDate, today) && (
+                        {isOverdue(isPaid(invoice), invoice.dueDate, today) && (
                           <span className="overdue-note">Overdue</span>
                         )}
                       </td>
@@ -159,15 +182,35 @@ function InvoiceList() {
                         <span
                           className="status-pill"
                           data-status={
-                            isOverdue(invoice.status, invoice.dueDate, today)
+                            isOverdue(isPaid(invoice), invoice.dueDate, today)
                               ? "overdue"
-                              : invoice.status
+                              : isPaid(invoice)
+                                ? "paid"
+                                : isPartlyPaid(invoice)
+                                  ? "partial"
+                                  : invoice.status
                           }
                         >
-                          {statusLabel(invoice.status)}
+                          {isPaid(invoice)
+                            ? "Paid"
+                            : isPartlyPaid(invoice)
+                              ? "Partly paid"
+                              : statusLabel(invoice.status)}
                         </span>
                       </td>
-                      <td className="num">{formatMoney(totals(invoice).total, invoice.currency)}</td>
+                      <td className="num">
+                        {isPartlyPaid(invoice) ? (
+                          <>
+                            {formatMoney(balanceDue(invoice, paymentsOf(invoice.id)), invoice.currency)}
+                            <span className="muted">
+                              {" "}
+                              of {formatMoney(totals(invoice).total, invoice.currency)}
+                            </span>
+                          </>
+                        ) : (
+                          formatMoney(totals(invoice).total, invoice.currency)
+                        )}
+                      </td>
                       <td>
                         <div className="row-actions">
                           <Button render={<Link to={`/invoices/${invoice.id}/view`} />}>
@@ -187,7 +230,7 @@ function InvoiceList() {
                               <RowLabel text="Mark sent" context={invoice.number} />
                             </Button>
                           )}
-                          {invoice.status !== "paid" && (
+                          {invoice.status !== "paid" && !isPaid(invoice) && (
                             <Button
                               disabled={marking === invoice.id}
                               onClick={() => setStatus(invoice, "paid")}
@@ -195,7 +238,7 @@ function InvoiceList() {
                               <RowLabel text="Mark paid" context={invoice.number} />
                             </Button>
                           )}
-                          {invoice.status === "paid" && (
+                          {invoice.status === "paid" && !isPartlyPaid(invoice) && (
                             <Button
                               disabled={marking === invoice.id}
                               onClick={() => setStatus(invoice, "sent")}

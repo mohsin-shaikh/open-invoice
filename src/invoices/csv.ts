@@ -1,4 +1,4 @@
-import { totals, type Invoice, type LineItem } from "./invoice"
+import { balanceDue, paidAmount, totals, type Invoice, type LineItem, type Payment } from "./invoice"
 
 export function csvCell(value: string | number | null) {
   const text = value == null ? "" : String(value)
@@ -11,7 +11,10 @@ export function csvRow(values: (string | number | null)[]) {
 
 export const itemText = (item: LineItem) => item.description
 
-export function invoicesCsv(invoices: Invoice[]) {
+export function invoicesCsv(
+  invoices: Invoice[],
+  paymentsFor: (invoiceId: string) => Payment[] = () => [],
+) {
   const header = [
     "Number",
     "Status",
@@ -26,11 +29,14 @@ export function invoicesCsv(invoices: Invoice[]) {
     "Tax rate",
     "Tax",
     "Total",
+    "Paid",
+    "Balance due",
     "Notes",
   ]
   const round = (value: number) => Math.round(value * 100) / 100
   const rows = invoices.map((invoice) => {
     const money = totals(invoice)
+    const payments = paymentsFor(invoice.id)
     return [
       invoice.number,
       invoice.status,
@@ -45,6 +51,8 @@ export function invoicesCsv(invoices: Invoice[]) {
       invoice.taxRate,
       round(money.tax),
       round(money.total),
+      round(paidAmount(payments)),
+      round(balanceDue(invoice, payments)),
       invoice.notes,
     ]
   })

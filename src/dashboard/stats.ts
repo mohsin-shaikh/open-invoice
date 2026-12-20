@@ -1,4 +1,10 @@
-import { totals, type Invoice } from "../invoices/invoice"
+import {
+  balanceDue,
+  settled,
+  totals,
+  type Invoice,
+  type Payment,
+} from "../invoices/invoice"
 
 export type Month = { key: string; label: string; total: number; count: number }
 
@@ -74,18 +80,41 @@ export function summary(invoices: Invoice[], today: Date) {
 
 export type Overdue = { count: number; total: number }
 
-export function overdue(invoices: Invoice[], today: Date): Overdue {
-  const day = isoDay(today)
-  const late = invoices.filter(
-    (invoice) => invoice.status !== "paid" && invoice.dueDate !== null && invoice.dueDate < day,
-  )
-  return { count: late.length, total: late.reduce((sum, invoice) => sum + totals(invoice).total, 0) }
+// Unpaid means balance due above zero, so partly paid invoices count for what is left.
+export function outstanding(invoice: Invoice, payments: Payment[] = []) {
+  return invoice.status !== "draft" && !settled(invoice, payments)
 }
 
-export function upcomingDue(invoices: Invoice[], today: Date, limit = 5) {
+export function overdue(
+  invoices: Invoice[],
+  today: Date,
+  paymentsFor: (invoiceId: string) => Payment[] = () => [],
+): Overdue {
+  const day = isoDay(today)
+  const late = invoices.filter(
+    (invoice) => outstanding(invoice, paymentsFor(invoice.id)) && invoice.dueDate !== null && invoice.dueDate < day,
+  )
+  return {
+    count: late.length,
+    total: late.reduce(
+      (sum, invoice) => sum + balanceDue(invoice, paymentsFor(invoice.id)),
+      0,
+    ),
+  }
+}
+
+export function upcomingDue(
+  invoices: Invoice[],
+  today: Date,
+  limit = 5,
+  paymentsFor: (invoiceId: string) => Payment[] = () => [],
+) {
   const day = isoDay(today)
   return invoices
-    .filter((invoice) => invoice.status !== "paid" && invoice.dueDate && invoice.dueDate >= day)
+    .filter(
+      (invoice) =>
+        outstanding(invoice, paymentsFor(invoice.id)) && invoice.dueDate && invoice.dueDate >= day,
+    )
     .sort((a, b) => a.dueDate!.localeCompare(b.dueDate!))
     .slice(0, limit)
 }

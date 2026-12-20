@@ -2,16 +2,20 @@ import initSqlJs, { type SqlJsStatic } from "sql.js"
 import { beforeAll, describe, expect, test } from "vitest"
 import { blankClient } from "../clients/client"
 import {
+  allPayments,
   deleteClient,
   deleteInvoice,
+  deletePayment,
   getInvoice,
+  invoicePayments,
   listClients,
   listInvoices,
   openInvoiceDb,
   putClient,
   putInvoice,
+  putPayment,
 } from "./db"
-import { blankInvoice, nextNumber, type Invoice } from "../invoices/invoice"
+import { blankInvoice, blankPayment, nextNumber, type Invoice } from "../invoices/invoice"
 
 let SQL: SqlJsStatic
 beforeAll(async () => {
@@ -77,6 +81,55 @@ describe("invoice database", () => {
     deleteInvoice(db, invoice.id)
     expect(listInvoices(db)).toEqual([])
     expect(db.exec("SELECT count(*) FROM line_items")[0].values[0][0]).toBe(0)
+  })
+
+  test("records, lists and removes payments per invoice", () => {
+    const db = openInvoiceDb(SQL)
+    const first = sample()
+    const second: Invoice = {
+      ...sample(),
+      id: crypto.randomUUID(),
+      items: [{ id: crypto.randomUUID(), description: "Other", quantity: 1, rate: 10 }],
+    }
+    putInvoice(db, first)
+    putInvoice(db, second)
+    putPayment(db, first.id, blankPayment({ amount: 100, note: "Deposit" }))
+    putPayment(db, first.id, blankPayment({ amount: 260, paidOn: "2026-12-01" }))
+    putPayment(db, second.id, blankPayment({ amount: 50 }))
+
+    const payments = invoicePayments(db, first.id)
+    // Ordered by paid_on, then insertion: the older-dated payment comes first.
+    expect(payments.map(({ amount, note }) => ({ amount, note }))).toEqual([
+      { amount: 260, note: "" },
+      { amount: 100, note: "Deposit" },
+    ])
+    expect(invoicePayments(db, second.id)).toHaveLength(1)
+
+    const all = allPayments(db)
+    expect(all.get(first.id)).toHaveLength(2)
+    expect(all.get(second.id)).toHaveLength(1)
+
+    deletePayment(db, payments[0].id)
+    expect(invoicePayments(db, first.id)).toHaveLength(1)
+  })
+
+  test("deleting an invoice also deletes its payments", () => {
+    const db = openInvoiceDb(SQL)
+    const invoice = sample()
+    putInvoice(db, invoice)
+    putPayment(db, invoice.id, blankPayment({ amount: 10 }))
+    deleteInvoice(db, invoice.id)
+    expect(allPayments(db).size).toBe(0)
+  })
+
+  test("an older file upgrades with an empty payments table", () => {
+    const old = new SQL.Database()
+    old.exec(version1)
+    oldInvoice(old, "a", "Globex", "")
+    const db = openInvoiceDb(SQL, old.export())
+    expect(allPayments(db).size).toBe(0)
+    putPayment(db, "a", blankPayment({ amount: 25 }))
+    expect(invoicePayments(db, "a")).toHaveLength(1)
   })
 
   test("refuses files that aren't invoice databases", () => {
