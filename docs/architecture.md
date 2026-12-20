@@ -93,7 +93,11 @@ starts a new one when none is open, named for a client the command gives ("invoi
 "bill Acme …"), once per command, and only when the words ask for invoice work (invoice, bill,
 line or item, or an amount for a line item) and name no invoice number. When the model leaves a line item's rate out, the command's
 own words decide: a lone amount is the rate with quantity 1, and "3 x 120" or "3 at 120" give
-both (`amountsIn` and `clientIn` in `tools.ts`).
+both (`amountsIn` and `clientIn` in `tools.ts`). A command that only asks to see a page ("Can you
+show me my clients?", "clients") goes there without asking Needle (`pageAskedFor`). There's no
+`update_client` tool yet, so `add_client` on a change request ("update Initech's email to …")
+edits a client instead: the one the words name, the one that's open, or the one the conversation
+was last about (the chat passes it in as `lastClient`).
 
 **Rounds loop.** `needle/planner.ts` asks Needle once, then again with what's done ("Already done:
 … If that covers it, call no function."), for up to 3 rounds. It stops when a round adds nothing
@@ -102,6 +106,11 @@ new; a call that only differs by empty arguments (`rate: null`) counts as a repe
 a function that doesn't exist is skipped, and a reply with only such calls answers "I can't do that
 here yet." When nothing could be done, the answer says why. The `feedback` option also tells Needle
 what couldn't be done; it's off until an eval run shows it helps (`npm run eval -- --feedback`).
+
+**Invoices billed by name.** An invoice whose client was typed into "Client name" (as the assistant
+does) rather than picked from "Saved client" is linked to the one saved client with that name,
+ignoring case and spaces, whenever an invoice or client is saved and when a file opens
+(`linkByName` in `src/storage/db.ts`), so client counts include it.
 
 **Runner.** `src/assistant/runner.ts` reads the page (`snapshot`, cut to labels by `page.ts`),
 gets a plan from the planner, checks it (`plan.ts`: at most 20 steps, at most one delete, dates and
@@ -154,7 +163,7 @@ the approval dialog. If they say no, the run ends and the model doesn't get anot
 
 ```mermaid
 flowchart LR
-  Cmds["eval/commands.json<br/>17 commands × 3 wordings"]
+  Cmds["eval/commands.json<br/>18 commands × 3 wordings"]
   Pages["eval/pages.json<br/>labels of each start page"]
   RunModel["npm run eval<br/>eval/run-model.ts"]
   NodeNeedle["Needle 3 on onnxruntime-node<br/>eval/needle-node.ts<br/>(files in eval/.cache)"]

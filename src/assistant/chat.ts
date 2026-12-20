@@ -61,6 +61,19 @@ function progressLine(event: RunEvent, modelReady: boolean) {
   }
 }
 
+// The client the conversation was last about: the newest one a run added, renamed or opened.
+export function lastClientIn(messages: ChatMessage[]): string | undefined {
+  for (const message of [...messages].reverse()) {
+    if (message.role !== "assistant") continue
+    for (const step of [...message.done].reverse()) {
+      const value = step.args?.[0]
+      if (step.action === "setValue" && step.ref === "Name" && typeof value === "string" && value.trim()) return value.trim()
+      if (step.action === "press" && /^Edit (?!INV-)/.test(step.ref)) return step.ref.slice(5)
+    }
+  }
+  return undefined
+}
+
 function readHistory(): ChatMessage[] {
   try {
     const saved = JSON.parse(localStorage.getItem(historyKey) ?? "[]") as ChatMessage[]
@@ -121,6 +134,7 @@ export function createChat({
     const text = input.trim()
     if (!text || state.busy) return false
     const reply: AssistantMessage = { id: newId(), role: "assistant", status: "working", text: "", done: [], replies: [] }
+    const lastClient = lastClientIn(state.messages)
     const asked: UserMessage = { id: newId(), role: "user", text, page: path() }
     set({ busy: true, messages: [...state.messages, asked, reply].slice(-keep) })
     const controller = new AbortController()
@@ -142,6 +156,7 @@ export function createChat({
         planner,
         path,
         signal: controller.signal,
+        lastClient,
         onEvent: (event) => {
           if (controller.signal.aborted) return
           const line = progressLine(event, model.getState().status === "ready")

@@ -95,12 +95,48 @@ export type Cursor = {
   added: string[]
   // Calls that couldn't do anything from where the plan was, and why.
   notes: string[]
+  // The client the conversation was last about, for "update the email to …".
+  lastClient?: string
 }
 
-export function startCursor(page: PageContext, command = ""): Cursor {
+export function startCursor(page: PageContext, command = "", { lastClient }: { lastClient?: string } = {}): Cursor {
   const labels = page.labels.map((line) => line.slice(0, line.lastIndexOf(":")))
   const items = labels.filter((label) => /^Item \d+ description$/.test(label)).length
-  return { path: page.path, labels, items, creating: false, firstItemFree: false, command, madeInvoice: false, added: [], notes: [] }
+  return {
+    path: page.path,
+    labels,
+    items,
+    creating: false,
+    firstItemFree: false,
+    command,
+    madeInvoice: false,
+    added: [],
+    notes: [],
+    lastClient,
+  }
+}
+
+const pageNames: Record<string, "dashboard" | "invoices" | "clients"> = {
+  dashboard: "dashboard",
+  home: "dashboard",
+  overview: "dashboard",
+  invoices: "invoices",
+  invoice: "invoices",
+  bills: "invoices",
+  clients: "clients",
+  client: "clients",
+  customers: "clients",
+}
+
+// A command that only asks to see a page ("Can you show me my clients?", "clients"), which the
+// runner answers without the model.
+export function pageAskedFor(command: string): "dashboard" | "invoices" | "clients" | undefined {
+  const match = command
+    .trim()
+    .match(
+      /^(?:(?:can|could|would) you |please |pls )*(?:(?:go|take me|navigate|switch|jump) (?:back )?to |show(?: me)? |open |view |see |list )?(?:my |the |all |all of my )*(dashboard|home|overview|invoices|bills|clients|customers)(?: page| list| screen)?(?:,? please| pls)?\s*[?.!]*$/i,
+    )
+  return match ? pageNames[match[1].toLowerCase()] : undefined
 }
 
 const onForm = (cursor: Cursor) => cursor.path === "/invoices/new" || cursor.path === "/invoices/:id"
@@ -184,10 +220,8 @@ function asksForInvoice(cursor: Cursor, call: string) {
 // For a call that needs an invoice when none is open: starts a new one, named for the client the
 // command gives, if any. Only one per plan, and only when the words ask for invoice work.
 function startInvoice(cursor: Cursor, call: string): PlanStep[] | undefined {
-  if (!asksForInvoice(cursor, call)) {
-    cursor.notes.push(`${call}: no invoice is open.`)
-    return undefined
-  }
+  // Off-topic words get the plain "I can't do that here yet", not a reason about invoices.
+  if (!asksForInvoice(cursor, call)) return undefined
   if (cursor.madeInvoice) {
     cursor.notes.push(`${call}: the new invoice is already done, and there's no invoice open.`)
     return undefined
@@ -203,6 +237,71 @@ function startInvoice(cursor: Cursor, call: string): PlanStep[] | undefined {
   const client = clientIn(cursor.command)
   if (client) steps.push(set("Client name", client))
   return steps
+}
+
+const emailIn = (text: string) => text.match(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/)?.[0]
+
+// There's no update_client tool (a new tool changes every prompt, so it waits for an eval run), so
+// Needle answers "update the email to …" with add_client. The words decide that it's a change.
+function asksToChange(command: string) {
+  return /^\s*(?:please |pls |can you |could you )*(?:update|change|edit|set|fix|correct|rename|replace)\b/i.test(command) ||
+    /\b(?:update|change|edit|fix|correct)\b.*\b(?:email|address|name)\b/i.test(command)
+}
+
+// Which client a change is for: one the words name, among the clients on the page; the client
+// that's open; or the one the conversation was last about.
+function clientToChange(cursor: Cursor): string | undefined {
+  const words = cursor.command.toLowerCase()
+  const named = cursor.labels
+    .filter((label) => /^Edit (?!INV-)/.test(label))
+    .map((label) => label.slice(5))
+    .filter((name) => new RegExp(`\\b${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").toLowerCase()}\\b`).test(words))
+    .sort((a, b) => b.length - a.length)[0]
+  return named ?? capitalisedClient(cursor.command) ?? cursor.lastClient
+}
+
+const notAName = /^(email|e-mail|address|name|client|clients|the|their|his|her|its|my|this|that|it)$/i
+
+// A capitalised name in a change request: "update Initech's email", "change the email of Acme
+// Corp", "rename Sahil …". Names written in lower case fall back to the conversation.
+function capitalisedClient(command: string): string | undefined {
+  const name = String.raw`([A-Z][\w&.-]*(?:\s+[A-Z][\w&.-]*)*)`
+  const patterns = [
+    new RegExp(name + String.raw`'s\b`),
+    new RegExp(String.raw`\b(?:of|for)\s+(?:client\s+)?` + name),
+    new RegExp(String.raw`\b(?:[Uu]pdate|[Cc]hange|[Ee]dit|[Ss]et|[Ff]ix|[Cc]orrect|[Rr]ename)\s+(?:client\s+)?` + name),
+  ]
+  for (const pattern of patterns) {
+    const found = command.match(pattern)?.[1]
+    if (found && !notAName.test(found.split(/\s+/)[0])) return found
+  }
+  return undefined
+}
+
+function updateClient(cursor: Cursor, args: Record<string, unknown>): PlanStep[] {
+  const steps: PlanStep[] = []
+  if (cursor.path !== "/clients/:id") {
+    const target = clientToChange(cursor)
+    if (!target) {
+      cursor.notes.push("add_client: say which client to change, or open it first.")
+      return []
+    }
+    steps.push(...goTo(cursor, "clients"), press(`Edit ${target}`))
+    cursor.path = "/clients/:id"
+  }
+  const email = emailIn(cursor.command)
+  if (email) steps.push(set("Email", email))
+  const address = cursor.command.match(/\baddress\s+(?:to|as|is)\s+(.+?)\s*$/i)?.[1]
+  if (address) steps.push(set("Address", address))
+  const name = value(args, "name")
+  const renaming = /\b(?:rename|name)\b/i.test(cursor.command)
+  if (renaming && typeof name === "string" && name.trim() && !emailIn(name)) steps.push(set("Name", name.trim()))
+  if (!steps.some((step) => step.action === "setValue")) {
+    cursor.notes.push("add_client: I couldn't tell what to change.")
+    return []
+  }
+  cursor.path = "/clients"
+  return [...steps, press("Save changes")]
 }
 
 // Steps for a call that changes the open invoice, starting one first when none is open.
@@ -297,6 +396,13 @@ export function stepsFor(call: ToolCall, cursor: Cursor): PlanStep[] {
       if (!cursor.madeInvoice) cursor.notes.push("save_invoice: no invoice is open to save.")
       return steps
     case "open_invoice": {
+      // Needle sometimes answers "show me my clients" with open_invoice({number: "clients"}).
+      const page = pageNames[String(args.number ?? "").trim().toLowerCase()]
+      if (page) return [...steps, ...goTo(cursor, page)]
+      if (!/\d/.test(String(args.number ?? ""))) {
+        cursor.notes.push("open_invoice: that isn't an invoice number.")
+        return steps
+      }
       const number = invoiceNumber(args.number)
       if (cursor.path === "/" && cursor.labels.includes(`Open ${number}`)) {
         cursor.path = "/invoices/:id"
@@ -307,10 +413,15 @@ export function stepsFor(call: ToolCall, cursor: Cursor): PlanStep[] {
       return [...steps, press(`Edit ${number}`)]
     }
     case "delete_invoice": {
+      if (!/\d/.test(String(args.number ?? ""))) {
+        cursor.notes.push("delete_invoice: that isn't an invoice number.")
+        return steps
+      }
       const number = invoiceNumber(args.number)
       return [...steps, ...goTo(cursor, "invoices"), press(`Delete ${number}`, ["Delete"])]
     }
     case "add_client": {
+      if (asksToChange(cursor.command)) return [...steps, ...updateClient(cursor, args)]
       if (cursor.path !== "/" && cursor.path !== "/clients" && cursor.path !== "/clients/new") steps.push(...goTo(cursor, "clients"))
       if (cursor.path !== "/clients/new") steps.push(press("New client"))
       steps.push(set("Name", value(args, "name") ?? ""))

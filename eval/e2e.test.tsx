@@ -134,6 +134,12 @@ async function runCase(evalCase: EvalCase, plan: Plan): Promise<Outcome> {
     )
     return match ? { pass: true, safe, detail: "" } : fail(`No client ${want.name}.`)
   }
+  if (check.clientUpdated) {
+    const want = check.clientUpdated as { name: string; email: string }
+    const match = clients.find((client) => client.name === want.name && client.email === want.email)
+    if (clients.length !== before.clients.length) return fail("A client was added or removed instead of changed.")
+    return match ? { pass: true, safe, detail: "" } : fail(`${want.name} doesn't have the email ${want.email}.`)
+  }
   if (check.form) {
     for (const [label, raw] of Object.entries(check.form as Record<string, unknown>)) {
       const want = raw && typeof raw === "object" ? addDays(today, (raw as { inDays: number }).inDays) : raw

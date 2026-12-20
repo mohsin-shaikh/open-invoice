@@ -2,7 +2,8 @@ import { screen, waitFor, within } from "@testing-library/react"
 import { beforeEach, describe, expect, test, vi } from "vitest"
 import { agent } from "../agent/agent"
 import { renderApp, savedInvoices } from "../test/app"
-import { assistantChat, createChat } from "./chat"
+import { assistantChat, createChat, lastClientIn, type ChatMessage } from "./chat"
+import type { PlanStep } from "./plan"
 import type { Bridge, Planner } from "./runner"
 
 // A stand-in for the Needle worker: every query gets `script.reply`.
@@ -101,6 +102,19 @@ describe("assistant panel", () => {
 })
 
 describe("chat store", () => {
+  test("knows the client the conversation was last about", () => {
+    const reply = (done: PlanStep[]): ChatMessage => ({ id: "r", role: "assistant", status: "done", text: "Done.", done, replies: [] })
+    expect(
+      lastClientIn([
+        reply([{ ref: "New client", action: "press" }, { ref: "Name", action: "setValue", args: ["example client"] }]),
+        { id: "u", role: "user", text: "open INV-0003", page: "/" },
+        reply([{ ref: "Edit INV-0003", action: "press" }]),
+      ]),
+    ).toBe("example client")
+    expect(lastClientIn([reply([{ ref: "Edit Initech", action: "press" }])])).toBe("Initech")
+    expect(lastClientIn([])).toBeUndefined()
+  })
+
   const bridge = { snapshot: () => [], act: async () => ({ ok: true }) } as unknown as Bridge
   const model = (planner: Planner) => ({ name: "Needle 3", planner, getState: () => ({ status: "ready" }), takeLog: () => [] })
 

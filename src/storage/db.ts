@@ -125,12 +125,25 @@ export function openInvoiceDb(SQL: SqlJsStatic, bytes?: Uint8Array) {
         db.exec(`PRAGMA user_version = ${schemaVersion}`)
       })
     }
+    linkByName(db)
   } catch (error) {
     db.close()
     if (error instanceof NotAnInvoiceDatabase) throw error
     throw new NotAnInvoiceDatabase("This file isn't a SQLite database.")
   }
   return db
+}
+
+// Links invoices billed by name to the one saved client with that name (ignoring case and spaces),
+// so client counts and the client page include them. An invoice whose client was typed into
+// "Client name" (as the assistant does) instead of picked from "Saved client" was left unlinked.
+function linkByName(db: Database) {
+  const sameName = "lower(trim(clients.name)) = lower(trim(invoices.to_name))"
+  db.run(
+    `UPDATE invoices SET client_id = (SELECT id FROM clients WHERE ${sameName})
+     WHERE client_id IS NULL AND trim(to_name) <> ''
+       AND (SELECT count(*) FROM clients WHERE ${sameName}) = 1`,
+  )
 }
 
 export function listInvoices(db: Database): InvoiceSummary[] {
@@ -221,6 +234,7 @@ export function putInvoice(db: Database, invoice: Invoice) {
         [item.id, invoice.id, position, item.description, item.quantity, item.rate],
       ),
     )
+    linkByName(db)
   })
 }
 
@@ -256,6 +270,7 @@ export function putClient(db: Database, client: Client) {
        name = excluded.name, email = excluded.email, address = excluded.address`,
     [client.id, client.name, client.email, client.address, new Date().toISOString()],
   )
+  linkByName(db)
 }
 
 export function deleteClient(db: Database, id: string) {

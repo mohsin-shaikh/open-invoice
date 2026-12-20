@@ -93,9 +93,9 @@ class AssistantModel {
     })
   }
 
-  planner: Planner = (command, page, { today, onEvent }) => {
+  planner: Planner = (command, page, { today, onEvent, lastClient }) => {
     onEvent({ kind: "thinking" })
-    return planWithNeedle(command, page, this.complete, { today })
+    return planWithNeedle(command, page, this.complete, { today, lastClient })
   }
 
   private receive(message: NeedleReply) {

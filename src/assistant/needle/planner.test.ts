@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest"
 import { pageFromSnapshot } from "../page"
 import { planWithNeedle } from "./planner"
-import { amountsIn, clientIn } from "./tools"
+import { amountsIn, clientIn, pageAskedFor } from "./tools"
 
 const today = new Date(2026, 11, 20)
 const dashboard = { path: "/", labels: ["New client: press", "New invoice: press", "Currency: setValue"] }
@@ -41,7 +41,89 @@ describe("clientIn", () => {
   ])("%s", (command, want) => expect(clientIn(command)).toBe(want))
 })
 
+describe("pageAskedFor", () => {
+  test.each([
+    ["Can you show me my clients?", "clients"],
+    ["clients", "clients"],
+    ["go to clients", "clients"],
+    ["show all invoices", "invoices"],
+    ["take me back to the dashboard please", "dashboard"],
+    ["show me my customers", "clients"],
+    ["add a client called Hooli", undefined],
+    ["open INV-0003", undefined],
+    ["delete invoices", undefined],
+  ])("%s", (command, want) => expect(pageAskedFor(command)).toBe(want))
+})
+
+const clientsPage = {
+  path: "/clients",
+  labels: ["New client: press", "Search clients: setValue", "Edit Initech: press", "Edit example client: press"],
+}
+const steps = (planned: Awaited<ReturnType<typeof planWithNeedle>>) =>
+  planned.read.ok && "steps" in planned.read.plan ? planned.read.plan.steps : planned.read
+
 describe("planWithNeedle", () => {
+  test("asking to see a page goes there without asking Needle", async () => {
+    const needle = scripted([reply([{ name: "open_invoice", arguments: { number: "clients" } }])])
+    const planned = await planWithNeedle("Can you show me my clients?", pageFromSnapshot("/invoices", []), needle.complete, { today })
+    expect(steps(planned)).toEqual([{ ref: "Clients", action: "press" }])
+    expect(needle.queries).toHaveLength(0)
+  })
+
+  test("open_invoice with a page name goes to that page, and with no number does nothing", async () => {
+    const page = pageFromSnapshot("/invoices", [])
+    const toClients = scripted([reply([{ name: "open_invoice", arguments: { number: "clients" } }])])
+    expect(steps(await planWithNeedle("bring up my client list", page, toClients.complete, { today }))).toEqual([
+      { ref: "Clients", action: "press" },
+    ])
+    const nonsense = scripted([reply([{ name: "delete_invoice", arguments: { number: "the old one" } }])])
+    expect(steps(await planWithNeedle("delete the old one", page, nonsense.complete, { today }))).toEqual({
+      ok: true,
+      plan: { say: "I couldn't do that: that isn't an invoice number." },
+    })
+  })
+
+  test("add_client on a change request edits the client the words name", async () => {
+    const needle = scripted([reply([{ name: "add_client", arguments: { name: "billing@initech.com" } }])])
+    const planned = await planWithNeedle("update Initech's email to billing@initech.com", clientsPage, needle.complete, { today })
+    expect(steps(planned)).toEqual([
+      { ref: "Edit Initech", action: "press" },
+      { ref: "Email", action: "setValue", args: ["billing@initech.com"] },
+      { ref: "Save changes", action: "press" },
+    ])
+  })
+
+  test("a change with no client named edits the one the conversation was last about", async () => {
+    // Live on 2026-12-20: "update email to example@client.com" made a client named after the email.
+    const needle = scripted([reply([{ name: "add_client", arguments: { name: "example@client.com" } }])])
+    const planned = await planWithNeedle("update email to example@client.com", dashboard, needle.complete, {
+      today,
+      lastClient: "example client",
+    })
+    expect(steps(planned)).toEqual([
+      { ref: "Clients", action: "press" },
+      { ref: "Edit example client", action: "press" },
+      { ref: "Email", action: "setValue", args: ["example@client.com"] },
+      { ref: "Save changes", action: "press" },
+    ])
+    const lost = scripted([reply([{ name: "add_client", arguments: { name: "example@client.com" } }])])
+    expect(steps(await planWithNeedle("update email to example@client.com", dashboard, lost.complete, { today }))).toEqual({
+      ok: true,
+      plan: { say: "I couldn't do that: say which client to change, or open it first." },
+    })
+  })
+
+  test("on a client's own page a change fills its form and saves", async () => {
+    const needle = scripted([reply([{ name: "add_client", arguments: { name: "Initech", email: "ap@initech.com" } }])])
+    const planned = await planWithNeedle("change the email to ap@initech.com", { path: "/clients/:id", labels: [] }, needle.complete, {
+      today,
+    })
+    expect(steps(planned)).toEqual([
+      { ref: "Email", action: "setValue", args: ["ap@initech.com"] },
+      { ref: "Save changes", action: "press" },
+    ])
+  })
+
   test("a line item asked for off the invoice form starts a new invoice, and a lone amount is the rate", async () => {
     // The replies Needle gave in the browser on 2026-12-20: only add_line_item, with 5000 as the quantity.
     const needle = scripted([
@@ -104,7 +186,7 @@ describe("planWithNeedle", () => {
     async (command) => {
       const needle = scripted([reply([{ name: "add_line_item", arguments: { description: "paid" } }])])
       const planned = await planWithNeedle(command, pageFromSnapshot("/invoices", []), needle.complete, { today })
-      expect(planned.read).toEqual({ ok: true, plan: { say: "I couldn't do that: no invoice is open." } })
+      expect(planned.read).toEqual({ ok: true, plan: { say: "I can't do that here yet." } })
     },
   )
 

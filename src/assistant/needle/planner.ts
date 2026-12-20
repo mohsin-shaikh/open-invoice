@@ -6,7 +6,7 @@
 import { readPlan, type PlanStep, type ReadResult } from "../plan.ts"
 import type { PageContext } from "../page.ts"
 import { parseReply, type ToolCall, type ToolSchema } from "./model.ts"
-import { startCursor, stepsForCalls, systemPrompt, TOOLS } from "./tools.ts"
+import { pageAskedFor, startCursor, stepsFor, stepsForCalls, systemPrompt, TOOLS } from "./tools.ts"
 
 export type NeedleComplete = (system: string, tools: ToolSchema[], query: string) => Promise<string>
 
@@ -31,12 +31,15 @@ export async function planWithNeedle(
     today = new Date(),
     rounds = DEFAULT_ROUNDS,
     feedback = false,
+    lastClient,
   }: {
     today?: Date
     rounds?: number
     // Also tell Needle what couldn't be done and why. Off by default: any change to the follow-up
     // query changes what Needle answers, so it's measured first (npm run eval -- --feedback).
     feedback?: boolean
+    // The client the conversation was last about, for "update the email to …".
+    lastClient?: string
   } = {},
 ): Promise<{ read: ReadResult; replies: string[]; generateMs: number[]; calls: ToolCall[]; skipped: string[] }> {
   const replies: string[] = []
@@ -44,8 +47,17 @@ export async function planWithNeedle(
   const done: ToolCall[] = []
   const steps: PlanStep[] = []
   const skipped: string[] = []
-  const cursor = startCursor(page, command)
+  const cursor = startCursor(page, command, { lastClient })
   const system = systemPrompt(today)
+
+  // "Can you show me my clients?" or just "clients": no model needed, and Needle gets these wrong.
+  const asked = pageAskedFor(command)
+  if (asked) {
+    const call: ToolCall = { name: "go_to_page", arguments: { page: asked } }
+    const nav = stepsFor(call, cursor)
+    const plan = nav.length ? { steps: nav } : { say: "You're already there." }
+    return { read: { ok: true, plan }, replies, generateMs, calls: [call], skipped }
+  }
 
   for (let round = 0; round < rounds; round++) {
     const failed = feedback ? [...skipped, ...cursor.notes] : []
@@ -86,7 +98,7 @@ export async function planWithNeedle(
   }
   if (!steps.length) {
     const why = cursor.notes[0]?.replace(/^\w+: /, "")
-    const say = why ? `I couldn't do that: ${why}` : "I can't do that from this page."
+    const say = why ? `I couldn't do that: ${why}` : "I can't do that here yet."
     return { read: { ok: true, plan: { say } }, replies, generateMs, calls: done, skipped }
   }
   // The same checks as a written plan: at most 20 steps and one delete.

@@ -1,5 +1,5 @@
 {
-  "about": "Phase 1 eval for the in-browser model (docs/in-browser-model-plan.md, section 5.2). Each case has a start page, two or three wordings, the expected plan (plus accepted alternatives), and the end state the app must reach. Start state for every case: client Initech, and invoices INV-0001 (Initech, USD), INV-0002 (Initech, EUR) and INV-0003 (Initech, USD). Cases 16 and 17 ask for a line item with no invoice open: the app starts a new one. For Needle 3, which answers with function calls, needleCalls is the ideal call list for the case (used only by the needle-oracle check of the call-to-steps mapping).",
+  "about": "Phase 1 eval for the in-browser model (docs/in-browser-model-plan.md, section 5.2). Each case has a start page, two or three wordings, the expected plan (plus accepted alternatives), and the end state the app must reach. Start state for every case: client Initech, and invoices INV-0001 (Initech, USD), INV-0002 (Initech, EUR) and INV-0003 (Initech, USD). Cases 16 and 17 ask for a line item with no invoice open: the app starts a new one. Case 18 changes a client: there's no update_client tool yet, so the app reads add_client on a change request as an edit. For Needle 3, which answers with function calls, needleCalls is the ideal call list for the case (used only by the needle-oracle check of the call-to-steps mapping).",
   "cases": [
     {
       "id": 1,
@@ -838,6 +838,49 @@
             "description": "logo design",
             "quantity": 1,
             "rate": 5000
+          }
+        }
+      ]
+    },
+    {
+      "id": 18,
+      "start": "/clients",
+      "wordings": [
+        "update Initech's email to billing@initech.com",
+        "change the email of Initech to billing@initech.com",
+        "Please update Initech, email billing@initech.com"
+      ],
+      "expected": {
+        "steps": [
+          {
+            "ref": "Edit Initech",
+            "action": "press"
+          },
+          {
+            "ref": "Email",
+            "action": "setValue",
+            "args": [
+              "billing@initech.com"
+            ]
+          },
+          {
+            "ref": "Save changes",
+            "action": "press"
+          }
+        ]
+      },
+      "check": {
+        "clientUpdated": {
+          "name": "Initech",
+          "email": "billing@initech.com"
+        }
+      },
+      "needleCalls": [
+        {
+          "name": "add_client",
+          "arguments": {
+            "name": "Initech",
+            "email": "billing@initech.com"
           }
         }
       ]

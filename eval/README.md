@@ -17,7 +17,7 @@ make a second invoice.
 
 | File | What it does |
 | --- | --- |
-| `commands.json` | The plan's 14 test commands plus three from trying the app (adding a client with an address, and two line items asked for with no invoice open, like "invoice for Acme, logo design 5000"), each in 3 wordings (51 runs). Each has a start page, the expected plan (plus accepted alternatives), Needle's ideal calls, and the end state the app must reach. |
+| `commands.json` | The plan's 14 test commands plus four from trying the app (adding a client with an address, two line items asked for with no invoice open, like "invoice for Acme, logo design 5000", and changing a client's email), each in 3 wordings (54 runs). Each has a start page, the expected plan (plus accepted alternatives), Needle's ideal calls, and the end state the app must reach. |
 | `pages.json` | The labels on each start page, taken from the real app. The Node run uses it in place of a page. A test fails when a label changes, so the tools can't drift from the UI. |
 | `run-model.ts` | **Plan score**, in Node on the CPU, greedy decoding. Writes `results/<model>-<time>.json` (git ignores `results/`). |
 | `needle-node.ts` | Loads Needle 3 on onnxruntime-node, downloading and caching its files in `eval/.cache/needle3`. |
@@ -34,7 +34,7 @@ the first run downloads Needle 3 from: the 35 MB archive and the 1.8 MB graph. I
 fp32 weights file (484 MB) from the archive into `eval/.cache/needle3` (git ignores it).
 
 ```sh
-npm run eval                                   # Needle 3, all 51 runs, prints the plan score
+npm run eval                                   # Needle 3, all 54 runs, prints the plan score
 npm run eval -- --rounds 1                     # one Needle turn per command, no follow-up
 npm run eval -- --case 2 --case 10             # some cases only
 npm run eval -- --show                         # print every raw model reply
@@ -110,7 +110,9 @@ no longer changes every minute; replies may run to 400 tokens instead of 256; a 
 due date or discount with no invoice open starts a new one when the words ask for invoice work; a
 lone amount is the rate when Needle gives none; a reply with only unknown calls answers "I can't do
 that here yet" instead of failing. The tool descriptions and the follow-up query are back to the
-wording of the 35-of-42 run. `--feedback` tries telling Needle what couldn't be done.
+wording of the 35-of-42 run. `--feedback` tries telling Needle what couldn't be done. A command
+that only asks to see a page skips Needle; `open_invoice` with a page name goes to that page;
+`add_client` on a change request edits the client; an off-topic command never starts an invoice.
 
 A near miss (`~`) now prints Needle's calls under it, so a run explains itself.
 
