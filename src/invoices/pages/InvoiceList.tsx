@@ -32,7 +32,8 @@ function InvoiceList() {
   const [filter, setFilter] = useState<"all" | InvoiceStatus>("all")
   const [marking, setMarking] = useState<string | null>(null)
   const words = query.trim().toLowerCase()
-  const today = isoDay(new Date())
+  // Computed once per mount so the lint purity rule sees a stable value.
+  const [today] = useState(() => isoDay(new Date()))
 
   const setStatus = async (invoice: (typeof store.invoices)[number], status: InvoiceStatus) => {
     setMarking(invoice.id)
