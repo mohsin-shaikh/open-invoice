@@ -48,6 +48,13 @@ describe("invoice database", () => {
     expect(getInvoice(reopened, invoice.id)).toEqual(invoice)
   })
 
+  test("keeps an invoice's status", () => {
+    const db = openInvoiceDb(SQL)
+    const invoice = blankInvoice({ number: "INV-0009", status: "paid" })
+    putInvoice(db, invoice)
+    expect(getInvoice(db, invoice.id)?.status).toBe("paid")
+  })
+
   test("updating replaces the line items and keeps the list order", () => {
     const db = openInvoiceDb(SQL)
     const first = sample()
@@ -130,6 +137,7 @@ describe("clients", () => {
     expect(getInvoice(db, "c")?.clientId).toBe(clients[0].id)
     expect(getInvoice(db, "c")?.toName).toBe(" globex ")
     expect(getInvoice(db, "d")?.clientId).toBeNull()
+    expect(getInvoice(db, "a")?.status).toBe("draft")
   })
 
   test("deleting a client keeps its invoices and their billing details", () => {

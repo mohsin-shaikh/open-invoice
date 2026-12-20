@@ -51,9 +51,32 @@ describe("runCommand", () => {
     await seed({ number: "INV-0001", toName: "Initech" })
     await renderApp("/invoices")
     const before = await savedInvoices()
-    const result = await runCommand("mark INV-0001 paid", { bridge, planner: needle([]).planner })
+    const result = await runCommand("tell me a joke", { bridge, planner: needle([]).planner })
     expect(result.status).toBe("said")
     expect(await savedInvoices()).toEqual(before)
+  })
+
+  test("marks an invoice paid from the list", async () => {
+    await seed({ number: "INV-0001", toName: "Initech" })
+    await renderApp("/invoices")
+    const result = await runCommand("mark INV-0001 paid", {
+      bridge,
+      planner: needle([{ name: "mark_paid", arguments: { number: "INV-0001" } }]).planner,
+    })
+    expect(result.status, result.message).toBe("done")
+    await waitFor(async () => expect((await savedInvoices())[0].status).toBe("paid"))
+  })
+
+  test("find_invoice opens the invoice and says what it found", async () => {
+    await seed({ number: "INV-0001", toName: "Initech", status: "sent" })
+    await renderApp("/invoices")
+    const result = await runCommand("what's INV-0001?", {
+      bridge,
+      planner: needle([{ name: "find_invoice", arguments: { number: "INV-0001" } }]).planner,
+    })
+    expect(result.status, result.message).toBe("said")
+    expect(result.message).toMatch(/INV-0001/)
+    expect(window.location.pathname).toMatch(/^\/invoices\//)
   })
 
   test("a reply with only an unknown function answers that it can't, and runs nothing", async () => {

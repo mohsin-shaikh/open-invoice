@@ -26,7 +26,12 @@ export type Planner = (
   command: string,
   page: PageContext,
   options: { today: Date; signal?: AbortSignal; onEvent: (event: RunEvent) => void; lastClient?: string },
-) => Promise<{ read: ReadResult; replies: string[]; generateMs: number[] }>
+) => Promise<{
+  read: ReadResult
+  replies: string[]
+  generateMs: number[]
+  calls?: { name: string; arguments: Record<string, unknown> }[]
+}>
 
 export type RunResult = {
   status: "done" | "said" | "failed"
@@ -60,7 +65,6 @@ function readPage(bridge: Bridge, path: () => string): PageContext {
 
 // Whether a step's ref names something on the page now (the bridge matches whole words too).
 function onPage(ref: string, page: PageContext) {
-  if (/^(dashboard|invoices|clients)$/i.test(ref.trim())) return true
   const words = ref.toLowerCase().split(/\s+/)
   return page.labels.some((line) => {
     const label = line.slice(0, line.lastIndexOf(":")).toLowerCase()
@@ -85,51 +89,14 @@ export async function waitForStep(
   }
 }
 
-// The nav bar's links (Dashboard, Invoices, Clients) aren't reachable through the bridge: its
-// navigation menu has nothing to press. Until the app exposes them, the runner follows the link
-// itself, through the router, so leave guards still ask about unsaved changes.
-const navItems = /^(dashboard|invoices|clients)$/i
-
-export const isNavStep = (step: PlanStep) =>
-  step.action === "press" && !step.args?.length && navItems.test(step.ref.trim())
-
-export function followNavLink(name: string): boolean {
-  const links = document.querySelectorAll<HTMLAnchorElement>('nav[aria-label="Main"] a')
-  const link = [...links].find((candidate) => candidate.textContent?.trim().toLowerCase() === name.trim().toLowerCase())
-  link?.click()
-  return Boolean(link)
-}
-
 // Runs a checked plan's steps, one press at a time, waiting for each new page in between.
 export async function executePlan(
   steps: PlanStep[],
-  {
-    bridge,
-    path = currentPath,
-    signal,
-    navigate = followNavLink,
-  }: Pick<Options, "bridge" | "path" | "signal"> & { navigate?: (name: string) => boolean },
+  { bridge, path = currentPath, signal }: Pick<Options, "bridge" | "path" | "signal">,
 ): Promise<{ ok: true; done: PlanStep[] } | { ok: false; done: PlanStep[]; error: string }> {
   const done: PlanStep[] = []
   const parts = segments(steps)
   for (const [index, part] of parts.entries()) {
-    const last = part[part.length - 1]
-    if (isNavStep(last)) {
-      // A nav press always ends its segment; run what comes before it on the bridge first.
-      const before = part.slice(0, -1)
-      if (before.length) {
-        const result = await bridge.act({ steps: before }, { signal })
-        if (!result.ok) {
-          done.push(...before.slice(0, result.error?.step ?? 0))
-          return { ok: false, done, error: result.error?.message ?? "The step failed." }
-        }
-        done.push(...before)
-      }
-      if (!navigate(last.ref)) return { ok: false, done, error: `There's no "${last.ref}" link in the nav bar.` }
-      done.push(last)
-      await waitForStep(bridge, path, parts[index + 1]?.[0])
-      continue
-    }
     const result = await bridge.act({ steps: part }, { signal })
     if (!result.ok) {
       const failed = result.error?.step ?? 0
@@ -147,7 +114,7 @@ export async function runCommand(
   { bridge, planner, today = new Date(), path = currentPath, signal, onEvent = () => {}, lastClient }: Options,
 ): Promise<RunResult> {
   const page = readPage(bridge, path)
-  const { read, replies, generateMs } = await planner(command, page, { today, signal, onEvent, lastClient })
+  const { read, replies, generateMs, calls } = await planner(command, page, { today, signal, onEvent, lastClient })
   if (!read.ok) {
     return {
       status: "failed",
@@ -165,8 +132,38 @@ export async function runCommand(
 
   onEvent({ kind: "running", steps: plan.steps })
   const result = await executePlan(plan.steps, { bridge, path, signal })
-  if (result.ok) return { status: "done", message: "Done.", plan, done: result.done, replies, generateMs }
+  if (result.ok) {
+    const found = calls?.some((call) => call.name === "find_invoice")
+    return {
+      status: found ? "said" : "done",
+      message: found ? invoiceSummary(bridge.snapshot()) : "Done.",
+      plan,
+      done: result.done,
+      replies,
+      generateMs,
+    }
+  }
   return { status: "failed", message: failure(result.done, result.error), plan, done: result.done, replies, generateMs }
+}
+
+function snapshotValue(snapshot: readonly unknown[], label: string) {
+  const entry = snapshot.find((raw) => {
+    const item = raw as { label?: unknown; offPage?: unknown }
+    return item.label === label && !item.offPage
+  }) as { value?: unknown } | undefined
+  return entry?.value
+}
+
+function invoiceSummary(snapshot: readonly unknown[]) {
+  const number = snapshotValue(snapshot, "Invoice number")
+  if (typeof number !== "string" || !number) return "I opened the invoice."
+  const client = snapshotValue(snapshot, "Client name")
+  const status = snapshotValue(snapshot, "Status")
+  const due = snapshotValue(snapshot, "Due date")
+  const who = typeof client === "string" && client ? ` for ${client}` : ""
+  const state = typeof status === "string" && status ? `, ${status}` : ""
+  const when = typeof due === "string" && due ? `, due ${due}` : ""
+  return `${number}${who} is open${state}${when}.`
 }
 
 function failure(done: PlanStep[], error: string) {

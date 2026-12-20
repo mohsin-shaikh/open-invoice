@@ -13,7 +13,18 @@ export type NeedleComplete = (system: string, tools: ToolSchema[], query: string
 export const DEFAULT_ROUNDS = 3
 
 // Calls that make sense once per command.
-const once = new Set(["create_invoice", "delete_invoice", "add_client", "open_invoice", "go_to_page", "save_invoice"])
+const once = new Set([
+  "create_invoice",
+  "delete_invoice",
+  "add_client",
+  "update_client",
+  "delete_client",
+  "open_invoice",
+  "find_invoice",
+  "mark_paid",
+  "go_to_page",
+  "save_invoice",
+])
 
 // Empty arguments don't make a call different: {rate: null} is the same as leaving rate out.
 const describe = (call: ToolCall) => {

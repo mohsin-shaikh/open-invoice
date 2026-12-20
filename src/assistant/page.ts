@@ -57,6 +57,7 @@ export const FORM_LABELS = {
     "Discount",
     "Tax rate",
     "Notes",
+    "Status",
     "Create invoice",
   ],
   "/clients/new": ["Name", "Email", "Address", "Add client"],

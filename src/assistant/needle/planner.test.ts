@@ -83,6 +83,34 @@ describe("planWithNeedle", () => {
     })
   })
 
+  test("update_client changes the named client's email", async () => {
+    const needle = scripted([
+      reply([{ name: "update_client", arguments: { client: "Initech", email: "billing@initech.com" } }]),
+    ])
+    const planned = await planWithNeedle("update Initech's email to billing@initech.com", clientsPage, needle.complete, {
+      today,
+    })
+    expect(steps(planned)).toEqual([
+      { ref: "Edit Initech", action: "press" },
+      { ref: "Email", action: "setValue", args: ["billing@initech.com"] },
+      { ref: "Save changes", action: "press" },
+    ])
+  })
+
+  test("update_client treats a name argument as the client to change, unless the command renames", async () => {
+    const needle = scripted([
+      reply([{ name: "update_client", arguments: { name: "Initech", address: "billing@initech.com" } }]),
+    ])
+    const planned = await planWithNeedle("change the email of Initech to billing@initech.com", clientsPage, needle.complete, {
+      today,
+    })
+    expect(steps(planned)).toEqual([
+      { ref: "Edit Initech", action: "press" },
+      { ref: "Email", action: "setValue", args: ["billing@initech.com"] },
+      { ref: "Save changes", action: "press" },
+    ])
+  })
+
   test("add_client on a change request edits the client the words name", async () => {
     const needle = scripted([reply([{ name: "add_client", arguments: { name: "billing@initech.com" } }])])
     const planned = await planWithNeedle("update Initech's email to billing@initech.com", clientsPage, needle.complete, { today })

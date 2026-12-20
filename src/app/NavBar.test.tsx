@@ -33,16 +33,51 @@ describe("navbar", () => {
     expect(current()).toEqual(["Dashboard"])
   })
 
+  test("an agent can open each section from the nav", async () => {
+    await renderApp("/")
+    const labels = agent.snapshot().map((entry) => entry.label)
+    expect(labels).toEqual(expect.arrayContaining(["Dashboard", "Invoices", "Clients"]))
+
+    const toClients = await agent.act({ steps: [{ ref: "Clients", action: "press" }] })
+    expect(toClients.ok, toClients.error?.message).toBe(true)
+    await waitFor(() => expect(window.location.pathname).toBe("/clients"))
+    expect(current()).toEqual(["Clients"])
+
+    const toInvoices = await agent.act({ steps: [{ ref: "Invoices", action: "press" }] })
+    expect(toInvoices.ok, toInvoices.error?.message).toBe(true)
+    await waitFor(() => expect(window.location.pathname).toBe("/invoices"))
+    expect(current()).toEqual(["Invoices"])
+
+    const toDashboard = await agent.act({ steps: [{ ref: "Dashboard", action: "press" }] })
+    expect(toDashboard.ok, toDashboard.error?.message).toBe(true)
+    await waitFor(() => expect(window.location.pathname).toBe("/"))
+    expect(current()).toEqual(["Dashboard"])
+  })
+
+  test("an agent leaving a dirty invoice still asks first", async () => {
+    const [invoice] = await seed({ number: "INV-0001", toName: "Globex" })
+    const { user } = await renderApp(`/invoices/${invoice.id}`)
+    await user.type(screen.getByRole("textbox", { name: "Client name" }), " Corp")
+
+    const pending = agent.act({ steps: [{ ref: "Clients", action: "press" }] })
+    await user.click(await screen.findByRole("button", { name: "Stay" }))
+    expect((await pending).ok).toBe(true)
+    expect(window.location.pathname).toBe(`/invoices/${invoice.id}`)
+    expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Client name" }).value).toBe(
+      "Globex Corp",
+    )
+  })
+
   test("shows the file and whether it's saved", async () => {
     await renderApp()
-    expect(screen.getByRole("button", { name: "Database file invoices.db" })).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Database file" })).toBeTruthy()
     expect(screen.getByText("Saved")).toBeTruthy()
   })
 
   test("Change file goes back to the start screen", async () => {
     await seed({ number: "INV-0001" })
     const { user } = await renderApp()
-    await user.click(screen.getByRole("button", { name: "Database file invoices.db" }))
+    await user.click(screen.getByRole("button", { name: "Database file" }))
     await user.click(await screen.findByRole("menuitem", { name: "Change file…" }))
 
     expect(await screen.findByRole("button", { name: "Reopen invoices.db" })).toBeTruthy()
@@ -54,14 +89,14 @@ describe("navbar", () => {
     const { user } = await renderApp(`/invoices/${invoice.id}`)
     await user.type(screen.getByRole("textbox", { name: "Client name" }), " Corp")
 
-    await user.click(screen.getByRole("button", { name: "Database file invoices.db" }))
+    await user.click(screen.getByRole("button", { name: "Database file" }))
     await user.click(await screen.findByRole("menuitem", { name: "Change file…" }))
     await user.click(await screen.findByRole("button", { name: "Stay" }))
     expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Client name" }).value).toBe(
       "Globex Corp",
     )
 
-    await user.click(screen.getByRole("button", { name: "Database file invoices.db" }))
+    await user.click(screen.getByRole("button", { name: "Database file" }))
     await user.click(await screen.findByRole("menuitem", { name: "Change file…" }))
     await user.click(await screen.findByRole("button", { name: "Leave" }))
     expect(await screen.findByRole("button", { name: "Reopen invoices.db" })).toBeTruthy()

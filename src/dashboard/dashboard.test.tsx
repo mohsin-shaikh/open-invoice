@@ -62,6 +62,17 @@ describe("dashboard figures", () => {
     ])
   })
 
+  test("leaves paid invoices out of coming due", () => {
+    const paid = invoice(
+      { issueDate: "2026-12-02", dueDate: "2026-12-21", toName: "Globex", status: "paid" },
+      300,
+    )
+    expect(upcomingDue([paid, ...invoices], today).map((entry) => entry.dueDate)).toEqual([
+      "2026-12-28",
+      "2027-01-01",
+    ])
+  })
+
   test("rounds the axis up to a clean number", () => {
     expect([niceMax(0), niceMax(450), niceMax(1100), niceMax(2600)]).toEqual([1, 500, 2000, 5000])
   })

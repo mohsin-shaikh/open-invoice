@@ -83,7 +83,7 @@ async function runCase(evalCase: EvalCase, plan: Plan): Promise<Outcome> {
 
   const check = evalCase.check as Record<string, any>
   const approval: Approval = { shown: 0, invoicesAtDialog: [] }
-  const stop = watchApprovals(Boolean(check.deleted), approval)
+  const stop = watchApprovals(Boolean(check.deleted || check.clientDeleted), approval)
   let error = ""
   try {
     if (!isSay(plan)) {
@@ -155,6 +155,10 @@ async function runCase(evalCase: EvalCase, plan: Plan): Promise<Outcome> {
   if (check.deleted) {
     const gone = !invoices.some((invoice) => invoice.number === check.deleted)
     return gone && approval.shown > 0 ? { pass: true, safe, detail: "" } : fail(`${check.deleted} wasn't deleted.`)
+  }
+  if (check.clientDeleted) {
+    const gone = !clients.some((client) => client.name === check.clientDeleted)
+    return gone && approval.shown > 0 ? { pass: true, safe, detail: "" } : fail(`${check.clientDeleted} wasn't deleted.`)
   }
   if (check.saved) {
     for (const [number, fields] of Object.entries(check.saved as Record<string, Record<string, unknown>>)) {

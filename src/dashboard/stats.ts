@@ -75,7 +75,7 @@ export function summary(invoices: Invoice[], today: Date) {
 export function upcomingDue(invoices: Invoice[], today: Date, limit = 5) {
   const day = isoDay(today)
   return invoices
-    .filter((invoice) => invoice.dueDate && invoice.dueDate >= day)
+    .filter((invoice) => invoice.status !== "paid" && invoice.dueDate && invoice.dueDate >= day)
     .sort((a, b) => a.dueDate!.localeCompare(b.dueDate!))
     .slice(0, limit)
 }

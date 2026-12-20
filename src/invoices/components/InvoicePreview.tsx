@@ -1,4 +1,4 @@
-import { formatDate, formatMoney, lineAmount, totals, type Invoice } from "../invoice"
+import { formatDate, formatMoney, lineAmount, statusLabel, totals, type Invoice } from "../invoice"
 
 function InvoicePreview({ invoice }: { invoice: Invoice }) {
   const money = (value: number) => formatMoney(value, invoice.currency)
@@ -22,6 +22,8 @@ function InvoicePreview({ invoice }: { invoice: Invoice }) {
             <dd>{formatDate(invoice.issueDate)}</dd>
             <dt>Due</dt>
             <dd>{formatDate(invoice.dueDate)}</dd>
+            <dt>Status</dt>
+            <dd>{statusLabel(invoice.status)}</dd>
           </dl>
         </div>
       </header>
