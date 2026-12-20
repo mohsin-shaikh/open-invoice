@@ -26,6 +26,14 @@ export type Bridge = {
 
 export type Generate = (messages: ChatMessage[], signal?: AbortSignal) => Promise<string>
 
+// Anything that turns a command and the page into a checked plan: a text model through
+// planCommand, or Needle 3 through its function calls.
+export type Planner = (
+  command: string,
+  page: PageContext,
+  options: { today: Date; signal?: AbortSignal; onEvent: (event: RunEvent) => void },
+) => Promise<{ read: ReadResult; replies: string[]; generateMs: number[] }>
+
 export type RunEvent =
   | { kind: "thinking" }
   | { kind: "plan"; plan: Plan }
@@ -45,7 +53,10 @@ export type RunResult = {
 
 type Options = {
   bridge: Bridge
-  generate: Generate
+  // A text model. Also gets one more turn when a step fails.
+  generate?: Generate
+  // Used instead of `generate` to make the plan, when given.
+  planner?: Planner
   today?: Date
   path?: () => string
   signal?: AbortSignal
@@ -198,10 +209,16 @@ const refused = (error: string) => /^(The person said no to |The app refused |Ne
 
 export async function runCommand(
   command: string,
-  { bridge, generate, today = new Date(), path = currentPath, signal, onEvent = () => {} }: Options,
+  { bridge, generate, planner, today = new Date(), path = currentPath, signal, onEvent = () => {} }: Options,
 ): Promise<RunResult> {
   const page = readPage(bridge, path)
-  const { read, replies, generateMs } = await planCommand(command, page, generate, { today, signal, onEvent })
+  const makePlan =
+    planner ??
+    (generate
+      ? (text: string, context: PageContext) => planCommand(text, context, generate, { today, signal, onEvent })
+      : undefined)
+  if (!makePlan) throw new Error("runCommand needs a planner or a generate function.")
+  const { read, replies, generateMs } = await makePlan(command, page, { today, signal, onEvent })
   if (!read.ok) {
     return {
       status: "failed",
@@ -219,7 +236,7 @@ export async function runCommand(
   onEvent({ kind: "running", steps: plan.steps })
   const first = await executePlan(plan.steps, { bridge, path, signal })
   if (first.ok) return { status: "done", message: "Done.", plan, done: first.done, replies, generateMs }
-  if (refused(first.error) || signal?.aborted) {
+  if (!generate || refused(first.error) || signal?.aborted) {
     return { status: "failed", message: failure(first.done, first.error), plan, done: first.done, replies, generateMs }
   }
 

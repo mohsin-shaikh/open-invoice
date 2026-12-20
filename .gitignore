@@ -22,3 +22,6 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Needle 3 files the eval downloads and rebuilds
+eval/.cache

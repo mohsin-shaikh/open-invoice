@@ -2,17 +2,18 @@ import { Button } from "@ui-sdk/react/button"
 import { Input } from "@ui-sdk/react/input"
 import { useEffect, useRef, useState, useSyncExternalStore } from "react"
 import { agent } from "../agent/agent"
+import { assistantModelName } from "./flag"
 import { assistantModel, type ModelState } from "./model"
 import { runCommand, type RunEvent } from "./runner"
 
-function modelLine(state: ModelState, size: string) {
+function modelLine(state: ModelState, name: string, size: string) {
   switch (state.status) {
     case "idle":
-      return `The assistant loads in the background (about ${size} the first time).`
+      return `${name} loads in the background (about ${size} the first time).`
     case "loading":
       return `Getting the assistant ready, ${state.percent}%`
     case "ready":
-      return `Ready, on ${state.device === "wasm" ? "the CPU" : "WebGPU"}. Loaded in ${(state.loadMs / 1000).toFixed(1)} s.`
+      return `${name} is ready, on ${state.device === "wasm" ? "the CPU" : "WebGPU"}. Loaded in ${(state.loadMs / 1000).toFixed(1)} s.`
     case "failed":
       return `The assistant couldn't load: ${state.error}`
   }
@@ -34,16 +35,17 @@ function eventLine(event: RunEvent) {
 // Dev-only command box (see docs/in-browser-model-plan.md). The bridge, not this box, decides
 // what may run: deletes still go through the approval dialog.
 function AssistantBox() {
-  const state = useSyncExternalStore(assistantModel.subscribe, assistantModel.getState)
+  const [model] = useState(() => assistantModel(assistantModelName()))
+  const state = useSyncExternalStore(model.subscribe, model.getState)
   const [command, setCommand] = useState("")
   const [busy, setBusy] = useState(false)
   const [line, setLine] = useState("")
   const abort = useRef<AbortController | null>(null)
 
   useEffect(() => {
-    assistantModel.loadWhenIdle()
+    model.loadWhenIdle()
     return () => abort.current?.abort()
-  }, [])
+  }, [model])
 
   const submit = async () => {
     const text = command.trim()
@@ -54,7 +56,9 @@ function AssistantBox() {
     try {
       const result = await runCommand(text, {
         bridge: agent,
-        generate: assistantModel.generate,
+        planner: model.planner,
+        // Gemma also gets one more turn when a step fails; Needle doesn't write plans.
+        generate: model.name === "gemma-3-270m" ? model.generate : undefined,
         signal: abort.current.signal,
         onEvent: (event) => {
           const next = eventLine(event)
@@ -63,7 +67,7 @@ function AssistantBox() {
       })
       const seconds = ((performance.now() - started) / 1000).toFixed(1)
       setLine(`${result.message} (${seconds} s)`)
-      console.info("Assistant run", { command: text, ...result })
+      console.info("Assistant run", { model: model.name, command: text, ...result })
       if (result.status !== "failed") setCommand("")
     } catch (error) {
       setLine(`Something went wrong: ${String(error)}`)
@@ -86,7 +90,7 @@ function AssistantBox() {
           placeholder="Try: make an invoice for Acme"
           value={command}
           disabled={busy}
-          onFocus={() => assistantModel.load()}
+          onFocus={() => model.load()}
           onValueChange={setCommand}
         />
         <Button type="submit" disabled={busy || !command.trim()}>
@@ -94,7 +98,7 @@ function AssistantBox() {
         </Button>
       </form>
       <p className="muted assistant-status" aria-live="polite">
-        {busy || line ? line : modelLine(state, assistantModel.size)}
+        {busy || line ? line : modelLine(state, model.name === "needle-3" ? "Needle 3" : "Gemma 3 270M", model.size)}
       </p>
     </section>
   )

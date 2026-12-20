@@ -16,6 +16,7 @@ export type EvalCase = {
   expected: Plan
   alternatives?: Plan[]
   check: Record<string, unknown>
+  needleCalls?: { name: string; arguments: Record<string, unknown> }[]
 }
 
 export type PlanScore = {

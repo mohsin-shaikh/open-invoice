@@ -15,8 +15,8 @@ describe("readPlan", () => {
   test("refuses what can't run", () => {
     expect(readPlan("I'll make the invoice now.").ok).toBe(false)
     expect(readPlan('{"steps":[]}').ok).toBe(false)
-    expect(readPlan('{"steps":[{"ref":"Save","action":"click"}]}').ok).toBe(false)
-    expect(readPlan('{"steps":[{"ref":"Name","action":"setValue","value":"Acme"}]}').ok).toBe(false)
+    expect(readPlan('{"steps":[{"ref":"Save","action":"drag"}]}').ok).toBe(false)
+    expect(readPlan('{"steps":[{"ref":"Name","action":"setValue","label":"Acme"}]}').ok).toBe(false)
     const many = JSON.stringify({ steps: Array.from({ length: 21 }, () => ({ ref: "Add line item", action: "press" })) })
     expect(readPlan(many).ok).toBe(false)
   })
@@ -67,4 +67,15 @@ test("segments split after each press", () => {
     { ref: "Create invoice", action: "press" },
   ]
   expect(segments(steps)).toEqual([[steps[0]], [steps[1], steps[2]]])
+})
+
+test("forgives a small model's usual slips", () => {
+  expect(readPlan('{"steps":[{"ref":"Tax rate","action":"type","value":0.18},]}')).toEqual({
+    ok: true,
+    plan: { steps: [{ ref: "Tax rate", action: "setValue", args: [0.18] }] },
+  })
+  expect(readPlan('Use {label} then {"steps":[{"ref":"Clients","action":"click"}]}')).toEqual({
+    ok: true,
+    plan: { steps: [{ ref: "Clients", action: "press" }] },
+  })
 })

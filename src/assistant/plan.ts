@@ -31,9 +31,25 @@ export const ACTIONS = new Set([
 export const isSay = (plan: Plan): plan is SayPlan => "say" in plan
 
 // Finds the first complete JSON object in the model's text, skipping code fences and chatter.
+// Small models slip in small ways, so a trailing comma is forgiven and, when one object doesn't
+// parse, the next one is tried.
 export function extractJson(text: string): unknown {
-  const start = text.indexOf("{")
-  if (start < 0) return undefined
+  for (let start = text.indexOf("{"); start >= 0; start = text.indexOf("{", start + 1)) {
+    const end = matchingBrace(text, start)
+    if (end < 0) return undefined
+    const candidate = text.slice(start, end + 1)
+    for (const attempt of [candidate, candidate.replace(/,\s*([}\]])/g, "$1")]) {
+      try {
+        return JSON.parse(attempt)
+      } catch {
+        // try the next form
+      }
+    }
+  }
+  return undefined
+}
+
+function matchingBrace(text: string, start: number) {
   let depth = 0
   let inString = false
   let escaped = false
@@ -47,15 +63,23 @@ export function extractJson(text: string): unknown {
     }
     if (char === '"') inString = true
     else if (char === "{") depth++
-    else if (char === "}" && --depth === 0) {
-      try {
-        return JSON.parse(text.slice(start, i + 1))
-      } catch {
-        return undefined
-      }
-    }
+    else if (char === "}" && --depth === 0) return i
   }
-  return undefined
+  return -1
+}
+
+// Words small models use for the two actions the prompt teaches.
+const actionAliases: Record<string, string> = {
+  click: "press",
+  tap: "press",
+  type: "setValue",
+  fill: "setValue",
+  set: "setValue",
+  input: "setValue",
+  enter: "setValue",
+  select: "setValue",
+  setvalue: "setValue",
+  set_value: "setValue",
 }
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
@@ -96,8 +120,18 @@ export function readPlan(text: string): ReadResult {
     return { ok: false, reason: `A plan can have at most ${MAX_STEPS} steps.` }
 
   const steps: PlanStep[] = []
-  for (const [index, raw] of value.steps.entries()) {
-    if (!isObject(raw)) return { ok: false, reason: `Step ${index + 1} isn't an object.` }
+  for (const [index, original] of value.steps.entries()) {
+    if (!isObject(original)) return { ok: false, reason: `Step ${index + 1} isn't an object.` }
+    // A lone "value" (or "text") is the same as "args": [value].
+    const raw: Record<string, unknown> = { ...original }
+    for (const key of ["value", "text"]) {
+      if (key in raw && !("args" in raw)) {
+        raw.args = [raw[key]]
+        delete raw[key]
+      }
+    }
+    if (typeof raw.action === "string" && !ACTIONS.has(raw.action))
+      raw.action = actionAliases[raw.action.toLowerCase()] ?? raw.action
     const extra = Object.keys(raw).filter((key) => !["ref", "action", "args"].includes(key))
     if (extra.length) return { ok: false, reason: `Step ${index + 1} has "${extra[0]}".` }
     if (typeof raw.ref !== "string" || !raw.ref.trim())
