@@ -175,8 +175,8 @@ export function RecurringInvoices() {
           No schedules yet. Pick an invoice to repeat it weekly, monthly, quarterly or yearly.
         </p>
       ) : (
-        <div className="table-wrap">
-          <table className="table">
+        <div className="section table-wrap">
+          <table className="data-table">
             <thead>
               <tr>
                 <th>Template</th>
