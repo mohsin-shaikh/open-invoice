@@ -10,8 +10,8 @@ import { StoreProvider } from "../storage/StoreProvider"
 import { closeFileState, useStore } from "../storage/store"
 import { NavBar } from "./NavBar"
 
-// Dev-only on-device model spike; production builds leave it out.
-const AssistantBox = import.meta.env.DEV ? lazy(() => import("../assistant/AssistantBox")) : null
+// Dev-only on-device assistant; production builds leave it out.
+const AssistantPanel = import.meta.env.DEV ? lazy(() => import("../assistant/AssistantPanel")) : null
 
 // Runs once the router has left the page, so unsaved changes were asked about first.
 function CloseFileOnRequest() {
@@ -46,12 +46,13 @@ function Root() {
           <CloseFileOnRequest />
           <main className="page">
             <Outlet />
-            {AssistantBox && assistantEnabled() && (
-              <Suspense>
-                <AssistantBox />
-              </Suspense>
-            )}
           </main>
+          {/* Outside the routed page, so changing pages never unmounts the chat. */}
+          {AssistantPanel && assistantEnabled() && (
+            <Suspense>
+              <AssistantPanel />
+            </Suspense>
+          )}
         </StoreProvider>
       ) : (
         <>

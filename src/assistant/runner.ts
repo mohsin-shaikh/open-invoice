@@ -25,7 +25,7 @@ export type RunEvent =
 export type Planner = (
   command: string,
   page: PageContext,
-  options: { today: Date; signal?: AbortSignal; onEvent: (event: RunEvent) => void },
+  options: { today: Date; signal?: AbortSignal; onEvent: (event: RunEvent) => void; lastClient?: string },
 ) => Promise<{ read: ReadResult; replies: string[]; generateMs: number[] }>
 
 export type RunResult = {
@@ -48,6 +48,8 @@ type Options = {
   path?: () => string
   signal?: AbortSignal
   onEvent?: (event: RunEvent) => void
+  // The client the conversation was last about, for "update the email to …".
+  lastClient?: string
 }
 
 const currentPath = () => window.location.pathname
@@ -142,10 +144,10 @@ export async function executePlan(
 
 export async function runCommand(
   command: string,
-  { bridge, planner, today = new Date(), path = currentPath, signal, onEvent = () => {} }: Options,
+  { bridge, planner, today = new Date(), path = currentPath, signal, onEvent = () => {}, lastClient }: Options,
 ): Promise<RunResult> {
   const page = readPage(bridge, path)
-  const { read, replies, generateMs } = await planner(command, page, { today, signal, onEvent })
+  const { read, replies, generateMs } = await planner(command, page, { today, signal, onEvent, lastClient })
   if (!read.ok) {
     return {
       status: "failed",

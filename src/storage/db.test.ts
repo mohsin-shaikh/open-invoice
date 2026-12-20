@@ -147,6 +147,41 @@ describe("clients", () => {
     expect(listClients(db)).toEqual([])
     expect(getInvoice(db, invoice.id)).toMatchObject({ clientId: null, toName: "Globex" })
   })
+
+  test("an invoice billed by name counts for the saved client with that name", () => {
+    const db = openInvoiceDb(SQL)
+    const client = blankClient({ name: "Sahil" })
+    putClient(db, client)
+    // Typed into "Client name" (as the assistant does), not picked from "Saved client".
+    const typed = blankInvoice({ toName: " sahil " })
+    putInvoice(db, typed)
+    expect(getInvoice(db, typed.id)?.clientId).toBe(client.id)
+    expect(listClients(db)[0].invoiceCount).toBe(1)
+  })
+
+  test("a client added after its invoices, and a file opened again, link up too", () => {
+    const db = openInvoiceDb(SQL)
+    const invoice = blankInvoice({ toName: "Acme" })
+    putInvoice(db, invoice)
+    expect(getInvoice(db, invoice.id)?.clientId).toBeNull()
+    const client = blankClient({ name: "Acme" })
+    putClient(db, client)
+    expect(getInvoice(db, invoice.id)?.clientId).toBe(client.id)
+
+    // A file saved before this fix, with the link missing.
+    db.run("UPDATE invoices SET client_id = NULL")
+    const reopened = openInvoiceDb(SQL, db.export())
+    expect(listClients(reopened)[0].invoiceCount).toBe(1)
+  })
+
+  test("two saved clients with the same name leave a typed invoice unlinked", () => {
+    const db = openInvoiceDb(SQL)
+    putClient(db, blankClient({ name: "Acme" }))
+    putClient(db, blankClient({ name: "ACME" }))
+    const invoice = blankInvoice({ toName: "acme" })
+    putInvoice(db, invoice)
+    expect(getInvoice(db, invoice.id)?.clientId).toBeNull()
+  })
 })
 
 describe("nextNumber", () => {

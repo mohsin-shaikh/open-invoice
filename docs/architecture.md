@@ -14,7 +14,7 @@ flowchart LR
     File[("invoices.db<br/>File System Access")]
     Bridge["Agent bridge: window.agent<br/>snapshot · query · act<br/>(src/agent/agent.ts)"]
     Approval["Approval dialog<br/>(askPerson, for deletes)"]
-    Box["Assistant box (dev only)<br/>src/assistant/AssistantBox.tsx"]
+    Box["Assistant chat panel (dev only)<br/>AssistantPanel.tsx + chat.ts"]
     Runner["Runner<br/>checks the plan, runs it step by step<br/>(runner.ts, plan.ts, page.ts)"]
     Planner["Needle planner + app tools<br/>(needle/planner.ts, needle/tools.ts)"]
     subgraph Worker["Web Worker (needle.worker.ts)"]
@@ -58,10 +58,19 @@ on anything marked `data-agent-confirm`, such as deleting an invoice, wait for t
 (`askPerson`). No caller, the assistant included, can skip it, because the check lives in the
 bridge's `allow`. In dev builds the bridge is also on `window.agent`.
 
-**Assistant box (dev only).** `src/assistant/AssistantBox.tsx` appears at the bottom of every page
-with `?assistant` in the address. It starts loading Needle when the page is idle, shows progress,
-load and warm-up times, threads and cross-origin isolation, and after each command the time in the
-model and tokens per second. When a reply can't be used, it shows why and the raw reply.
+**Assistant chat panel (dev only).** `src/assistant/AssistantPanel.tsx` is a chat docked on the
+right of every page, turned on with `?assistant` in the address. `Root.tsx` renders it next to the
+routed page, not inside it, so changing pages never unmounts it, and it collapses to a round button
+in the corner (Escape or the arrow button; the choice is kept in `localStorage`). On wide screens
+the page makes room for it; below 64rem it lies over the page. The conversation lives in
+`src/assistant/chat.ts`, a store outside React: a command keeps running while the panel is
+collapsed or the runner changes pages, Stop ends it before its plan runs, and the last 60 messages
+are kept in `localStorage` across reloads (a run cut off by a reload reads as stopped). Each reply
+can open to show the steps that ran, the time and tokens per second, and, when a reply couldn't be
+used, why and the raw replies. The footer shows Needle's load progress, device, threads and
+cross-origin isolation. The worker is a module-level singleton (`model.ts`) that starts loading when
+the page is idle, so it's warmed up once per visit. The panel is marked `data-agent-hidden`, so
+the planner reads the page, never the chat.
 
 **Worker and runtime.** Needle runs in a Web Worker (`src/assistant/needle/needle.worker.ts`), so
 the page never waits on it. On first use it downloads Cactus Compute's `needle3.cact` archive and
@@ -79,11 +88,29 @@ defines app-level tools (`create_invoice`, `add_line_item`, `set_tax`, `set_curr
 `go_to_page`) and turns each call into bridge steps for the page it's on. For example, `add_client`
 on the dashboard becomes: press "New client", set "Name", "Email" and "Address", press "Add
 client". The model only picks the tool and pulls out the values; the steps are always ours.
+A call that needs an open invoice (`add_line_item`, `set_tax`, `set_due_date`, `set_discount`)
+starts a new one when none is open, named for a client the command gives ("invoice for Acme …",
+"bill Acme …"), once per command, and only when the words ask for invoice work (invoice, bill,
+line or item, or an amount for a line item) and name no invoice number. When the model leaves a line item's rate out, the command's
+own words decide: a lone amount is the rate with quantity 1, and "3 x 120" or "3 at 120" give
+both (`amountsIn` and `clientIn` in `tools.ts`). A command that only asks to see a page ("Can you
+show me my clients?", "clients") goes there without asking Needle (`pageAskedFor`). There's no
+`update_client` tool yet, so `add_client` on a change request ("update Initech's email to …")
+edits a client instead: the one the words name, the one that's open, or the one the conversation
+was last about (the chat passes it in as `lastClient`).
 
 **Rounds loop.** `needle/planner.ts` asks Needle once, then again with what's done ("Already done:
 … If that covers it, call no function."), for up to 3 rounds. It stops when a round adds nothing
-new. Repeated calls are dropped, and calls like `create_invoice` count once per command, so a
-second round can't make a second invoice. A call for a function that doesn't exist is skipped.
+new; a call that only differs by empty arguments (`rate: null`) counts as a repeat. Calls like
+`create_invoice` count once per command, so a second round can't make a second invoice. A call for
+a function that doesn't exist is skipped, and a reply with only such calls answers "I can't do that
+here yet." When nothing could be done, the answer says why. The `feedback` option also tells Needle
+what couldn't be done; it's off until an eval run shows it helps (`npm run eval -- --feedback`).
+
+**Invoices billed by name.** An invoice whose client was typed into "Client name" (as the assistant
+does) rather than picked from "Saved client" is linked to the one saved client with that name,
+ignoring case and spaces, whenever an invoice or client is saved and when a file opens
+(`linkByName` in `src/storage/db.ts`), so client counts include it.
 
 **Runner.** `src/assistant/runner.ts` reads the page (`snapshot`, cut to labels by `page.ts`),
 gets a plan from the planner, checks it (`plan.ts`: at most 20 steps, at most one delete, dates and
@@ -102,14 +129,14 @@ that program for an MCP client. `?relay=off` stops the port search.
 ```mermaid
 sequenceDiagram
   actor P as Person
-  participant AB as Assistant box
+  participant AB as Chat panel
   participant R as Runner
   participant Pl as Needle planner
   participant W as Worker (Needle 3)
   participant B as window.agent
   participant App as App + store
 
-  P->>AB: types the command, presses Run
+  P->>AB: types the command, presses Enter
   AB->>R: runCommand(command)
   R->>B: snapshot()
   B-->>R: components on the page
@@ -126,7 +153,7 @@ sequenceDiagram
   B->>App: fills the form and saves
   App-->>App: store writes invoices.db
   R-->>AB: Done
-  AB-->>P: "Done." with time, turns and tokens/s
+  AB-->>P: "Done.", and the steps, time and tokens/s under it
 ```
 
 A delete goes the same way, except that `act` stops at the delete step until the person answers
@@ -136,7 +163,7 @@ the approval dialog. If they say no, the run ends and the model doesn't get anot
 
 ```mermaid
 flowchart LR
-  Cmds["eval/commands.json<br/>15 commands × 3 wordings"]
+  Cmds["eval/commands.json<br/>18 commands × 3 wordings"]
   Pages["eval/pages.json<br/>labels of each start page"]
   RunModel["npm run eval<br/>eval/run-model.ts"]
   NodeNeedle["Needle 3 on onnxruntime-node<br/>eval/needle-node.ts<br/>(files in eval/.cache)"]

@@ -38,6 +38,15 @@ describe("runCommand", () => {
     expect(await savedInvoices()).toHaveLength(1)
   })
 
+  test("a line item asked for on the dashboard makes a new invoice, with a lone amount as the rate", async () => {
+    await renderApp("/")
+    const model = needle([{ name: "add_line_item", arguments: { description: "logo design", quantity: 5000, rate: null } }])
+    const result = await runCommand("invoice for Acme, logo design 5000", { bridge, planner: model.planner })
+    expect(result.status, result.message).toBe("done")
+    await waitFor(async () => expect((await savedInvoices())[0]).toMatchObject({ toName: "Acme" }))
+    expect((await savedInvoices())[0].items).toMatchObject([{ description: "logo design", quantity: 1, rate: 5000 }])
+  })
+
   test("no call changes nothing", async () => {
     await seed({ number: "INV-0001", toName: "Initech" })
     await renderApp("/invoices")
@@ -47,10 +56,12 @@ describe("runCommand", () => {
     expect(await savedInvoices()).toEqual(before)
   })
 
-  test("an unknown function is refused before anything runs", async () => {
+  test("a reply with only an unknown function answers that it can't, and runs nothing", async () => {
     await renderApp("/invoices")
+    const before = await savedInvoices()
     const result = await runCommand("email it", { bridge, planner: needle([{ name: "send_email", arguments: {} }]).planner })
-    expect(result).toMatchObject({ status: "failed", done: [] })
+    expect(result).toMatchObject({ status: "said", message: "I can't do that here yet.", done: [] })
+    expect(await savedInvoices()).toEqual(before)
   })
 
   test("a delete waits for the person, who can refuse", async () => {
