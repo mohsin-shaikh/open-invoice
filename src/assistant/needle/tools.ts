@@ -3,7 +3,7 @@
 // it's on. The model only routes and pulls out values; the steps are always the right ones.
 
 import type { PlanStep, StepArg } from "../plan.ts"
-import type { PageContext } from "../prompt.ts"
+import type { PageContext } from "../page.ts"
 import type { ToolCall, ToolSchema } from "./model.ts"
 
 const text = (description: string) => ({ type: "string", description })

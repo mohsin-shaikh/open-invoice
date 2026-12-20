@@ -3,7 +3,7 @@
 // (kept in Cache Storage), and rebuilds the weights in memory on each load.
 
 import * as ort from "onnxruntime-web/webgpu"
-import { pickDevice, type DevicePath } from "../models"
+import { pickDevice, type DevicePath } from "./device"
 import { parseCact, recordBytes } from "./cact"
 import { ARCHIVE_URLS, fetchFirst, graphUrls } from "./files"
 import { NeedleModel, type SessionLike, type TensorCtor, type ToolSchema } from "./model"

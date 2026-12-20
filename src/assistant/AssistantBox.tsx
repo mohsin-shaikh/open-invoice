@@ -2,7 +2,6 @@ import { Button } from "@ui-sdk/react/button"
 import { Input } from "@ui-sdk/react/input"
 import { useEffect, useRef, useState, useSyncExternalStore } from "react"
 import { agent } from "../agent/agent"
-import { assistantModelName } from "./flag"
 import { assistantModel, type ModelState } from "./model"
 import { runCommand, type RunEvent } from "./runner"
 
@@ -27,15 +26,13 @@ function eventLine(event: RunEvent) {
       return "say" in event.plan ? "" : `Plan: ${event.plan.steps.length} steps`
     case "running":
       return `Running: ${event.steps.map((step) => step.ref).join(" → ")}`
-    case "retry":
-      return `Trying once more: ${event.reason.split("\n")[0]}`
   }
 }
 
 // Dev-only command box (see docs/in-browser-model-plan.md). The bridge, not this box, decides
 // what may run: deletes still go through the approval dialog.
 function AssistantBox() {
-  const [model] = useState(() => assistantModel(assistantModelName()))
+  const model = assistantModel
   const state = useSyncExternalStore(model.subscribe, model.getState)
   const [command, setCommand] = useState("")
   const [busy, setBusy] = useState(false)
@@ -57,8 +54,6 @@ function AssistantBox() {
       const result = await runCommand(text, {
         bridge: agent,
         planner: model.planner,
-        // Gemma also gets one more turn when a step fails; Needle doesn't write plans.
-        generate: model.name === "gemma-3-270m" ? model.generate : undefined,
         signal: abort.current.signal,
         onEvent: (event) => {
           const next = eventLine(event)
@@ -98,7 +93,7 @@ function AssistantBox() {
         </Button>
       </form>
       <p className="muted assistant-status" aria-live="polite">
-        {busy || line ? line : modelLine(state, model.name === "needle-3" ? "Needle 3" : "Gemma 3 270M", model.size)}
+        {busy || line ? line : modelLine(state, model.name, model.size)}
       </p>
     </section>
   )

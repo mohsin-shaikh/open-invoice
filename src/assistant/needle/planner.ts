@@ -4,7 +4,7 @@
 // round can't make a second invoice.
 
 import { readPlan, type PlanStep, type ReadResult } from "../plan.ts"
-import type { PageContext } from "../prompt.ts"
+import type { PageContext } from "../page.ts"
 import { parseReply, type ToolCall, type ToolSchema } from "./model.ts"
 import { startCursor, stepsForCalls, systemPrompt, TOOLS, UnknownCall } from "./tools.ts"
 

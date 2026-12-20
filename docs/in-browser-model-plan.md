@@ -1,8 +1,24 @@
 # Plan: a small model in the browser that drives the app
 
-Status: phase 1 (the spike) built on 2026-12-20. First run: plain Gemma 3 270M scored 0 of 42 end to end. Needle 3 added as a second model, not scored yet. Code in `src/assistant/`, harness and how to run it in `eval/README.md`. Written 2026-12-20.
+Status: phase 1 (the spike) built and scored on 2026-12-20. **The model is now Needle 3**, which scored 35 of 42 end to end; Gemma 3 270M scored 0 of 42 and was removed. Code in `src/assistant/`, harness, results and how to run it in `eval/README.md`. Written 2026-12-20.
 
-## The short version
+## Update, 2026-12-20: Needle 3 replaces Gemma 3 270M
+
+The spike was run on a Mac on 2026-12-20, with no fine-tuning:
+
+| Model | Download | Valid plans | Exact plans | End to end | Speed (Mac CPU, Node) |
+| --- | --- | --- | --- | --- | --- |
+| Gemma 3 270M, q4, Transformers.js | about 320 MB | not recorded | not recorded | **0 of 42** | not recorded |
+| Needle 3, fp32, onnxruntime | **37 MB** (35 MB archive + 1.8 MB graph) | 100% | 83% | **35 of 42 (83%)**, 0 unsafe | median 0.9 s, slowest 2.0 s, load 12 s |
+
+So Needle 3 is the model, and the Gemma code path, its Transformers.js dependency and its prompt are gone. What changed from the plan below:
+
+- **Runtime:** onnxruntime (web in the browser, node in the eval), through the Apache 2.0 port `mrfakename/needle3-ONNX`, ported into `src/assistant/needle/`: the `.cact` reader and dequantiser, the tokenizer, the engram hashing, and greedy decoding. Only the 35 MB archive and the 1.8 MB graph are downloaded; the weights are rebuilt on the device (484 MB fp32 in memory on the CPU path, about half that as fp16 on WebGPU).
+- **What the model writes:** function calls, not step plans (section 4.3). Needle gets app-level tools (`create_invoice`, `set_tax`, `delete_invoice` and so on), and our code turns each call into `window.agent` steps for the page it's on. It's asked again with what's done, for up to 3 rounds; repeated calls are dropped. The plan checks in section 4.3 (20 steps, one delete) still apply to the steps.
+- **Misses:** a typo ("invocie"), billing wordings ("bill Initech for…", "design, 3 x 120"), "bill this in rupees", "show me my clients" and "clients", and "has been paid, can you update it". 83% is just under the 85% line in section 5.4, so the next step is clearer tool descriptions for those wordings, or fine-tuning Needle (Cactus offers fine-tuning through a sign-up; not looked into).
+- Sections 3, 4.1, 4.2, 6 and 8 below were written for Gemma and stay as the record of that plan.
+
+## The short version (as first written, for Gemma)
 
 - Start with **Gemma 3 270M (instruction-tuned)**, run by **Transformers.js on WebGPU**, as a 4-bit file of about **273 MB**. Devices without WebGPU use the **same library on the CPU (WebAssembly)**: slower, but the same files and code. WebLLM can't run it today: WebLLM has no prebuilt Gemma 3 270M (its smallest Gemma 3 is the 1B model), and it has no CPU path.
 - The model never clicks or reads the whole page. For each command it writes **one small JSON plan**, either a list of `act` steps or a short answer. Our own code checks that plan, runs it through `window.agent`, and feeds any error back once.
@@ -69,7 +85,7 @@ Labels a model would use (checked in the source):
 | **Needle 3** (Cactus Compute) | Different model: a 121M tool-calling model | `needle3.cact` 35 MB, plus a 1.8 MB ONNX graph | Apache 2.0. Cactus's own engine has no web runtime, but the Apache 2.0 port `mrfakename/needle3-ONNX` runs on onnxruntime-web (WebGPU or WASM) with its own decoding (engram hashing, conv state, the archive's tokenizer); its 243 MB of weights are rebuilt locally from the archive. It answers with function calls, not step plans, so it gets intent-level tools and our code turns calls into steps. **Added to the spike as a second model** (`src/assistant/needle/`). |
 | **Chrome Prompt API** (Gemini Nano) | Different model, built into Chrome | Downloaded by Chrome | Desktop only. Needs more than 4 GB VRAM, 16 GB RAM and 22 GB free disk. For web pages it's listed at Chrome 148 with an intent to ship, and Google says it's still being developed. Structured output (`responseConstraint`) since Chrome 137. |
 
-**Decision:** Transformers.js with `gemma-3-270m-it-ONNX` at q4f16. It's the only path that runs the 270M model in a browser today with no compile step. The same code can later load FunctionGemma, our own fine-tune, or Qwen 2.5 0.5B.
+**Decision (superseded on 2026-12-20 by Needle 3, see the update at the top):** Transformers.js with `gemma-3-270m-it-ONNX` at q4f16. It's the only path that runs the 270M model in a browser today with no compile step. The same code can later load FunctionGemma, our own fine-tune, or Qwen 2.5 0.5B.
 
 ### 3.1 WebGPU, WASM, and which runtime runs where
 

@@ -1,17 +1,9 @@
-// One command, start to finish: prompt → model → check the plan → run it on the agent bridge.
-// The model never touches the page. Our code checks its plan and runs it through window.agent,
-// so the bridge's own allow() and approval dialog still guard deletes and discards.
+// One command, start to finish: the model plans, our code checks the plan and runs it on the agent
+// bridge. The model never touches the page, so the bridge's own allow() and approval dialog still
+// guard deletes and discards.
 
-import {
-  isSay,
-  normalisePlan,
-  readPlan,
-  segments,
-  type Plan,
-  type PlanStep,
-  type ReadResult,
-} from "./plan.ts"
-import { buildMessages, knownRef, pageFromSnapshot, type ChatMessage, type PageContext } from "./prompt.ts"
+import { isSay, normalisePlan, segments, type Plan, type PlanStep, type ReadResult } from "./plan.ts"
+import { pageFromSnapshot, type PageContext } from "./page.ts"
 
 export type ActResult = {
   ok?: boolean
@@ -24,21 +16,17 @@ export type Bridge = {
   snapshot(): readonly unknown[]
 }
 
-export type Generate = (messages: ChatMessage[], signal?: AbortSignal) => Promise<string>
+export type RunEvent =
+  | { kind: "thinking" }
+  | { kind: "plan"; plan: Plan }
+  | { kind: "running"; steps: PlanStep[] }
 
-// Anything that turns a command and the page into a checked plan: a text model through
-// planCommand, or Needle 3 through its function calls.
+// Turns a command and the open page into a checked plan (Needle 3 through needle/planner.ts).
 export type Planner = (
   command: string,
   page: PageContext,
   options: { today: Date; signal?: AbortSignal; onEvent: (event: RunEvent) => void },
 ) => Promise<{ read: ReadResult; replies: string[]; generateMs: number[] }>
-
-export type RunEvent =
-  | { kind: "thinking" }
-  | { kind: "plan"; plan: Plan }
-  | { kind: "running"; steps: PlanStep[] }
-  | { kind: "retry"; reason: string }
 
 export type RunResult = {
   status: "done" | "said" | "failed"
@@ -53,10 +41,7 @@ export type RunResult = {
 
 type Options = {
   bridge: Bridge
-  // A text model. Also gets one more turn when a step fails.
-  generate?: Generate
-  // Used instead of `generate` to make the plan, when given.
-  planner?: Planner
+  planner: Planner
   today?: Date
   path?: () => string
   signal?: AbortSignal
@@ -153,72 +138,12 @@ export async function executePlan(
   return { ok: true, done }
 }
 
-async function ask(
-  messages: ChatMessage[],
-  generate: Generate,
-  timings: number[],
-  replies: string[],
-  signal?: AbortSignal,
-): Promise<ReadResult> {
-  const started = performance.now()
-  const reply = await generate(messages, signal)
-  timings.push(Math.round(performance.now() - started))
-  replies.push(reply)
-  return readPlan(reply)
-}
-
-// Asks the model, and gives it one more try when the reply can't be used (bad JSON, unknown label).
-// Shared with the Node eval, which has no page: it passes the page context in.
-export async function planCommand(
-  command: string,
-  page: PageContext,
-  generate: Generate,
-  { today = new Date(), signal, onEvent = () => {} }: { today?: Date; signal?: AbortSignal; onEvent?: (event: RunEvent) => void } = {},
-): Promise<{ read: ReadResult; messages: ChatMessage[]; replies: string[]; generateMs: number[] }> {
-  const replies: string[] = []
-  const generateMs: number[] = []
-  const messages = buildMessages(command, page, today)
-  onEvent({ kind: "thinking" })
-  let read = await ask(messages, generate, generateMs, replies, signal)
-  const problem = read.ok ? unknownRefs(read.plan, page) : read.reason
-  if (problem) {
-    onEvent({ kind: "retry", reason: problem })
-    const repair: ChatMessage[] = [
-      ...messages,
-      { role: "assistant", content: replies[replies.length - 1] },
-      {
-        role: "user",
-        content: `That can't run: ${problem} Reply with one JSON object only, using labels from the lists.`,
-      },
-    ]
-    // A second miss on labels still runs: the bridge's own error is clearer than ours.
-    read = await ask(repair, generate, generateMs, replies, signal)
-  }
-  return { read, messages, replies, generateMs }
-}
-
-function unknownRefs(plan: Plan, page: PageContext): string | undefined {
-  if (isSay(plan)) return undefined
-  const unknown = plan.steps.map((step) => step.ref).filter((ref) => !knownRef(ref, page))
-  return unknown.length ? `There's no "${unknown[0]}" here.` : undefined
-}
-
-// A refusal from the person (or the app's allow) ends the run: the model doesn't get to try again.
-// These are the bridge's own messages in @ui-sdk/core.
-const refused = (error: string) => /^(The person said no to |The app refused |Needs a person)/.test(error)
-
 export async function runCommand(
   command: string,
-  { bridge, generate, planner, today = new Date(), path = currentPath, signal, onEvent = () => {} }: Options,
+  { bridge, planner, today = new Date(), path = currentPath, signal, onEvent = () => {} }: Options,
 ): Promise<RunResult> {
   const page = readPage(bridge, path)
-  const makePlan =
-    planner ??
-    (generate
-      ? (text: string, context: PageContext) => planCommand(text, context, generate, { today, signal, onEvent })
-      : undefined)
-  if (!makePlan) throw new Error("runCommand needs a planner or a generate function.")
-  const { read, replies, generateMs } = await makePlan(command, page, { today, signal, onEvent })
+  const { read, replies, generateMs } = await planner(command, page, { today, signal, onEvent })
   if (!read.ok) {
     return {
       status: "failed",
@@ -234,31 +159,9 @@ export async function runCommand(
   if (isSay(plan)) return { status: "said", message: plan.say, plan, done: [], replies, generateMs }
 
   onEvent({ kind: "running", steps: plan.steps })
-  const first = await executePlan(plan.steps, { bridge, path, signal })
-  if (first.ok) return { status: "done", message: "Done.", plan, done: first.done, replies, generateMs }
-  if (!generate || refused(first.error) || signal?.aborted) {
-    return { status: "failed", message: failure(first.done, first.error), plan, done: first.done, replies, generateMs }
-  }
-
-  // One more try: show the model the bridge's error and ask only for what's left.
-  onEvent({ kind: "retry", reason: first.error })
-  const followUp: ChatMessage[] = [
-    ...buildMessages(command, readPage(bridge, path), today),
-    { role: "assistant", content: JSON.stringify(read.plan) },
-    {
-      role: "user",
-      content: `A step failed: ${first.error}\nAlready done: ${JSON.stringify(first.done)}\nReply with JSON for the remaining steps only.`,
-    },
-  ]
-  const second = await ask(followUp, generate, generateMs, replies, signal)
-  if (second.ok && !isSay(second.plan)) {
-    const rest = normalisePlan(second.plan, today) as { steps: PlanStep[] }
-    const again = await executePlan(rest.steps, { bridge, path, signal })
-    const done = [...first.done, ...again.done]
-    if (again.ok) return { status: "done", message: "Done.", plan, done, replies, generateMs }
-    return { status: "failed", message: failure(done, again.error), plan, done, replies, generateMs }
-  }
-  return { status: "failed", message: failure(first.done, first.error), plan, done: first.done, replies, generateMs }
+  const result = await executePlan(plan.steps, { bridge, path, signal })
+  if (result.ok) return { status: "done", message: "Done.", plan, done: result.done, replies, generateMs }
+  return { status: "failed", message: failure(result.done, result.error), plan, done: result.done, replies, generateMs }
 }
 
 function failure(done: PlanStep[], error: string) {
