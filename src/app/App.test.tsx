@@ -26,6 +26,7 @@ const fieldLabels = [
   "Discount",
   "Tax rate",
   "Notes",
+  "Status",
 ]
 
 const total = () => screen.getByTestId("total").textContent
@@ -38,7 +39,7 @@ const rows = () =>
     .map((row) =>
       within(row)
         .getAllByRole("cell")
-        .slice(0, 5)
+        .slice(0, 6)
         .map((cell) => cell.textContent),
     )
 
@@ -77,14 +78,29 @@ describe("invoice list", () => {
     )
     await renderApp()
 
-    expect(rows().map((row) => [row[0], row[1], row[4]])).toEqual([
-      ["INV-0002", "No client yet", "€55.00"],
-      ["INV-0001", "Globex", "$300.00"],
+    expect(rows().map((row) => [row[0], row[1], row[4], row[5]])).toEqual([
+      ["INV-0002", "No client yet", "Draft", "€55.00"],
+      ["INV-0001", "Globex", "Draft", "$300.00"],
     ])
     const labels = named(agent.snapshot())
-    for (const label of ["New invoice", "Edit INV-0001", "Delete INV-0001", "Theme"]) {
+    for (const label of ["New invoice", "Edit INV-0001", "Delete INV-0001", "Mark paid INV-0001", "Theme"]) {
       expect(labels, `${label} is missing from the snapshot`).toContain(label)
     }
+  })
+
+  test("marks an invoice paid from the list, and drops it from coming due", async () => {
+    await seed({
+      number: "INV-0001",
+      toName: "Globex",
+      dueDate: "2027-01-19",
+      items: [{ id: "a", description: "Design", quantity: 1, rate: 100 }],
+    })
+    const { user } = await renderApp()
+    await user.click(screen.getByRole("button", { name: "Mark paid INV-0001" }))
+    expect(await screen.findByText("Invoice marked paid")).toBeTruthy()
+    expect(rows()[0][4]).toBe("Paid")
+    expect(screen.queryByRole("button", { name: "Mark paid INV-0001" })).toBeNull()
+    await waitFor(async () => expect((await savedInvoices())[0].status).toBe("paid"))
   })
 
   test("Delete asks first, and Keep it keeps the invoice", async () => {
@@ -158,6 +174,7 @@ describe("create page", () => {
         { ref: "Discount", action: "setValue", args: [50] },
         { ref: "Tax rate", action: "setValue", args: [0.1] },
         { ref: "Notes", action: "setValue", args: ["Thanks!"] },
+        { ref: "Status", action: "setValue", args: ["Sent"] },
       ],
     })
     expect(result.ok, result.error?.message).toBe(true)
@@ -170,13 +187,14 @@ describe("create page", () => {
     expect(created.ok, created.error?.message).toBe(true)
     await waitFor(() => expect(window.location.pathname).toBe("/invoices"))
     expect(rows()).toEqual([
-      ["INV-0042", "Globex", expect.any(String), expect.any(String), "€275.00"],
+      ["INV-0042", "Globex", expect.any(String), expect.any(String), "Sent", "€275.00"],
     ])
 
     const [saved] = await savedInvoices()
     expect(saved).toMatchObject({
       number: "INV-0042",
       currency: "EUR",
+      status: "sent",
       taxRate: 0.1,
       notes: "Thanks!",
     })

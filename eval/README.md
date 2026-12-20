@@ -7,8 +7,9 @@ training?
 The model is **Needle 3** (Cactus Compute, 121M parameters, Apache 2.0), run on onnxruntime through
 the Apache 2.0 ONNX port `mrfakename/needle3-ONNX`. Needle answers with a list of function calls,
 not a step plan. So it gets app-level tools (`create_invoice`, `add_line_item`, `set_tax`,
-`set_currency`, `set_due_date`, `set_discount`, `save_invoice`, `open_invoice`, `delete_invoice`,
-`add_client`, `go_to_page`), and our code turns each call into the `window.agent` steps for the page
+`set_currency`, `set_due_date`, `set_discount`, `set_notes`, `pick_client`, `save_invoice`,
+`open_invoice`, `find_invoice`, `mark_paid`, `delete_invoice`, `add_client`, `update_client`,
+`delete_client`, `go_to_page`), and our code turns each call into the `window.agent` steps for the page
 it's on (`src/assistant/needle/tools.ts`). After a reply, Needle is asked again with what's done,
 until it adds nothing new or 3 rounds pass; repeated calls are dropped, so a second round can't
 make a second invoice.
@@ -130,7 +131,5 @@ first, like clearer tool descriptions for the missed wordings.
 
 - Between rounds, Needle is told which calls are done; it doesn't see the page change. In the
   browser the steps run after all rounds, the same as in the eval.
-- The nav bar's links (Dashboard, Invoices, Clients) can't be pressed through `window.agent`: its
-  navigation menu has nothing to press. The runner follows those links itself, through the router.
 - Speed in Node on a laptop CPU says little about a phone. Check by hand in Chrome on a laptop and
   a mid-range Android phone, using the console timings.

@@ -143,7 +143,7 @@ export function createChat({
     model.takeLog()
     if (model.getState().status !== "ready") update(reply.id, { text: `Waiting for ${model.name} to finish loading…` })
 
-    // Stopping during planning must not let the plan run afterwards: nav presses don't see the signal.
+    // Stopping during planning must not let the plan run afterwards.
     const planner: Planner = async (...args) => {
       const planned = await model.planner(...args)
       if (controller.signal.aborted) throw new DOMException("Stopped", "AbortError")

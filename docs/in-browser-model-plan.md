@@ -305,9 +305,9 @@ These are prerequisites or near-prerequisites. Each is small, and none is starte
 2. **Every step returns what it set.** Value-changing steps should return the value the component now holds, so the runner can confirm each change without reading `values`.
 3. **Reaching data that isn't on screen.** Add one read-only, app-level tool for lookups (for example "find invoice INV-0003" or "list invoices for Acme"). Then the model doesn't need the list page open, and doesn't need a whole snapshot in its prompt.
 4. **Moving between pages inside one `act`.** Either `act` waits for the route to settle after a press that navigates, or the runner keeps handling it (section 4.3).
-5. **An invoice status.** A `status` field (draft, sent, paid), with a button labelled for its row such as `Mark INV-0003 paid`. Until it exists, case 12 is a refusal.
+5. **An invoice status.** Built: invoices have draft, sent and paid, with a row button `Mark paid INV-0003`. Case 12 now marks the invoice paid.
 6. **Stable labels.** Every label in section 2 is part of the model's contract. Add an agent test that snapshots each page's labels, and fail CI if one changes without the model's label file changing too. (Done in the spike: `eval/pages.json` and its check in `eval/e2e.test.tsx`.)
-7. **Nav links through the bridge.** Found while building the spike: the nav bar's Dashboard, Invoices and Clients links can't be pressed through `window.agent`, because its navigation menu has nothing to press. The spike's runner follows the link itself through the router.
+7. **Nav links through the bridge.** Found while building the spike: the nav bar's Dashboard, Invoices and Clients links couldn't be pressed through `window.agent`, because its navigation menu has nothing to press. Each link is now a ui-sdk `Button` rendered as that link, so the bridge lists it with a `press` action.
 
 ## 8. Moving to Qwen 2.5 0.5B
 

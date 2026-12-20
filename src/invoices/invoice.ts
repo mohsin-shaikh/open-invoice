@@ -5,6 +5,22 @@ export type LineItem = {
   rate: number | null
 }
 
+export const invoiceStatuses = [
+  { value: "draft", label: "Draft" },
+  { value: "sent", label: "Sent" },
+  { value: "paid", label: "Paid" },
+] as const
+
+export type InvoiceStatus = (typeof invoiceStatuses)[number]["value"]
+
+export function invoiceStatus(value: unknown): InvoiceStatus {
+  return value === "sent" || value === "paid" ? value : "draft"
+}
+
+export function statusLabel(status: InvoiceStatus) {
+  return invoiceStatuses.find((option) => option.value === status)?.label ?? "Draft"
+}
+
 export type Invoice = {
   id: string
   clientId: string | null
@@ -12,6 +28,7 @@ export type Invoice = {
   issueDate: string | null
   dueDate: string | null
   currency: string
+  status: InvoiceStatus
   fromName: string
   fromEmail: string
   fromAddress: string
@@ -53,6 +70,7 @@ export function blankInvoice(start: Partial<Invoice> = {}, today = new Date()): 
     issueDate: isoDate(today),
     dueDate: isoDate(due),
     currency: "USD",
+    status: "draft",
     fromName: "",
     fromEmail: "",
     fromAddress: "",

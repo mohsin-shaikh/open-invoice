@@ -6,6 +6,7 @@ import {
   MenuItem,
   MenuTrigger,
 } from "@ui-sdk/react/menu"
+import { useId } from "react"
 import { useNavigate } from "react-router"
 import { AlertIcon, CheckIcon, ChevronDownIcon, DatabaseIcon, SpinnerIcon } from "../shared/icons"
 import { closeFileState, useStore } from "./store"
@@ -19,6 +20,7 @@ const status = {
 function FileMenu() {
   const store = useStore()
   const navigate = useNavigate()
+  const fileNameId = useId()
   const shown = status[store.status]
 
   return (
@@ -28,10 +30,9 @@ function FileMenu() {
         {shown.text}
       </span>
       <Menu>
-        <MenuTrigger className="file-trigger">
+        <MenuTrigger className="file-trigger" aria-label="Database file" aria-describedby={fileNameId}>
           <DatabaseIcon />
-          <span className="sr-only">Database file {store.fileName}</span>
-          <span className="file-name" aria-hidden="true">
+          <span className="file-name" id={fileNameId}>
             {store.fileName}
           </span>
           <ChevronDownIcon />

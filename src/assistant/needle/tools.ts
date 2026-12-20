@@ -48,8 +48,22 @@ export const TOOLS: ToolSchema[] = [
     ["days_from_today"],
   ),
   tool("set_discount", "Give a discount on the invoice that's open.", { amount: number("Discount amount") }, ["amount"]),
+  tool("set_notes", "Set the notes on the invoice that's open.", { notes: text("The note to put on the invoice") }, ["notes"]),
+  tool(
+    "pick_client",
+    "Pick a saved client for the invoice that's open, so their email and address fill in.",
+    { client: text("Saved client name") },
+    ["client"],
+  ),
   tool("save_invoice", "Save the invoice that's open."),
   tool("open_invoice", "Open an invoice by its number.", { number: text("Invoice number, like INV-0003") }, ["number"]),
+  tool(
+    "find_invoice",
+    "Look up an invoice by its number and say who it is for, its status and its due date.",
+    { number: text("Invoice number, like INV-0003") },
+    ["number"],
+  ),
+  tool("mark_paid", "Mark an invoice as paid.", { number: text("Invoice number, like INV-0003") }, ["number"]),
   tool("delete_invoice", "Delete an invoice by its number.", { number: text("Invoice number, like INV-0003") }, ["number"]),
   tool(
     "add_client",
@@ -58,6 +72,17 @@ export const TOOLS: ToolSchema[] = [
     ["name"],
   ),
   tool(
+    "update_client",
+    "Change a saved client's name, email or address.",
+    {
+      client: text("The client to change, if the name itself is not changing"),
+      name: text("New client name"),
+      email: text("New client email"),
+      address: text("New client postal address"),
+    },
+  ),
+  tool("delete_client", "Delete a saved client.", { name: text("Client name") }, ["name"]),
+  tool(
     "go_to_page",
     "Go to a page of the app.",
     { page: { type: "string", enum: ["dashboard", "invoices", "clients"], description: "Which page" } },
@@ -65,8 +90,7 @@ export const TOOLS: ToolSchema[] = [
   ),
 ]
 
-export const SYSTEM =
-  "You run an invoice app. Call a function only when the request fits one. Invoices have no paid status."
+export const SYSTEM = "You run an invoice app. Call a function only when the request fits one."
 
 // Needle was trained with a leading date line, like "date: 2026-10-04 Sun 12:00". The time is
 // fixed at noon, as in the reference script, so the prompt (and its cached prefix) only changes
@@ -241,8 +265,7 @@ function startInvoice(cursor: Cursor, call: string): PlanStep[] | undefined {
 
 const emailIn = (text: string) => text.match(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/)?.[0]
 
-// There's no update_client tool (a new tool changes every prompt, so it waits for an eval run), so
-// Needle answers "update the email to …" with add_client. The words decide that it's a change.
+// Needle may still answer "update the email to …" with add_client. The words decide that it's a change.
 function asksToChange(command: string) {
   return /^\s*(?:please |pls |can you |could you )*(?:update|change|edit|set|fix|correct|rename|replace)\b/i.test(command) ||
     /\b(?:update|change|edit|fix|correct)\b.*\b(?:email|address|name)\b/i.test(command)
@@ -278,30 +301,42 @@ function capitalisedClient(command: string): string | undefined {
   return undefined
 }
 
-function updateClient(cursor: Cursor, args: Record<string, unknown>): PlanStep[] {
+function updateClient(cursor: Cursor, args: Record<string, unknown>, call = "update_client"): PlanStep[] {
   const steps: PlanStep[] = []
+  const name = value(args, "name")
+  const renaming = /\brename\b/i.test(cursor.command) || /\bname\b.+\b(?:to|as)\b/i.test(cursor.command)
   if (cursor.path !== "/clients/:id") {
-    const target = clientToChange(cursor)
+    const named = value(args, "client")
+    const fromName = !renaming && typeof name === "string" && name.trim() && !emailIn(name) ? name.trim() : undefined
+    const target = (typeof named === "string" && named.trim()) || fromName || clientToChange(cursor)
     if (!target) {
-      cursor.notes.push("add_client: say which client to change, or open it first.")
+      cursor.notes.push(`${call}: say which client to change, or open it first.`)
       return []
     }
     steps.push(...goTo(cursor, "clients"), press(`Edit ${target}`))
     cursor.path = "/clients/:id"
   }
-  const email = emailIn(cursor.command)
-  if (email) steps.push(set("Email", email))
-  const address = cursor.command.match(/\baddress\s+(?:to|as|is)\s+(.+?)\s*$/i)?.[1]
-  if (address) steps.push(set("Address", address))
-  const name = value(args, "name")
-  const renaming = /\b(?:rename|name)\b/i.test(cursor.command)
+  let email = value(args, "email") ?? emailIn(cursor.command)
+  let address = value(args, "address") ?? cursor.command.match(/\baddress\s+(?:to|as|is)\s+(.+?)\s*$/i)?.[1]
+  if (typeof address === "string" && emailIn(address) && /\bemail\b/i.test(cursor.command)) {
+    email ??= address
+    address = undefined
+  }
+  if (email) steps.push(set("Email", String(email)))
+  if (address) steps.push(set("Address", String(address)))
   if (renaming && typeof name === "string" && name.trim() && !emailIn(name)) steps.push(set("Name", name.trim()))
   if (!steps.some((step) => step.action === "setValue")) {
-    cursor.notes.push("add_client: I couldn't tell what to change.")
+    cursor.notes.push(`${call}: I couldn't tell what to change.`)
     return []
   }
   cursor.path = "/clients"
   return [...steps, press("Save changes")]
+}
+
+function clientName(cursor: Cursor, args: Record<string, unknown>) {
+  const named = value(args, "name") ?? value(args, "client")
+  if (typeof named === "string" && named.trim()) return named.trim()
+  return clientToChange(cursor)
 }
 
 // Steps for a call that changes the open invoice, starting one first when none is open.
@@ -330,7 +365,15 @@ function lineItem(cursor: Cursor, args: Record<string, unknown>): PlanStep[] {
   return steps
 }
 
-const fieldCalls = new Set(["add_line_item", "set_tax", "set_currency", "set_due_date", "set_discount"])
+const fieldCalls = new Set([
+  "add_line_item",
+  "set_tax",
+  "set_currency",
+  "set_due_date",
+  "set_discount",
+  "set_notes",
+  "pick_client",
+])
 
 export class UnknownCall extends Error {}
 
@@ -390,11 +433,19 @@ export function stepsFor(call: ToolCall, cursor: Cursor): PlanStep[] {
     }
     case "set_discount":
       return [...steps, ...onInvoice(cursor, call.name, () => [set("Discount", value(args, "amount") ?? 0)])]
+    case "set_notes":
+      return [...steps, ...onInvoice(cursor, call.name, () => [set("Notes", value(args, "notes") ?? "")])]
+    case "pick_client":
+      return [
+        ...steps,
+        ...onInvoice(cursor, call.name, () => [set("Saved client", value(args, "client") ?? "")]),
+      ]
     case "save_invoice":
       if (cursor.creating) return [...steps, ...finishCreate(cursor)]
       if (cursor.path === "/invoices/:id") return [...steps, press("Save changes")]
       if (!cursor.madeInvoice) cursor.notes.push("save_invoice: no invoice is open to save.")
       return steps
+    case "find_invoice":
     case "open_invoice": {
       // Needle sometimes answers "show me my clients" with open_invoice({number: "clients"}).
       const page = pageNames[String(args.number ?? "").trim().toLowerCase()]
@@ -412,6 +463,21 @@ export function stepsFor(call: ToolCall, cursor: Cursor): PlanStep[] {
       cursor.path = "/invoices/:id"
       return [...steps, press(`Edit ${number}`)]
     }
+    case "mark_paid": {
+      if (!/\bpaid\b/i.test(cursor.command)) {
+        cursor.notes.push("mark_paid: the request doesn't say the invoice was paid.")
+        return steps
+      }
+      if (!/\d/.test(String(args.number ?? ""))) {
+        cursor.notes.push("mark_paid: that isn't an invoice number.")
+        return steps
+      }
+      const number = invoiceNumber(args.number)
+      if (cursor.path === "/invoices/:id") {
+        return [...steps, set("Status", "Paid"), press("Save changes")]
+      }
+      return [...steps, ...goTo(cursor, "invoices"), press(`Mark paid ${number}`)]
+    }
     case "delete_invoice": {
       if (!/\d/.test(String(args.number ?? ""))) {
         cursor.notes.push("delete_invoice: that isn't an invoice number.")
@@ -420,8 +486,18 @@ export function stepsFor(call: ToolCall, cursor: Cursor): PlanStep[] {
       const number = invoiceNumber(args.number)
       return [...steps, ...goTo(cursor, "invoices"), press(`Delete ${number}`, ["Delete"])]
     }
+    case "update_client":
+      return [...steps, ...updateClient(cursor, args)]
+    case "delete_client": {
+      const name = clientName(cursor, args)
+      if (!name) {
+        cursor.notes.push("delete_client: say which client to delete.")
+        return steps
+      }
+      return [...steps, ...goTo(cursor, "clients"), press(`Delete ${name}`, ["Delete"])]
+    }
     case "add_client": {
-      if (asksToChange(cursor.command)) return [...steps, ...updateClient(cursor, args)]
+      if (asksToChange(cursor.command)) return [...steps, ...updateClient(cursor, args, "add_client")]
       if (cursor.path !== "/" && cursor.path !== "/clients" && cursor.path !== "/clients/new") steps.push(...goTo(cursor, "clients"))
       if (cursor.path !== "/clients/new") steps.push(press("New client"))
       steps.push(set("Name", value(args, "name") ?? ""))

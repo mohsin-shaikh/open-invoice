@@ -1,6 +1,6 @@
 import type { Database, SqlJsStatic, SqlValue } from "sql.js"
 import type { Client } from "../clients/client"
-import type { Invoice, LineItem } from "../invoices/invoice"
+import { invoiceStatus, type Invoice, type LineItem } from "../invoices/invoice"
 
 export type InvoiceSummary = { id: string; number: string; toName: string }
 
@@ -78,7 +78,11 @@ function addClients(db: Database) {
   }
 }
 
-const migrations: ((db: Database) => void)[] = [(db) => db.exec(invoicesSchema), addClients]
+function addStatus(db: Database) {
+  db.exec(`ALTER TABLE invoices ADD COLUMN status TEXT NOT NULL DEFAULT 'draft'`)
+}
+
+const migrations: ((db: Database) => void)[] = [(db) => db.exec(invoicesSchema), addClients, addStatus]
 const schemaVersion = migrations.length
 
 export class NotAnInvoiceDatabase extends Error {}
@@ -116,7 +120,7 @@ export function openInvoiceDb(SQL: SqlJsStatic, bytes?: Uint8Array) {
     }
     if (version > schemaVersion) {
       throw new NotAnInvoiceDatabase(
-        "This file was made by a newer version of the invoice builder.",
+        "This file was made by a newer version of the Open Invoice.",
       )
     }
     if (version < schemaVersion) {
@@ -177,6 +181,7 @@ export function getInvoice(db: Database, id: string): Invoice | null {
     issueDate: row.issue_date == null ? null : String(row.issue_date),
     dueDate: row.due_date == null ? null : String(row.due_date),
     currency: text(row.currency),
+    status: invoiceStatus(row.status),
     fromName: text(row.from_name),
     fromEmail: text(row.from_email),
     fromAddress: text(row.from_address),
@@ -197,12 +202,12 @@ export function allInvoices(db: Database): Invoice[] {
 export function putInvoice(db: Database, invoice: Invoice) {
   transaction(db, () => {
     db.run(
-      `INSERT INTO invoices (id, client_id, number, issue_date, due_date, currency, from_name, from_email,
+      `INSERT INTO invoices (id, client_id, number, issue_date, due_date, currency, status, from_name, from_email,
          from_address, to_name, to_email, to_address, tax_rate, discount, notes, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (id) DO UPDATE SET
          client_id = excluded.client_id, number = excluded.number, issue_date = excluded.issue_date,
-         due_date = excluded.due_date, currency = excluded.currency,
+         due_date = excluded.due_date, currency = excluded.currency, status = excluded.status,
          from_name = excluded.from_name, from_email = excluded.from_email,
          from_address = excluded.from_address, to_name = excluded.to_name,
          to_email = excluded.to_email, to_address = excluded.to_address,
@@ -215,6 +220,7 @@ export function putInvoice(db: Database, invoice: Invoice) {
         invoice.issueDate,
         invoice.dueDate,
         invoice.currency,
+        invoice.status,
         invoice.fromName,
         invoice.fromEmail,
         invoice.fromAddress,

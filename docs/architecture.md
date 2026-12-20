@@ -84,7 +84,8 @@ commands only pay for their own words. Requests run one at a time.
 **Needle 3 and the app tools.** Needle 3 (121M parameters, Apache 2.0) is a tool-calling model: given
 a list of tools and a command, it answers with a list of function calls. `needle/tools.ts`
 defines app-level tools (`create_invoice`, `add_line_item`, `set_tax`, `set_currency`,
-`set_due_date`, `set_discount`, `save_invoice`, `open_invoice`, `delete_invoice`, `add_client`,
+`set_due_date`, `set_discount`, `set_notes`, `pick_client`, `save_invoice`, `open_invoice`,
+`find_invoice`, `mark_paid`, `delete_invoice`, `add_client`, `update_client`, `delete_client`,
 `go_to_page`) and turns each call into bridge steps for the page it's on. For example, `add_client`
 on the dashboard becomes: press "New client", set "Name", "Email" and "Address", press "Add
 client". The model only picks the tool and pulls out the values; the steps are always ours.
@@ -94,10 +95,11 @@ starts a new one when none is open, named for a client the command gives ("invoi
 line or item, or an amount for a line item) and name no invoice number. When the model leaves a line item's rate out, the command's
 own words decide: a lone amount is the rate with quantity 1, and "3 x 120" or "3 at 120" give
 both (`amountsIn` and `clientIn` in `tools.ts`). A command that only asks to see a page ("Can you
-show me my clients?", "clients") goes there without asking Needle (`pageAskedFor`). There's no
-`update_client` tool yet, so `add_client` on a change request ("update Initech's email to …")
-edits a client instead: the one the words name, the one that's open, or the one the conversation
-was last about (the chat passes it in as `lastClient`).
+show me my clients?", "clients") goes there without asking Needle (`pageAskedFor`). `update_client`
+changes a saved client. If Needle still answers a change request with `add_client`, the words
+decide that it's an edit: the client the words name, the one that's open, or the one the
+conversation was last about (the chat passes it in as `lastClient`). `find_invoice` opens the
+invoice, then the runner reads the form and says the number, client, status and due date.
 
 **Rounds loop.** `needle/planner.ts` asks Needle once, then again with what's done ("Already done:
 … If that covers it, call no function."), for up to 3 rounds. It stops when a round adds nothing
@@ -114,8 +116,7 @@ ignoring case and spaces, whenever an invoice or client is saved and when a file
 
 **Runner.** `src/assistant/runner.ts` reads the page (`snapshot`, cut to labels by `page.ts`),
 gets a plan from the planner, checks it (`plan.ts`: at most 20 steps, at most one delete, dates and
-amounts filled in), and runs it with `act`, one press at a time, waiting for each new page. The nav
-bar's links can't be pressed through the bridge, so the runner clicks those links itself. Model
+amounts filled in), and runs it with `act`, one press at a time, waiting for each new page. Model
 output never touches the page directly.
 
 **WebMCP relay (dev only).** `src/agent/agent.ts` also registers the bridge's three tools with
@@ -194,5 +195,4 @@ the approval dialog. Every `npm test` also runs each expected plan end to end an
   can't run it in the browser.
 - **Production use** of the assistant: it's in dev builds only. A production host would need the
   COOP and COEP headers, and onnxruntime-web's thread file served next to the worker.
-- **Bridge gaps** listed in the plan's section 7, such as saves that report the invoice number and
-  an invoice paid status.
+- **Bridge gaps** listed in the plan's section 7, such as saves that report the invoice number.

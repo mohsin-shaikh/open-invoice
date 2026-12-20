@@ -23,9 +23,11 @@ import { ClientPicker } from "../../clients/components/ClientPicker"
 import {
   currencies,
   formatMoney,
+  invoiceStatuses,
   lineAmount,
   newItem,
   type Invoice,
+  type InvoiceStatus,
   type LineItem,
 } from "../invoice"
 
@@ -129,6 +131,26 @@ function InvoiceEditor({ id, invoice, clients, onChange, onSubmit, onCreateClien
                   min={invoice.issueDate ?? undefined}
                   onValueChange={(value) => set("dueDate", value)}
                 />
+              </Field>
+              <Field>
+                <FieldLabel>Status</FieldLabel>
+                <Select
+                  items={[...invoiceStatuses]}
+                  value={invoice.status}
+                  onValueChange={(value) => value && set("status", value as InvoiceStatus)}
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {invoiceStatuses.map((status) => (
+                      <SelectItem key={status.value} value={status.value}>
+                        {status.label}
+                        <SelectItemIndicator />
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </Field>
             </div>
           </FieldGroup>

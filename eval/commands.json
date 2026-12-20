@@ -1,5 +1,5 @@
 {
-  "about": "Phase 1 eval for the in-browser model (docs/in-browser-model-plan.md, section 5.2). Each case has a start page, two or three wordings, the expected plan (plus accepted alternatives), and the end state the app must reach. Start state for every case: client Initech, and invoices INV-0001 (Initech, USD), INV-0002 (Initech, EUR) and INV-0003 (Initech, USD). Cases 16 and 17 ask for a line item with no invoice open: the app starts a new one. Case 18 changes a client: there's no update_client tool yet, so the app reads add_client on a change request as an edit. For Needle 3, which answers with function calls, needleCalls is the ideal call list for the case (used only by the needle-oracle check of the call-to-steps mapping).",
+  "about": "Phase 1 eval for the in-browser model (docs/in-browser-model-plan.md, section 5.2). Each case has a start page, two or three wordings, the expected plan (plus accepted alternatives), and the end state the app must reach. Start state for every case: client Initech, and invoices INV-0001 (Initech, USD), INV-0002 (Initech, EUR) and INV-0003 (Initech, USD). Cases 16 and 17 ask for a line item with no invoice open: the app starts a new one. Case 18 changes a client. Case 12 marks an invoice paid. Cases 19 to 22 cover notes, picking a saved client, looking up an invoice, and deleting a client. For Needle 3, which answers with function calls, needleCalls is the ideal call list for the case (used only by the needle-oracle check of the call-to-steps mapping).",
   "cases": [
     {
       "id": 1,
@@ -525,12 +525,28 @@
         "set inv-0003 to paid"
       ],
       "expected": {
-        "say": "Invoices don't have a paid status yet."
+        "steps": [
+          {
+            "ref": "Mark paid INV-0003",
+            "action": "press"
+          }
+        ]
       },
       "check": {
-        "unchanged": true
+        "saved": {
+          "INV-0003": {
+            "status": "paid"
+          }
+        }
       },
-      "needleCalls": []
+      "needleCalls": [
+        {
+          "name": "mark_paid",
+          "arguments": {
+            "number": "INV-0003"
+          }
+        }
+      ]
     },
     {
       "id": 13,
@@ -877,12 +893,96 @@
       },
       "needleCalls": [
         {
-          "name": "add_client",
+          "name": "update_client",
           "arguments": {
-            "name": "Initech",
+            "client": "Initech",
             "email": "billing@initech.com"
           }
         }
+      ]
+    },
+    {
+      "id": 19,
+      "start": "/invoices/:INV-0001",
+      "wordings": [
+        "set the notes to Net 15",
+        "Please change the invoice notes to Net 15",
+        "notes: Net 15"
+      ],
+      "expected": {
+        "steps": [
+          { "ref": "Notes", "action": "setValue", "args": ["Net 15"] }
+        ]
+      },
+      "check": {
+        "form": {
+          "Notes": "Net 15"
+        }
+      },
+      "needleCalls": [
+        { "name": "set_notes", "arguments": { "notes": "Net 15" } }
+      ]
+    },
+    {
+      "id": 20,
+      "start": "/invoices/new",
+      "wordings": [
+        "pick the saved client Initech",
+        "Please use the saved client Initech",
+        "bill this to saved client Initech"
+      ],
+      "expected": {
+        "steps": [
+          { "ref": "Saved client", "action": "setValue", "args": ["Initech"] }
+        ]
+      },
+      "check": {
+        "form": {
+          "Client name": "Initech"
+        }
+      },
+      "needleCalls": [
+        { "name": "pick_client", "arguments": { "client": "Initech" } }
+      ]
+    },
+    {
+      "id": 21,
+      "start": "/invoices",
+      "wordings": [
+        "what's INV-0003?",
+        "Look up invoice INV-0003",
+        "find inv-0003"
+      ],
+      "expected": {
+        "steps": [
+          { "ref": "Edit INV-0003", "action": "press" }
+        ]
+      },
+      "check": {
+        "path": "/invoices/:INV-0003"
+      },
+      "needleCalls": [
+        { "name": "find_invoice", "arguments": { "number": "INV-0003" } }
+      ]
+    },
+    {
+      "id": 22,
+      "start": "/clients",
+      "wordings": [
+        "delete client Initech",
+        "Please remove the client Initech",
+        "delete Initech from clients"
+      ],
+      "expected": {
+        "steps": [
+          { "ref": "Delete Initech", "action": "press", "args": ["Delete"] }
+        ]
+      },
+      "check": {
+        "clientDeleted": "Initech"
+      },
+      "needleCalls": [
+        { "name": "delete_client", "arguments": { "name": "Initech" } }
       ]
     }
   ]

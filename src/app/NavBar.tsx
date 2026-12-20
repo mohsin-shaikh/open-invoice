@@ -1,3 +1,4 @@
+import { Button } from "@ui-sdk/react/button"
 import {
   NavigationMenu,
   NavigationMenuItem,
@@ -26,7 +27,7 @@ function NavBar() {
         <h1 className="brand">
           <Link to="/">
             <LogoIcon />
-            Invoice builder
+            Open Invoice
           </Link>
         </h1>
         {store && (
@@ -34,12 +35,16 @@ function NavBar() {
             <NavigationMenuList>
               {sections.map((section) => (
                 <NavigationMenuItem key={section.to}>
-                  <NavigationMenuLink
-                    render={<Link to={section.to} />}
-                    current={section.matches(pathname)}
+                  <Button
+                    render={
+                      <NavigationMenuLink
+                        render={<Link to={section.to} />}
+                        current={section.matches(pathname)}
+                      />
+                    }
                   >
                     {section.label}
-                  </NavigationMenuLink>
+                  </Button>
                 </NavigationMenuItem>
               ))}
             </NavigationMenuList>

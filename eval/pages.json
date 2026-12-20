@@ -2,6 +2,9 @@
   "/": {
     "path": "/",
     "labels": [
+      "Dashboard: press",
+      "Invoices: press",
+      "Clients: press",
       "New client: press",
       "New invoice: press",
       "Currency: setValue",
@@ -12,24 +15,34 @@
   "/invoices": {
     "path": "/invoices",
     "labels": [
+      "Dashboard: press",
+      "Invoices: press",
+      "Clients: press",
       "New invoice: press",
       "Edit INV-0003: press",
+      "Mark paid INV-0003: press",
       "Delete INV-0003: press",
       "Edit INV-0002: press",
+      "Mark paid INV-0002: press",
       "Delete INV-0002: press",
       "Edit INV-0001: press",
+      "Mark paid INV-0001: press",
       "Delete INV-0001: press"
     ]
   },
   "/invoices/new": {
     "path": "/invoices/new",
     "labels": [
+      "Dashboard: press",
+      "Invoices: press",
+      "Clients: press",
       "Cancel: press",
       "Create invoice: press",
       "Invoice number: setValue",
       "Currency: setValue",
       "Issue date: setValue",
       "Due date: setValue",
+      "Status: setValue",
       "Business name: setValue",
       "Your email: setValue",
       "Your address: setValue",
@@ -49,6 +62,9 @@
   "/invoices/:id": {
     "path": "/invoices/:id",
     "labels": [
+      "Dashboard: press",
+      "Invoices: press",
+      "Clients: press",
       "Back to invoices: press",
       "Print or save as PDF: press",
       "Delete invoice: press",
@@ -56,6 +72,7 @@
       "Currency: setValue",
       "Issue date: setValue",
       "Due date: setValue",
+      "Status: setValue",
       "Business name: setValue",
       "Your email: setValue",
       "Your address: setValue",
@@ -75,6 +92,9 @@
   "/clients": {
     "path": "/clients",
     "labels": [
+      "Dashboard: press",
+      "Invoices: press",
+      "Clients: press",
       "New client: press",
       "Search clients: setValue",
       "Edit Initech: press",
@@ -84,6 +104,9 @@
   "/clients/new": {
     "path": "/clients/new",
     "labels": [
+      "Dashboard: press",
+      "Invoices: press",
+      "Clients: press",
       "Cancel: press",
       "Add client: press",
       "Name: setValue",

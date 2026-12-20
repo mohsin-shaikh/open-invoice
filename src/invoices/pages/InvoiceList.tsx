@@ -2,7 +2,7 @@ import { Button } from "@ui-sdk/react/button"
 import { toast } from "@ui-sdk/react/toast"
 import { Link } from "react-router"
 import { DeleteInvoiceDialog } from "../components/DeleteInvoiceDialog"
-import { formatDate, formatMoney, totals } from "../invoice"
+import { formatDate, formatMoney, statusLabel, totals } from "../invoice"
 import { RowLabel } from "../../shared/RowLabel"
 import { useStore } from "../../storage/store"
 
@@ -31,6 +31,7 @@ function InvoiceList() {
                 <th scope="col">Client</th>
                 <th scope="col">Issued</th>
                 <th scope="col">Due</th>
+                <th scope="col">Status</th>
                 <th scope="col" className="num">
                   Total
                 </th>
@@ -46,12 +47,30 @@ function InvoiceList() {
                   <td>{invoice.toName || <span className="muted">No client yet</span>}</td>
                   <td>{formatDate(invoice.issueDate)}</td>
                   <td>{formatDate(invoice.dueDate)}</td>
+                  <td>
+                    <span className="status-pill" data-status={invoice.status}>
+                      {statusLabel(invoice.status)}
+                    </span>
+                  </td>
                   <td className="num">{formatMoney(totals(invoice).total, invoice.currency)}</td>
                   <td>
                     <div className="row-actions">
                       <Button render={<Link to={`/invoices/${invoice.id}`} />}>
                         <RowLabel text="Edit" context={invoice.number} />
                       </Button>
+                      {invoice.status !== "paid" && (
+                        <Button
+                          onClick={async () => {
+                            if (await store.saveInvoice({ ...invoice, status: "paid" })) {
+                              toast("Invoice marked paid", {
+                                description: `${invoice.number} is paid.`,
+                              })
+                            }
+                          }}
+                        >
+                          <RowLabel text="Mark paid" context={invoice.number} />
+                        </Button>
+                      )}
                       <DeleteInvoiceDialog
                         invoice={invoice}
                         fileName={store.fileName}
