@@ -14,7 +14,15 @@ import { nextNumber, currencies, formatDate, formatMoney, totals } from "../invo
 import { RowLabel } from "../shared/RowLabel"
 import { useStore } from "../storage/store"
 import { MonthlyChart } from "./MonthlyChart"
-import { currenciesByUse, isoDay, monthlyTotals, summary, topClients, upcomingDue } from "./stats"
+import {
+  currenciesByUse,
+  isoDay,
+  monthlyTotals,
+  overdue,
+  summary,
+  topClients,
+  upcomingDue,
+} from "./stats"
 import { TopClients } from "./TopClients"
 
 function Dashboard() {
@@ -48,6 +56,7 @@ function Dashboard() {
   const invoices = store.invoices.filter((invoice) => invoice.currency === currency)
   const stats = summary(invoices, today)
   const money = (value: number) => formatMoney(value, currency)
+  const late = overdue(invoices, today)
   const recent = invoices
     .slice()
     .sort((a, b) =>
@@ -134,6 +143,16 @@ function Dashboard() {
           <TopClients clients={topClients(invoices)} currency={currency} />
         </div>
 
+        {late.count > 0 && (
+          <section className="section overdue-banner" aria-label="Overdue invoices">
+            <p className="stat-label">Overdue</p>
+            <p>
+              {late.count === 1 ? "1 unpaid invoice" : `${late.count} unpaid invoices`} past due,
+              totaling {money(late.total)}.
+            </p>
+          </section>
+        )}
+
         <div className="chart-row even">
           <InvoiceTable
             title="Recent invoices"
@@ -164,7 +183,7 @@ function Dashboard() {
   )
 }
 
-type Row = { id: string; number: string; client: string; date: string; total: string }
+type Row = { id: string; number: string; client: string; date: string; total: string; note?: string }
 
 function InvoiceTable({
   title,
@@ -200,13 +219,16 @@ function InvoiceTable({
               </tr>
             </thead>
             <tbody>
-              {rows.map(({ id, number, client, date, total }) => (
+              {rows.map(({ id, number, client, date, total, note }) => (
                 <tr key={id}>
                   <td className="strong">{number}</td>
                   <td className="cell-truncate" title={client || undefined}>
                     {client || <span className="muted">No client yet</span>}
                   </td>
-                  <td>{date}</td>
+                  <td>
+                    {date}
+                    {note && <span className="overdue-note">{note}</span>}
+                  </td>
                   <td className="num">{total}</td>
                   <td>
                     <div className="row-actions">

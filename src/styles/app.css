@@ -199,6 +199,38 @@
   text-overflow: ellipsis;
 }
 
+.list-tools {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+.status-pill[data-status="overdue"] {
+  border-color: var(--ui-destructive);
+  color: var(--ui-destructive);
+  font-weight: 600;
+}
+
+.overdue-note {
+  margin-inline-start: 0.5rem;
+  color: var(--ui-destructive);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.overdue-banner {
+  border-color: var(--ui-destructive);
+}
+
+.overdue-banner .stat-label {
+  color: var(--ui-destructive);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  font-size: 0.75rem;
+}
+
 .stack {
   display: grid;
   gap: 1rem;

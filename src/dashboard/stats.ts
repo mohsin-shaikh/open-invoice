@@ -72,6 +72,16 @@ export function summary(invoices: Invoice[], today: Date) {
   }
 }
 
+export type Overdue = { count: number; total: number }
+
+export function overdue(invoices: Invoice[], today: Date): Overdue {
+  const day = isoDay(today)
+  const late = invoices.filter(
+    (invoice) => invoice.status !== "paid" && invoice.dueDate !== null && invoice.dueDate < day,
+  )
+  return { count: late.length, total: late.reduce((sum, invoice) => sum + totals(invoice).total, 0) }
+}
+
 export function upcomingDue(invoices: Invoice[], today: Date, limit = 5) {
   const day = isoDay(today)
   return invoices

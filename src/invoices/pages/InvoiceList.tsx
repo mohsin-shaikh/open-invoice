@@ -1,26 +1,44 @@
 import { Button } from "@ui-sdk/react/button"
 import { Field, FieldLabel } from "@ui-sdk/react/field"
 import { Input } from "@ui-sdk/react/input"
-
+import {
+  SegmentedControl,
+  SegmentedControlIndicator,
+  SegmentedControlItem,
+} from "@ui-sdk/react/segmented-control"
 import { toast } from "@ui-sdk/react/toast"
 import { useState } from "react"
 import { Link } from "react-router"
+import { isoDay } from "../../dashboard/stats"
 import { DeleteInvoiceDialog } from "../components/DeleteInvoiceDialog"
-import { formatDate, formatMoney, statusLabel, totals } from "../invoice"
+import { formatDate, formatMoney, statusLabel, totals, type InvoiceStatus } from "../invoice"
 import { RowLabel } from "../../shared/RowLabel"
 import { useStore } from "../../storage/store"
+
+const filters: { value: "all" | InvoiceStatus; label: string }[] = [
+  { value: "all", label: "All" },
+  { value: "draft", label: "Draft" },
+  { value: "sent", label: "Sent" },
+  { value: "paid", label: "Paid" },
+]
+
+const isOverdue = (status: InvoiceStatus, dueDate: string | null, today: string) =>
+  status !== "paid" && dueDate !== null && dueDate < today
 
 function InvoiceList() {
   const store = useStore()
   const [query, setQuery] = useState("")
+  const [filter, setFilter] = useState<"all" | InvoiceStatus>("all")
   const words = query.trim().toLowerCase()
+  const today = isoDay(new Date())
   const shown = store.invoices.filter(
     (invoice) =>
-      !words ||
-      invoice.number.toLowerCase().includes(words) ||
-      invoice.toName.toLowerCase().includes(words) ||
-      invoice.toEmail.toLowerCase().includes(words) ||
-      statusLabel(invoice.status).toLowerCase().includes(words),
+      (filter === "all" || invoice.status === filter) &&
+      (!words ||
+        invoice.number.toLowerCase().includes(words) ||
+        invoice.toName.toLowerCase().includes(words) ||
+        invoice.toEmail.toLowerCase().includes(words) ||
+        statusLabel(invoice.status).toLowerCase().includes(words)),
   )
 
   return (
@@ -37,88 +55,118 @@ function InvoiceList() {
         </section>
       ) : (
         <div className="stack">
-          <Field className="search">
-            <FieldLabel>Search invoices</FieldLabel>
-            <Input
-              type="search"
-              value={query}
-              placeholder="Number, client or status"
-              onValueChange={setQuery}
-            />
-          </Field>
+          <div className="list-tools">
+            <Field className="search">
+              <FieldLabel>Search invoices</FieldLabel>
+              <Input
+                type="search"
+                value={query}
+                placeholder="Number, client or status"
+                onValueChange={setQuery}
+              />
+            </Field>
+            <SegmentedControl
+              aria-label="Filter by status"
+              value={filter}
+              onValueChange={(value) => value && setFilter(value as "all" | InvoiceStatus)}
+            >
+              <SegmentedControlIndicator />
+              {filters.map((option) => (
+                <SegmentedControlItem key={option.value} value={option.value}>
+                  {option.label}
+                </SegmentedControlItem>
+              ))}
+            </SegmentedControl>
+          </div>
           {shown.length === 0 ? (
             <section className="section empty">
-              <p>No invoice matches “{query.trim()}”.</p>
+              <p>
+                {query.trim()
+                  ? `No invoice matches “${query.trim()}”.`
+                  : `No ${filter === "all" ? "" : statusLabel(filter as InvoiceStatus).toLowerCase() + " "}invoices.`}
+              </p>
             </section>
           ) : (
-          <div className="section table-wrap">
-            <table className="data-table">
-              <caption className="sr-only">Invoices in {store.fileName}</caption>
-              <thead>
-                <tr>
-                  <th scope="col">Number</th>
-                  <th scope="col">Client</th>
-                  <th scope="col">Issued</th>
-                  <th scope="col">Due</th>
-                  <th scope="col">Status</th>
-                  <th scope="col" className="num">
-                    Total
-                  </th>
-                  <th scope="col">
-                    <span className="sr-only">Actions</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-              {shown.map((invoice) => (
-                <tr key={invoice.id}>
-                  <td className="strong">{invoice.number}</td>
-                  <td>{invoice.toName || <span className="muted">No client yet</span>}</td>
-                  <td>{formatDate(invoice.issueDate)}</td>
-                  <td>{formatDate(invoice.dueDate)}</td>
-                  <td>
-                    <span className="status-pill" data-status={invoice.status}>
-                      {statusLabel(invoice.status)}
-                    </span>
-                  </td>
-                  <td className="num">{formatMoney(totals(invoice).total, invoice.currency)}</td>
-                  <td>
-                    <div className="row-actions">
-                      <Button render={<Link to={`/invoices/${invoice.id}`} />}>
-                        <RowLabel text="Edit" context={invoice.number} />
-                      </Button>
-                      {invoice.status !== "paid" && (
-                        <Button
-                          onClick={async () => {
-                            if (await store.saveInvoice({ ...invoice, status: "paid" })) {
-                              toast("Invoice marked paid", {
-                                description: `${invoice.number} is paid.`,
-                              })
-                            }
-                          }}
-                        >
-                          <RowLabel text="Mark paid" context={invoice.number} />
-                        </Button>
-                      )}
-                      <DeleteInvoiceDialog
-                        invoice={invoice}
-                        fileName={store.fileName}
-                        inRow
-                        onDelete={async () => {
-                          if (await store.removeInvoice(invoice.id)) {
-                            toast("Invoice deleted", {
-                              description: `${invoice.number} was removed from ${store.fileName}.`,
-                            })
+            <div className="section table-wrap">
+              <table className="data-table">
+                <caption className="sr-only">Invoices in {store.fileName}</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Number</th>
+                    <th scope="col">Client</th>
+                    <th scope="col">Issued</th>
+                    <th scope="col">Due</th>
+                    <th scope="col">Status</th>
+                    <th scope="col" className="num">
+                      Total
+                    </th>
+                    <th scope="col">
+                      <span className="sr-only">Actions</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {shown.map((invoice) => (
+                    <tr key={invoice.id}>
+                      <td className="strong">{invoice.number}</td>
+                      <td>{invoice.toName || <span className="muted">No client yet</span>}</td>
+                      <td>{formatDate(invoice.issueDate)}</td>
+                      <td>
+                        {formatDate(invoice.dueDate)}
+                        {isOverdue(invoice.status, invoice.dueDate, today) && (
+                          <span className="overdue-note">Overdue</span>
+                        )}
+                      </td>
+                      <td>
+                        <span
+                          className="status-pill"
+                          data-status={
+                            isOverdue(invoice.status, invoice.dueDate, today)
+                              ? "overdue"
+                              : invoice.status
                           }
-                        }}
-                      />
-                    </div>
-                  </td>
-                </tr>
-              ))}
-              </tbody>
-            </table>
-          </div>
+                        >
+                          {statusLabel(invoice.status)}
+                        </span>
+                      </td>
+                      <td className="num">{formatMoney(totals(invoice).total, invoice.currency)}</td>
+                      <td>
+                        <div className="row-actions">
+                          <Button render={<Link to={`/invoices/${invoice.id}`} />}>
+                            <RowLabel text="Edit" context={invoice.number} />
+                          </Button>
+                          {invoice.status !== "paid" && (
+                            <Button
+                              onClick={async () => {
+                                if (await store.saveInvoice({ ...invoice, status: "paid" })) {
+                                  toast("Invoice marked paid", {
+                                    description: `${invoice.number} is paid.`,
+                                  })
+                                }
+                              }}
+                            >
+                              <RowLabel text="Mark paid" context={invoice.number} />
+                            </Button>
+                          )}
+                          <DeleteInvoiceDialog
+                            invoice={invoice}
+                            fileName={store.fileName}
+                            inRow
+                            onDelete={async () => {
+                              if (await store.removeInvoice(invoice.id)) {
+                                toast("Invoice deleted", {
+                                  description: `${invoice.number} was removed from ${store.fileName}.`,
+                                })
+                              }
+                            }}
+                          />
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
         </div>
       )}
