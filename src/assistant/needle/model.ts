@@ -16,7 +16,8 @@ const KV_HEADS = 2
 const QK = 48
 const VD = 64
 const CONV = 800
-export const MAX_NEW_TOKENS = 256
+// Room for Needle's reasoning plus a few calls; a reply cut short has no closing tag.
+export const MAX_NEW_TOKENS = 400
 
 type State = { conv: TensorLike; key: TensorLike; value: TensorLike; past: number; tokens: number[] }
 
@@ -29,7 +30,20 @@ export function prefixText(system: string, tools: ToolSchema[]) {
 
 export const turnText = (query: string) => `\n${query}<|im_end|>\n<|im_start|>assistant\n`
 
+// What one reply cost, for the dev box and the console.
+export type CompleteStats = {
+  prefixTokens: number
+  prefixCached: boolean
+  queryTokens: number
+  newTokens: number
+  prefillMs: number
+  decodeMs: number
+  // Stopped at the token budget instead of a stop token.
+  cutOff: boolean
+}
+
 export class NeedleModel {
+  lastStats?: CompleteStats
   private session: SessionLike
   private Tensor: TensorCtor
   private tokenizer: Tokenizer
@@ -102,6 +116,8 @@ export class NeedleModel {
   // The model's raw reply (from <think> on) to one query with these tools.
   async complete(system: string, tools: ToolSchema[], query: string): Promise<string> {
     const key = system + JSON.stringify(tools)
+    const started = performance.now()
+    const prefixCached = this.cached?.key === key
     if (this.cached?.key !== key) {
       if (this.cached) {
         const old = this.cached.state
@@ -114,19 +130,35 @@ export class NeedleModel {
     }
 
     let state = this.cached!.state
-    let { logits, next } = await this.step(state, this.tokenizer.encode(turnText(query)))
+    const queryIds = this.tokenizer.encode(turnText(query))
+    let { logits, next } = await this.step(state, queryIds)
     state = next
+    const prefilled = performance.now()
     const out: number[] = []
+    let cutOff = false
     for (;;) {
       const token = out.length === 0 ? this.ids.think : argmax(logits)
       out.push(token)
-      if (this.ids.stops.has(token) || out.length >= MAX_NEW_TOKENS) break
+      if (this.ids.stops.has(token)) break
+      if (out.length >= MAX_NEW_TOKENS) {
+        cutOff = true
+        break
+      }
       const result = await this.step(state, [token])
       this.release(state)
       state = result.next
       logits = result.logits
     }
     this.release(state)
+    this.lastStats = {
+      prefixTokens: this.cached!.state.past,
+      prefixCached,
+      queryTokens: queryIds.length,
+      newTokens: out.length,
+      prefillMs: Math.round(prefilled - started),
+      decodeMs: Math.round(performance.now() - prefilled),
+      cutOff,
+    }
     return this.tokenizer.text(out)
   }
 }
@@ -143,7 +175,7 @@ export type ToolCall = { name: string; arguments: Record<string, unknown> }
 export function parseReply(text: string): { reasoning: string; calls: ToolCall[] } | { error: string } {
   const reasoning = /<think>([\s\S]*?)(<\/think>|$)/.exec(text)?.[1].trim() ?? ""
   const body = /<tool_call>([\s\S]*?)(<\/tool_call>|$)/.exec(text)?.[1]
-  if (body === undefined) return { error: "The model didn't write a call list." }
+  if (body === undefined) return { error: "The model didn't write a call list (<tool_call>…</tool_call>)." }
   let parsed: unknown
   try {
     parsed = JSON.parse(body)

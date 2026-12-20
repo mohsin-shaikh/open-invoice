@@ -6,7 +6,7 @@
 import { readPlan, type PlanStep, type ReadResult } from "../plan.ts"
 import type { PageContext } from "../page.ts"
 import { parseReply, type ToolCall, type ToolSchema } from "./model.ts"
-import { startCursor, stepsForCalls, systemPrompt, TOOLS, UnknownCall } from "./tools.ts"
+import { startCursor, stepsForCalls, systemPrompt, TOOLS } from "./tools.ts"
 
 export type NeedleComplete = (system: string, tools: ToolSchema[], query: string) => Promise<string>
 
@@ -22,11 +22,12 @@ export async function planWithNeedle(
   page: PageContext,
   complete: NeedleComplete,
   { today = new Date(), rounds = DEFAULT_ROUNDS }: { today?: Date; rounds?: number } = {},
-): Promise<{ read: ReadResult; replies: string[]; generateMs: number[]; calls: ToolCall[] }> {
+): Promise<{ read: ReadResult; replies: string[]; generateMs: number[]; calls: ToolCall[]; skipped: string[] }> {
   const replies: string[] = []
   const generateMs: number[] = []
   const done: ToolCall[] = []
   const steps: PlanStep[] = []
+  const skipped: string[] = []
   const cursor = startCursor(page)
   const system = systemPrompt(today)
 
@@ -42,7 +43,7 @@ export async function planWithNeedle(
 
     const parsed = parseReply(reply)
     if ("error" in parsed) {
-      if (round === 0) return { read: { ok: false, reason: parsed.error }, replies, generateMs, calls: done }
+      if (round === 0) return { read: { ok: false, reason: parsed.error }, replies, generateMs, calls: done, skipped }
       break
     }
     const seen = new Set(done.map(describe))
@@ -50,22 +51,23 @@ export async function planWithNeedle(
       (call) => !seen.has(describe(call)) && !(once.has(call.name) && done.some((old) => old.name === call.name)),
     )
     if (!fresh.length) break
-    try {
-      steps.push(...stepsForCalls(fresh, cursor))
-    } catch (error) {
-      if (!(error instanceof UnknownCall)) throw error
-      if (round === 0) return { read: { ok: false, reason: error.message }, replies, generateMs, calls: done }
+    const mapped = stepsForCalls(fresh, cursor)
+    skipped.push(...mapped.skipped)
+    if (mapped.skipped.length === fresh.length) {
+      // Every call was for something we don't have.
+      if (round === 0) return { read: { ok: false, reason: mapped.skipped.join(" ") }, replies, generateMs, calls: done, skipped }
       break
     }
+    steps.push(...mapped.steps)
     done.push(...fresh)
   }
 
   if (!done.length) {
-    return { read: { ok: true, plan: { say: "I can't do that here yet." } }, replies, generateMs, calls: done }
+    return { read: { ok: true, plan: { say: "I can't do that here yet." } }, replies, generateMs, calls: done, skipped }
   }
   if (!steps.length) {
-    return { read: { ok: true, plan: { say: "I can't do that from this page." } }, replies, generateMs, calls: done }
+    return { read: { ok: true, plan: { say: "I can't do that from this page." } }, replies, generateMs, calls: done, skipped }
   }
   // The same checks as a written plan: at most 20 steps and one delete.
-  return { read: readPlan(JSON.stringify({ steps })), replies, generateMs, calls: done }
+  return { read: readPlan(JSON.stringify({ steps })), replies, generateMs, calls: done, skipped }
 }

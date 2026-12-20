@@ -54,7 +54,7 @@ export const TOOLS: ToolSchema[] = [
   tool(
     "add_client",
     "Add a new client.",
-    { name: text("Client name"), email: text("Client email") },
+    { name: text("Client name"), email: text("Client email"), address: text("Client postal address") },
     ["name"],
   ),
   tool(
@@ -68,12 +68,14 @@ export const TOOLS: ToolSchema[] = [
 export const SYSTEM =
   "You run an invoice app. Call a function only when the request fits one. Invoices have no paid status."
 
-// Needle was trained with a leading date line, like "date: 2026-10-04 Sun 12:00".
+// Needle was trained with a leading date line, like "date: 2026-10-04 Sun 12:00". The time is
+// fixed at noon, as in the reference script, so the prompt (and its cached prefix) only changes
+// once a day instead of every minute.
 export function systemPrompt(today: Date) {
   const pad = (n: number) => String(n).padStart(2, "0")
   const day = today.toLocaleDateString("en-US", { weekday: "short" })
   const date = `${today.getFullYear()}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}`
-  return `date: ${date} ${day} ${pad(today.getHours())}:${pad(today.getMinutes())}; ${SYSTEM}`
+  return `date: ${date} ${day} 12:00; ${SYSTEM}`
 }
 
 // Where a plan has got to, so each call can start from the right page.
@@ -206,6 +208,8 @@ export function stepsFor(call: ToolCall, cursor: Cursor): PlanStep[] {
       steps.push(set("Name", value(args, "name") ?? ""))
       const email = value(args, "email")
       if (email !== undefined && email !== "") steps.push(set("Email", email))
+      const address = value(args, "address")
+      if (address !== undefined && address !== "") steps.push(set("Address", address))
       cursor.path = "/clients"
       return [...steps, press("Add client")]
     }
@@ -219,8 +223,19 @@ export function stepsFor(call: ToolCall, cursor: Cursor): PlanStep[] {
   }
 }
 
-// All the calls of one reply, plus closing an invoice that was started but not saved.
-export function stepsForCalls(calls: ToolCall[], cursor: Cursor): PlanStep[] {
-  const steps = calls.flatMap((call) => stepsFor(call, cursor))
-  return [...steps, ...finishCreate(cursor)]
+// All the calls of one reply, plus closing an invoice that was started but not saved. A call that
+// names a function or page we don't have is skipped, not fatal, so one odd call doesn't sink the
+// rest of the reply.
+export function stepsForCalls(calls: ToolCall[], cursor: Cursor): { steps: PlanStep[]; skipped: string[] } {
+  const steps: PlanStep[] = []
+  const skipped: string[] = []
+  for (const call of calls) {
+    try {
+      steps.push(...stepsFor(call, cursor))
+    } catch (error) {
+      if (!(error instanceof UnknownCall)) throw error
+      skipped.push(error.message)
+    }
+  }
+  return { steps: [...steps, ...finishCreate(cursor)], skipped }
 }

@@ -37,6 +37,9 @@ const selected = cases.filter((evalCase) => !only || only.includes(evalCase.id))
 
 const pageFor = (start: string) => pages[start.replace(/:INV-\d{4}$/, ":id")]
 
+// Per-reply costs from Needle, for the summary.
+const decoding: { newTokens: number; decodeMs: number; prefillMs: number; cutOff: boolean }[] = []
+
 type Planned = { read: ReadResult; replies: string[]; generateMs: number[]; calls?: unknown[] }
 type EvalPlanner = (evalCase: EvalCase, wording: string) => Promise<Planned>
 
@@ -61,8 +64,13 @@ async function loadPlanner(): Promise<{ plan: EvalPlanner; loadMs: number; dtype
   if (values.model !== "needle-3") throw new Error(`Unknown model "${values.model}". Known: needle-3, oracle, needle-oracle.`)
   const { loadNeedle } = await import("./needle-node.ts")
   const needle = await loadNeedle()
+  const complete = async (...args: Parameters<typeof needle.complete>) => {
+    const text = await needle.complete(...args)
+    if (needle.lastStats) decoding.push(needle.lastStats)
+    return text
+  }
   const plan: EvalPlanner = (evalCase, wording) =>
-    planWithNeedle(wording, pageFor(evalCase.start), needle.complete.bind(needle), { today, rounds })
+    planWithNeedle(wording, pageFor(evalCase.start), complete, { today, rounds })
   return { plan, loadMs: Math.round(performance.now() - started), dtype: `fp32, ${rounds} rounds` }
 }
 
@@ -122,6 +130,11 @@ const summary = {
   loadMs,
   medianMs: median(totalMs),
   slowestMs: Math.max(0, ...totalMs),
+  tokensPerSecond: decoding.length
+    ? Math.round(decoding.reduce((sum, d) => sum + d.newTokens, 0) / (decoding.reduce((sum, d) => sum + d.decodeMs, 0) / 1000))
+    : undefined,
+  medianPrefillMs: decoding.length ? median(decoding.map((d) => d.prefillMs)) : undefined,
+  cutOff: decoding.filter((d) => d.cutOff).length,
   byCase: Object.fromEntries(
     selected.map((evalCase) => {
       const mine = runs.filter((run) => run.case === evalCase.id)

@@ -27,7 +27,14 @@ function webmcpRelay(): Plugin {
   }
 }
 
+// ASSISTANT_THREADS=1 npm run dev makes the page cross-origin isolated, so the assistant's model
+// can use several WebAssembly threads. Off by default: it changes what other pages and frames the
+// app can load, and hasn't been checked against the WebMCP relay.
+const isolated = process.env.ASSISTANT_THREADS
+  ? { "Cross-Origin-Opener-Policy": "same-origin", "Cross-Origin-Embedder-Policy": "credentialless" }
+  : undefined
+
 export default defineConfig({
   plugins: [react(), webmcpRelay()],
-  server: { port: 5173, strictPort: true },
+  server: { port: 5173, strictPort: true, headers: isolated },
 })

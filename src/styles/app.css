@@ -778,3 +778,14 @@
   margin: 0.5rem 0 0;
   font-size: 0.875rem;
 }
+
+.assistant-details {
+  margin-top: 0.5rem;
+  font-size: 0.8125rem;
+}
+
+.assistant-details pre {
+  white-space: pre-wrap;
+  word-break: break-word;
+  margin: 0.25rem 0;
+}

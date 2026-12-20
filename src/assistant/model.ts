@@ -1,8 +1,9 @@
 // The page's handle on the Needle 3 worker: background loading, progress, and the planner the
 // runner uses.
 
+import { assistantDevice } from "./flag"
 import type { DevicePath } from "./needle/device"
-import type { ToolSchema } from "./needle/model"
+import type { CompleteStats, ToolSchema } from "./needle/model"
 import type { NeedleReply } from "./needle/needle.worker"
 import { planWithNeedle } from "./needle/planner"
 import type { Planner } from "./runner"
@@ -10,10 +11,13 @@ import type { Planner } from "./runner"
 export type ModelState =
   | { status: "idle" }
   | { status: "loading"; percent: number }
-  | { status: "ready"; device: DevicePath; loadMs: number }
+  | { status: "ready"; device: DevicePath; loadMs: number; threads: number }
   | { status: "failed"; error: string }
 
 type Pending = { resolve: (text: string) => void; reject: (error: Error) => void }
+
+// One model reply: how long the worker spent on it, and what it cost.
+export type ReplyLog = { ms: number; stats?: CompleteStats }
 
 // Remembers a WebGPU failure on this device, so the next visit goes straight to the CPU path.
 const avoidKey = "assistant:needle-3:avoid-webgpu"
@@ -27,6 +31,14 @@ class AssistantModel {
   private listeners = new Set<() => void>()
   private pending = new Map<number, Pending>()
   private nextId = 1
+  // Replies since the last takeLog(), so the box can show what a command cost.
+  private log: ReplyLog[] = []
+
+  takeLog() {
+    const log = this.log
+    this.log = []
+    return log
+  }
 
   subscribe = (listener: () => void) => {
     this.listeners.add(listener)
@@ -48,7 +60,7 @@ class AssistantModel {
     void navigator.storage?.persist?.()
     this.worker = new Worker(new URL("./needle/needle.worker.ts", import.meta.url), { type: "module" })
     this.worker.onmessage = ({ data }: MessageEvent<NeedleReply>) => this.receive(data)
-    this.worker.postMessage({ type: "load", avoidWebGpu: localStorage.getItem(avoidKey) === "1" })
+    this.worker.postMessage({ type: "load", device: assistantDevice(), avoidWebGpu: localStorage.getItem(avoidKey) === "1" })
   }
 
   // Starts loading when the browser is idle after the app opens.
@@ -78,7 +90,7 @@ class AssistantModel {
       case "progress":
         return this.set({ status: "loading", percent: message.percent })
       case "ready":
-        return this.set({ status: "ready", device: message.device, loadMs: message.loadMs })
+        return this.set({ status: "ready", device: message.device, loadMs: message.loadMs, threads: message.threads })
       case "webgpu-failed":
         localStorage.setItem(avoidKey, "1")
         return console.warn("Assistant: WebGPU failed, using the CPU instead.", message.error)
@@ -90,7 +102,10 @@ class AssistantModel {
       case "reply-failed": {
         const waiting = this.pending.get(message.id)
         this.pending.delete(message.id)
-        if (message.type === "reply") waiting?.resolve(message.text)
+        if (message.type === "reply") {
+          this.log.push({ ms: message.ms, stats: message.stats })
+          waiting?.resolve(message.text)
+        }
         else waiting?.reject(new Error(message.error))
       }
     }

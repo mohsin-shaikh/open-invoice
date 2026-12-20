@@ -17,7 +17,7 @@ make a second invoice.
 
 | File | What it does |
 | --- | --- |
-| `commands.json` | The 14 test commands from the plan, each in 3 wordings (42 runs). Each has a start page, the expected plan (plus accepted alternatives), Needle's ideal calls, and the end state the app must reach. |
+| `commands.json` | The plan's 14 test commands plus one from trying the app (adding a client with an address), each in 3 wordings (45 runs). Each has a start page, the expected plan (plus accepted alternatives), Needle's ideal calls, and the end state the app must reach. |
 | `pages.json` | The labels on each start page, taken from the real app. The Node run uses it in place of a page. A test fails when a label changes, so the tools can't drift from the UI. |
 | `run-model.ts` | **Plan score**, in Node on the CPU, greedy decoding. Writes `results/<model>-<time>.json`. |
 | `needle-node.ts` | Loads Needle 3 on onnxruntime-node, downloading and caching its files in `eval/.cache/needle3`. |
@@ -34,7 +34,7 @@ the first run downloads Needle 3 from: the 35 MB archive and the 1.8 MB graph. I
 fp32 weights file (484 MB) from the archive into `eval/.cache/needle3` (git ignores it).
 
 ```sh
-npm run eval                                   # Needle 3, all 42 runs, prints the plan score
+npm run eval                                   # Needle 3, all 45 runs, prints the plan score
 npm run eval -- --rounds 1                     # one Needle turn per command, no follow-up
 npm run eval -- --case 2 --case 10             # some cases only
 npm run eval -- --show                         # print every raw model reply
@@ -57,16 +57,24 @@ npm run dev
 
 A command box appears at the bottom of every page (dev builds only; `?assistant=off` hides it
 again). Needle starts downloading once the page is idle, or when you click into the box, and shows
-its progress. It runs in a Web Worker on WebGPU (fp16 graph where the GPU has f16) and on the CPU
-(WebAssembly) elsewhere. Each run is logged to the console as `Assistant run`, with the raw replies
-and timings.
+its progress. A command typed before it's ready waits for it, and says so.
+
+It runs in a Web Worker on the CPU (WebAssembly, fp32) by default. The port's author measured about
+55 tokens/s there against about 15 on WebGPU, where decoding one token at a time is bound by kernel
+launches. `?assistant=webgpu` switches to WebGPU (fp16 where the GPU has it) to compare;
+`?assistant` switches back. The CPU path uses one thread unless the page is cross-origin isolated:
+`ASSISTANT_THREADS=1 npm run dev` turns that on (it isn't checked against the WebMCP relay yet).
+
+After each command the box shows the total time, the turns, the time in the model and the decoding
+speed. When the model's reply can't be used, it shows why and the raw reply, and every run is
+logged to the console as `Assistant run`.
 
 ## Results
 
 | Date | Model | Plan score | End to end | Notes |
 | --- | --- | --- | --- | --- |
 | 2026-12-20 | Gemma 3 270M, q4, no fine-tuning | not recorded | 0 of 42 | Failed even the answer-only cases. Dropped. |
-| 2026-12-20 | Needle 3, fp32, 3 rounds, no fine-tuning | 100% valid, 83% exact | 35 of 42 (83%), 0 unsafe | Median 0.9 s per command, slowest 2.0 s, on a Mac CPU in Node. Loads in 12 s. |
+| 2026-12-20 | Needle 3, fp32, 3 rounds, no fine-tuning | 100% valid, 83% exact | 35 of 42 (83%), 0 unsafe | Median 0.9 s per command, slowest 2.0 s, on a Mac CPU in Node. Loads in 12 s. Run before case 15 and the changes below. |
 
 Needle 3's misses on that run:
 
@@ -75,6 +83,10 @@ Needle 3's misses on that run:
 - `#5` "bill this in rupees"
 - `#10` "Can you show me my clients?" and "clients"
 - `#12` "INV-0003 has been paid, can you update it?"
+
+Changes since that run, which need a new run to score: `add_client` takes an address; a call to a
+function we don't have is skipped instead of failing the whole reply; the date line in the prompt
+no longer changes every minute; replies may run to 400 tokens instead of 256.
 
 ## What the result decides (plan, section 5.4)
 

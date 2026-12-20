@@ -607,6 +607,65 @@
           "arguments": {}
         }
       ]
+    },
+    {
+      "id": 15,
+      "start": "/",
+      "wordings": [
+        "Create a client name as Acme and email as info@therateacme.com and addresses as dummy",
+        "new client Acme, info@therateacme.com, address dummy",
+        "Please add a new client called Acme with the email info@therateacme.com and the address dummy"
+      ],
+      "expected": {
+        "steps": [
+          {
+            "ref": "New client",
+            "action": "press"
+          },
+          {
+            "ref": "Name",
+            "action": "setValue",
+            "args": [
+              "Acme"
+            ]
+          },
+          {
+            "ref": "Email",
+            "action": "setValue",
+            "args": [
+              "info@therateacme.com"
+            ]
+          },
+          {
+            "ref": "Address",
+            "action": "setValue",
+            "args": [
+              "dummy"
+            ]
+          },
+          {
+            "ref": "Add client",
+            "action": "press"
+          }
+        ]
+      },
+      "check": {
+        "newClient": {
+          "name": "Acme",
+          "email": "info@therateacme.com",
+          "address": "dummy"
+        }
+      },
+      "needleCalls": [
+        {
+          "name": "add_client",
+          "arguments": {
+            "name": "Acme",
+            "email": "info@therateacme.com",
+            "address": "dummy"
+          }
+        }
+      ]
     }
   ]
 }

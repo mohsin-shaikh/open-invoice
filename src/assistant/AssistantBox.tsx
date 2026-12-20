@@ -2,8 +2,8 @@ import { Button } from "@ui-sdk/react/button"
 import { Input } from "@ui-sdk/react/input"
 import { useEffect, useRef, useState, useSyncExternalStore } from "react"
 import { agent } from "../agent/agent"
-import { assistantModel, type ModelState } from "./model"
-import { runCommand, type RunEvent } from "./runner"
+import { assistantModel, type ModelState, type ReplyLog } from "./model"
+import { runCommand, type RunEvent, type RunResult } from "./runner"
 
 function modelLine(state: ModelState, name: string, size: string) {
   switch (state.status) {
@@ -12,10 +12,26 @@ function modelLine(state: ModelState, name: string, size: string) {
     case "loading":
       return `Getting the assistant ready, ${state.percent}%`
     case "ready":
-      return `${name} is ready, on ${state.device === "wasm" ? "the CPU" : "WebGPU"}. Loaded in ${(state.loadMs / 1000).toFixed(1)} s.`
+      return `${name} is ready, on ${deviceName(state)}. Loaded in ${(state.loadMs / 1000).toFixed(1)} s.`
     case "failed":
       return `The assistant couldn't load: ${state.error}`
   }
+}
+
+function deviceName(state: Extract<ModelState, { status: "ready" }>) {
+  if (state.device !== "wasm") return "WebGPU"
+  return `the CPU, ${state.threads} thread${state.threads === 1 ? "" : "s"}`
+}
+
+// What the model's replies cost: turns, time in the model, and decoding speed.
+function costLine(log: ReplyLog[]) {
+  if (!log.length) return ""
+  const ms = log.reduce((sum, entry) => sum + entry.ms, 0)
+  const tokens = log.reduce((sum, entry) => sum + (entry.stats?.newTokens ?? 0), 0)
+  const decodeMs = log.reduce((sum, entry) => sum + (entry.stats?.decodeMs ?? 0), 0)
+  const speed = decodeMs ? `, ${Math.round(tokens / (decodeMs / 1000))} tokens/s` : ""
+  const cut = log.some((entry) => entry.stats?.cutOff) ? ", a reply hit the token limit" : ""
+  return `${log.length} turn${log.length === 1 ? "" : "s"}, ${(ms / 1000).toFixed(1)} s in the model${speed}${cut}`
 }
 
 function eventLine(event: RunEvent) {
@@ -37,6 +53,7 @@ function AssistantBox() {
   const [command, setCommand] = useState("")
   const [busy, setBusy] = useState(false)
   const [line, setLine] = useState("")
+  const [last, setLast] = useState<RunResult | null>(null)
   const abort = useRef<AbortController | null>(null)
 
   useEffect(() => {
@@ -48,8 +65,11 @@ function AssistantBox() {
     const text = command.trim()
     if (!text || busy) return
     setBusy(true)
+    setLast(null)
     abort.current = new AbortController()
     const started = performance.now()
+    model.takeLog()
+    if (model.getState().status !== "ready") setLine("Waiting for Needle to finish loading…")
     try {
       const result = await runCommand(text, {
         bridge: agent,
@@ -57,12 +77,14 @@ function AssistantBox() {
         signal: abort.current.signal,
         onEvent: (event) => {
           const next = eventLine(event)
-          if (next) setLine(next)
+          if (next && (event.kind !== "thinking" || model.getState().status === "ready")) setLine(next)
         },
       })
       const seconds = ((performance.now() - started) / 1000).toFixed(1)
-      setLine(`${result.message} (${seconds} s)`)
-      console.info("Assistant run", { model: model.name, command: text, ...result })
+      const log = model.takeLog()
+      setLine(`${result.message} (${seconds} s in all; ${costLine(log)})`)
+      setLast(result)
+      console.info("Assistant run", { model: model.name, command: text, state: model.getState(), replyLog: log, ...result })
       if (result.status !== "failed") setCommand("")
     } catch (error) {
       setLine(`Something went wrong: ${String(error)}`)
@@ -95,6 +117,15 @@ function AssistantBox() {
       <p className="muted assistant-status" aria-live="polite">
         {busy || line ? line : modelLine(state, model.name, model.size)}
       </p>
+      {last && (last.reason || last.replies.length > 0) && (
+        <details className="assistant-details" open={last.status === "failed"}>
+          <summary>What the model said</summary>
+          {last.reason && <p>Why it couldn't be used: {last.reason}</p>}
+          {last.replies.map((reply, index) => (
+            <pre key={index}>{`Turn ${index + 1}: ${reply}`}</pre>
+          ))}
+        </details>
+      )}
     </section>
   )
 }

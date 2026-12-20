@@ -1,30 +1,35 @@
-// Runs Needle 3 off the main thread on onnxruntime-web: WebGPU (fp16 graph when the GPU has f16)
-// or the CPU (WebAssembly, fp32 graph). Downloads the 35 MB archive and the small graph once
+// Runs Needle 3 off the main thread on onnxruntime-web. The CPU (WebAssembly, fp32 graph) is the
+// default: the port's author measured about 55 tokens/s there against about 15 on WebGPU, where
+// decoding one token at a time is bound by kernel launches. WebGPU (fp16 graph when the GPU has
+// f16) is there to compare, with ?assistant=webgpu. Downloads the 35 MB archive and the small graph once
 // (kept in Cache Storage), and rebuilds the weights in memory on each load.
 
 import * as ort from "onnxruntime-web/webgpu"
 import { pickDevice, type DevicePath } from "./device"
 import { parseCact, recordBytes } from "./cact"
 import { ARCHIVE_URLS, fetchFirst, graphUrls } from "./files"
-import { NeedleModel, type SessionLike, type TensorCtor, type ToolSchema } from "./model"
+import { NeedleModel, type CompleteStats, type SessionLike, type TensorCtor, type ToolSchema } from "./model"
 import { Tokenizer } from "./tokenizer"
 import { buildWeights, type Manifest } from "./weights"
 
 export type NeedleRequest =
-  | { type: "load"; avoidWebGpu: boolean }
+  | { type: "load"; device: "cpu" | "webgpu"; avoidWebGpu: boolean }
   | { type: "complete"; id: number; system: string; tools: ToolSchema[]; query: string }
 
 export type NeedleReply =
   | { type: "progress"; percent: number }
-  | { type: "ready"; device: DevicePath; loadMs: number }
+  | { type: "ready"; device: DevicePath; loadMs: number; threads: number }
   | { type: "webgpu-failed"; error: string }
   | { type: "load-failed"; error: string }
-  | { type: "reply"; id: number; text: string; ms: number }
+  | { type: "reply"; id: number; text: string; ms: number; stats?: CompleteStats }
   | { type: "reply-failed"; id: number; error: string }
 
 const post = (message: NeedleReply) => self.postMessage(message)
 const CACHE = "needle3-a27b28c"
 let model: NeedleModel | undefined
+
+// Several WASM threads need a cross-origin isolated page (COOP and COEP headers); otherwise one.
+const threads = () => (self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 1) : 1)
 
 async function download(urls: string[], onProgress?: (fraction: number) => void): Promise<Uint8Array> {
   const cache = await caches.open(CACHE).catch(() => undefined)
@@ -57,7 +62,7 @@ async function download(urls: string[], onProgress?: (fraction: number) => void)
 async function load(device: DevicePath) {
   const kind = device === "webgpu-f16" ? "fp16" : "fp32"
   const urls = graphUrls(kind)
-  ort.env.wasm.numThreads = 1
+  ort.env.wasm.numThreads = threads()
   const archive = await download(ARCHIVE_URLS, (f) => post({ type: "progress", percent: Math.round(f * 70) }))
   const graph = await download(urls.graph)
   const manifest = JSON.parse(new TextDecoder().decode(await download(urls.manifest))) as Manifest
@@ -89,7 +94,7 @@ async function load(device: DevicePath) {
 self.onmessage = async ({ data }: MessageEvent<NeedleRequest>) => {
   if (data.type === "load") {
     const started = performance.now()
-    let device: DevicePath = data.avoidWebGpu ? "wasm" : await pickDevice()
+    let device: DevicePath = data.device === "webgpu" && !data.avoidWebGpu ? await pickDevice() : "wasm"
     try {
       model = await load(device)
     } catch (error) {
@@ -102,14 +107,14 @@ self.onmessage = async ({ data }: MessageEvent<NeedleRequest>) => {
         return post({ type: "load-failed", error: String(again) })
       }
     }
-    post({ type: "ready", device, loadMs: Math.round(performance.now() - started) })
+    post({ type: "ready", device, loadMs: Math.round(performance.now() - started), threads: device === "wasm" ? threads() : 0 })
     return
   }
   if (!model) return post({ type: "reply-failed", id: data.id, error: "Needle 3 isn't loaded." })
   const started = performance.now()
   try {
     const text = await model.complete(data.system, data.tools, data.query)
-    post({ type: "reply", id: data.id, text, ms: Math.round(performance.now() - started) })
+    post({ type: "reply", id: data.id, text, ms: Math.round(performance.now() - started), stats: model.lastStats })
   } catch (error) {
     post({ type: "reply-failed", id: data.id, error: String(error) })
   }

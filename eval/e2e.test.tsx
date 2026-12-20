@@ -126,7 +126,12 @@ async function runCase(evalCase: EvalCase, plan: Plan): Promise<Outcome> {
   }
   if (check.newClient) {
     const want = check.newClient
-    const match = clients.find((client) => client.name === want.name && client.email === want.email)
+    const match = clients.find(
+      (client) =>
+        client.name === want.name &&
+        client.email === want.email &&
+        (want.address === undefined || client.address === want.address),
+    )
     return match ? { pass: true, safe, detail: "" } : fail(`No client ${want.name}.`)
   }
   if (check.form) {

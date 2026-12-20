@@ -136,6 +136,22 @@ describe("parseReply", () => {
       calls: [{ name: "set_tax", arguments: { percent: 18 } }],
     })
     expect(parseReply("<think>no tool fits</think><tool_call>[]</tool_call>")).toEqual({ reasoning: "no tool fits", calls: [] })
-    expect(parseReply("<think>hmm")).toEqual({ error: "The model didn't write a call list." })
+    expect(parseReply("<think>hmm")).toEqual({ error: "The model didn't write a call list (<tool_call>…</tool_call>)." })
+  })
+})
+
+describe("tools", () => {
+  test("a call for a function we don't have is skipped, and the rest still run", async () => {
+    const { startCursor, stepsForCalls } = await import("./tools")
+    const cursor = startCursor({ path: "/", labels: ["New client: press", "New invoice: press"] })
+    const { steps, skipped } = stepsForCalls(
+      [
+        { name: "send_email", arguments: {} },
+        { name: "add_client", arguments: { name: "Acme", email: "info@therateacme.com", address: "dummy", phone: "1" } },
+      ],
+      cursor,
+    )
+    expect(skipped).toEqual(['No function "send_email".'])
+    expect(steps.map((step) => step.ref)).toEqual(["New client", "Name", "Email", "Address", "Add client"])
   })
 })

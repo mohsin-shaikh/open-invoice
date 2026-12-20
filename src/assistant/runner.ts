@@ -34,6 +34,8 @@ export type RunResult = {
   message: string
   plan?: Plan
   done: PlanStep[]
+  // Why the model's reply couldn't be used, when it couldn't.
+  reason?: string
   // Every raw model reply, for debugging and the eval.
   replies: string[]
   generateMs: number[]
@@ -148,6 +150,7 @@ export async function runCommand(
     return {
       status: "failed",
       message: "I couldn't work out how to do that. Try saying it another way.",
+      reason: read.reason,
       done: [],
       replies,
       generateMs,
