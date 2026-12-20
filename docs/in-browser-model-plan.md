@@ -1,6 +1,6 @@
 # Plan: a small model in the browser that drives the app
 
-Status: proposal, nothing built yet. Written 2026-12-20.
+Status: phase 1 (the spike) built on 2026-12-20, not yet scored with a real model. Code in `src/assistant/`, harness and how to run it in `eval/README.md`. Written 2026-12-20.
 
 ## The short version
 
@@ -66,6 +66,7 @@ Labels a model would use (checked in the source):
 | WebLLM, Qwen 2.5 0.5B | Prebuilt `Qwen2.5-0.5B-Instruct-q4f16_1-MLC` | about 945 MB VRAM | A ready option if we move up to Qwen. |
 | Transformers.js, Qwen 2.5 0.5B | `onnx-community/Qwen2.5-0.5B-Instruct` | q4f16 **483 MB**, int8 512 MB | Same runtime as the 270M, so moving up only means changing the model id. |
 | **MediaPipe LLM Inference** (LiteRT) | `litert-community/gemma-3-270m-it` (`.litertlm`) | not shown on the page | Files sit behind accepting Gemma's terms. The model card says GPU support for 270M is "WIP". |
+| **Needle 3** (Cactus Compute) | Different model: a 26M tool-calling model | `needle3.cact` 35 MB | Apache 2.0. Official runtime is Cactus's own engine (C, C++, Python; iOS, Android, macOS, Linux), with no documented web or JavaScript API. A third-party ONNX port (`mrfakename/needle3-ONNX`) runs in onnxruntime-web, but needs its own decode loop (engram hashing, conv state, the archive's tokenizer), not Transformers.js. It writes one tool call per command, not a step plan, so the app would need tools shaped like intents (create invoice, set field, open, delete). Checked 2026-12-20; not in the harness yet. |
 | **Chrome Prompt API** (Gemini Nano) | Different model, built into Chrome | Downloaded by Chrome | Desktop only. Needs more than 4 GB VRAM, 16 GB RAM and 22 GB free disk. For web pages it's listed at Chrome 148 with an intent to ship, and Google says it's still being developed. Structured output (`responseConstraint`) since Chrome 137. |
 
 **Decision:** Transformers.js with `gemma-3-270m-it-ONNX` at q4f16. It's the only path that runs the 270M model in a browser today with no compile step. The same code can later load FunctionGemma, our own fine-tune, or Qwen 2.5 0.5B.
@@ -289,7 +290,8 @@ These are prerequisites or near-prerequisites. Each is small, and none is starte
 3. **Reaching data that isn't on screen.** Add one read-only, app-level tool for lookups (for example "find invoice INV-0003" or "list invoices for Acme"). Then the model doesn't need the list page open, and doesn't need a whole snapshot in its prompt.
 4. **Moving between pages inside one `act`.** Either `act` waits for the route to settle after a press that navigates, or the runner keeps handling it (section 4.3).
 5. **An invoice status.** A `status` field (draft, sent, paid), with a button labelled for its row such as `Mark INV-0003 paid`. Until it exists, case 12 is a refusal.
-6. **Stable labels.** Every label in section 2 is part of the model's contract. Add an agent test that snapshots each page's labels, and fail CI if one changes without the model's label file changing too.
+6. **Stable labels.** Every label in section 2 is part of the model's contract. Add an agent test that snapshots each page's labels, and fail CI if one changes without the model's label file changing too. (Done in the spike: `eval/pages.json` and its check in `eval/e2e.test.tsx`.)
+7. **Nav links through the bridge.** Found while building the spike: the nav bar's Dashboard, Invoices and Clients links can't be pressed through `window.agent`, because its navigation menu has nothing to press. The spike's runner follows the link itself through the router.
 
 ## 8. Moving to Qwen 2.5 0.5B
 

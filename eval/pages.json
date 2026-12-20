@@ -1,0 +1,94 @@
+{
+  "/": {
+    "path": "/",
+    "labels": [
+      "New client: press",
+      "New invoice: press",
+      "Currency: setValue",
+      "Open INV-0003: press",
+      "Open INV-0001: press"
+    ]
+  },
+  "/invoices": {
+    "path": "/invoices",
+    "labels": [
+      "New invoice: press",
+      "Edit INV-0003: press",
+      "Delete INV-0003: press",
+      "Edit INV-0002: press",
+      "Delete INV-0002: press",
+      "Edit INV-0001: press",
+      "Delete INV-0001: press"
+    ]
+  },
+  "/invoices/new": {
+    "path": "/invoices/new",
+    "labels": [
+      "Cancel: press",
+      "Create invoice: press",
+      "Invoice number: setValue",
+      "Currency: setValue",
+      "Issue date: setValue",
+      "Due date: setValue",
+      "Business name: setValue",
+      "Your email: setValue",
+      "Your address: setValue",
+      "Saved client: setValue",
+      "Client name: setValue",
+      "Client email: setValue",
+      "Client address: setValue",
+      "Item 1 description: setValue",
+      "Item 1 quantity: setValue",
+      "Item 1 rate: setValue",
+      "Add line item: press",
+      "Discount: setValue",
+      "Tax rate: setValue",
+      "Notes: setValue"
+    ]
+  },
+  "/invoices/:id": {
+    "path": "/invoices/:id",
+    "labels": [
+      "Back to invoices: press",
+      "Print or save as PDF: press",
+      "Delete invoice: press",
+      "Invoice number: setValue",
+      "Currency: setValue",
+      "Issue date: setValue",
+      "Due date: setValue",
+      "Business name: setValue",
+      "Your email: setValue",
+      "Your address: setValue",
+      "Saved client: setValue",
+      "Client name: setValue",
+      "Client email: setValue",
+      "Client address: setValue",
+      "Item 1 description: setValue",
+      "Item 1 quantity: setValue",
+      "Item 1 rate: setValue",
+      "Add line item: press",
+      "Discount: setValue",
+      "Tax rate: setValue",
+      "Notes: setValue"
+    ]
+  },
+  "/clients": {
+    "path": "/clients",
+    "labels": [
+      "New client: press",
+      "Search clients: setValue",
+      "Edit Initech: press",
+      "Delete Initech: press"
+    ]
+  },
+  "/clients/new": {
+    "path": "/clients/new",
+    "labels": [
+      "Cancel: press",
+      "Add client: press",
+      "Name: setValue",
+      "Email: setValue",
+      "Address: setValue"
+    ]
+  }
+}
