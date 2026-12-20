@@ -22,12 +22,15 @@
       "Search invoices: setValue",
       "Filter by status: setValue",
       "Edit INV-0003: press",
+      "Mark sent INV-0003: press",
       "Mark paid INV-0003: press",
       "Delete INV-0003: press",
       "Edit INV-0002: press",
+      "Mark sent INV-0002: press",
       "Mark paid INV-0002: press",
       "Delete INV-0002: press",
       "Edit INV-0001: press",
+      "Mark sent INV-0001: press",
       "Mark paid INV-0001: press",
       "Delete INV-0001: press"
     ]

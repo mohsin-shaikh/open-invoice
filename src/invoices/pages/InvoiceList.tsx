@@ -29,8 +29,23 @@ function InvoiceList() {
   const store = useStore()
   const [query, setQuery] = useState("")
   const [filter, setFilter] = useState<"all" | InvoiceStatus>("all")
+  const [marking, setMarking] = useState<string | null>(null)
   const words = query.trim().toLowerCase()
   const today = isoDay(new Date())
+
+  const setStatus = async (invoice: (typeof store.invoices)[number], status: InvoiceStatus) => {
+    setMarking(invoice.id)
+    try {
+      if (await store.saveInvoice({ ...invoice, status })) {
+        toast(status === "paid" ? "Invoice marked paid" : "Invoice marked sent", {
+          description: `${invoice.number} is now ${statusLabel(status).toLowerCase()}.`,
+        })
+      }
+    } finally {
+      setMarking(null)
+    }
+  }
+
   const shown = store.invoices.filter(
     (invoice) =>
       (filter === "all" || invoice.status === filter) &&
@@ -135,17 +150,28 @@ function InvoiceList() {
                           <Button render={<Link to={`/invoices/${invoice.id}`} />}>
                             <RowLabel text="Edit" context={invoice.number} />
                           </Button>
+                          {invoice.status === "draft" && (
+                            <Button
+                              disabled={marking === invoice.id}
+                              onClick={() => setStatus(invoice, "sent")}
+                            >
+                              <RowLabel text="Mark sent" context={invoice.number} />
+                            </Button>
+                          )}
                           {invoice.status !== "paid" && (
                             <Button
-                              onClick={async () => {
-                                if (await store.saveInvoice({ ...invoice, status: "paid" })) {
-                                  toast("Invoice marked paid", {
-                                    description: `${invoice.number} is paid.`,
-                                  })
-                                }
-                              }}
+                              disabled={marking === invoice.id}
+                              onClick={() => setStatus(invoice, "paid")}
                             >
                               <RowLabel text="Mark paid" context={invoice.number} />
+                            </Button>
+                          )}
+                          {invoice.status === "paid" && (
+                            <Button
+                              disabled={marking === invoice.id}
+                              onClick={() => setStatus(invoice, "sent")}
+                            >
+                              <RowLabel text="Unpay" context={invoice.number} />
                             </Button>
                           )}
                           <DeleteInvoiceDialog
