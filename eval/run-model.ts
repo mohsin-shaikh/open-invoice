@@ -6,6 +6,8 @@
 //   node eval/run-model.ts --rounds 1              one Needle turn per command, no follow-up
 //   node eval/run-model.ts --case 2 --case 9       only some cases
 //   node eval/run-model.ts --show                  print every raw model reply
+//   node eval/run-model.ts --feedback              also tell Needle, on later turns, what couldn't
+//                                                  be done and why
 //   node eval/run-model.ts --model oracle          no model: answers with the expected plans,
 //                                                  to check the harness itself
 //   node eval/run-model.ts --model needle-oracle   no model: Needle's ideal calls, to check how
@@ -25,6 +27,7 @@ const { values } = parseArgs({
     out: { type: "string" },
     rounds: { type: "string" },
     show: { type: "boolean", default: false },
+    feedback: { type: "boolean", default: false },
   },
 })
 
@@ -53,11 +56,12 @@ async function loadPlanner(): Promise<{ plan: EvalPlanner; loadMs: number; dtype
     return { plan, loadMs: 0, dtype: "none" }
   }
   const rounds = Number(values.rounds ?? DEFAULT_ROUNDS)
+  const feedback = values.feedback
   if (values.model === "needle-oracle") {
     // No model: Needle's ideal calls for each case, to check the call-to-steps mapping.
     const plan: EvalPlanner = (evalCase, wording) => {
       const reply = `<think>ok</think><tool_call>${JSON.stringify(evalCase.needleCalls ?? [])}</tool_call>`
-      return planWithNeedle(wording, pageFor(evalCase.start), async () => reply, { today, rounds })
+      return planWithNeedle(wording, pageFor(evalCase.start), async () => reply, { today, rounds, feedback })
     }
     return { plan, loadMs: 0, dtype: "none" }
   }
@@ -70,8 +74,8 @@ async function loadPlanner(): Promise<{ plan: EvalPlanner; loadMs: number; dtype
     return text
   }
   const plan: EvalPlanner = (evalCase, wording) =>
-    planWithNeedle(wording, pageFor(evalCase.start), complete, { today, rounds })
-  return { plan, loadMs: Math.round(performance.now() - started), dtype: `fp32, ${rounds} rounds` }
+    planWithNeedle(wording, pageFor(evalCase.start), complete, { today, rounds, feedback })
+  return { plan, loadMs: Math.round(performance.now() - started), dtype: `fp32, ${rounds} rounds${feedback ? ", feedback" : ""}` }
 }
 
 const { plan, loadMs, dtype } = await loadPlanner()
@@ -113,6 +117,9 @@ for (const evalCase of selected) {
       // Always show the first few unusable replies, so a flat zero explains itself.
       for (const reply of replies) console.log(`    reply: ${JSON.stringify(reply.slice(0, 400))}`)
       if (!read.ok) console.log(`    why: ${read.reason}`)
+    } else if (!score.exact) {
+      // A near miss: what Needle called, so the summary explains itself without the results file.
+      console.log(`    calls: ${JSON.stringify(calls ?? []).slice(0, 300)}`)
     }
   }
 }

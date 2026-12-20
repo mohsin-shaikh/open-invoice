@@ -19,23 +19,19 @@ const tool = (
 export const TOOLS: ToolSchema[] = [
   tool(
     "create_invoice",
-    "Create, make or bill a new invoice for a client, with its first line item. Use it whenever a request names a client to invoice or bill, like \"invoice for Acme, logo 5000\" or \"bill Acme 5000 for design\".",
+    "Create a new invoice for a client, with an optional first line item.",
     {
       client: text("Client name"),
       description: text("What the line item is for"),
-      quantity: number("How many, or hours. 1 when only a price is given"),
-      rate: number("Price, amount or cost per unit or hour. A lone amount is the rate"),
+      quantity: number("How many, or hours"),
+      rate: number("Price per unit or hour"),
     },
     ["client"],
   ),
   tool(
     "add_line_item",
-    "Add another line item to the invoice that's already open. For a new invoice for a client, use create_invoice.",
-    {
-      description: text("What it's for"),
-      quantity: number("How many. 1 when only a price is given"),
-      rate: number("Price, amount or cost per unit. A lone amount is the rate"),
-    },
+    "Add a line item to the invoice that's open.",
+    { description: text("What it's for"), quantity: number("How many"), rate: number("Price per unit") },
     ["description"],
   ),
   tool("set_tax", "Set the tax rate on the invoice that's open.", { percent: number("Tax in percent, like 18") }, ["percent"]),
@@ -174,9 +170,24 @@ function itemAmounts(cursor: Cursor, args: Record<string, unknown>) {
   return { quantity: said.quantity, rate: said.rate }
 }
 
+// Whether the person's words ask for invoice work, so a call that needs an open invoice may start
+// one. Without this, a stray call on an off-topic command ("whats the wether") would make an
+// invoice nobody asked for. A line item also counts when the words hold an
+// amount ("add logo design at 5000").
+function asksForInvoice(cursor: Cursor, call: string) {
+  // Words that name an invoice by number are about that invoice, not a new one.
+  if (/\binv-?\s*\d/i.test(cursor.command)) return false
+  if (/\b(invoice|invocie|bill|line|item)\b/i.test(cursor.command)) return true
+  return call === "add_line_item" && amountsIn(cursor.command).rate !== undefined
+}
+
 // For a call that needs an invoice when none is open: starts a new one, named for the client the
-// command gives, if any. Only one per plan.
+// command gives, if any. Only one per plan, and only when the words ask for invoice work.
 function startInvoice(cursor: Cursor, call: string): PlanStep[] | undefined {
+  if (!asksForInvoice(cursor, call)) {
+    cursor.notes.push(`${call}: no invoice is open.`)
+    return undefined
+  }
   if (cursor.madeInvoice) {
     cursor.notes.push(`${call}: the new invoice is already done, and there's no invoice open.`)
     return undefined

@@ -56,10 +56,12 @@ describe("runCommand", () => {
     expect(await savedInvoices()).toEqual(before)
   })
 
-  test("an unknown function is refused before anything runs", async () => {
+  test("a reply with only an unknown function answers that it can't, and runs nothing", async () => {
     await renderApp("/invoices")
+    const before = await savedInvoices()
     const result = await runCommand("email it", { bridge, planner: needle([{ name: "send_email", arguments: {} }]).planner })
-    expect(result).toMatchObject({ status: "failed", done: [] })
+    expect(result).toMatchObject({ status: "said", message: "I can't do that here yet.", done: [] })
+    expect(await savedInvoices()).toEqual(before)
   })
 
   test("a delete waits for the person, who can refuse", async () => {

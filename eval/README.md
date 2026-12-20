@@ -38,6 +38,7 @@ npm run eval                                   # Needle 3, all 51 runs, prints t
 npm run eval -- --rounds 1                     # one Needle turn per command, no follow-up
 npm run eval -- --case 2 --case 10             # some cases only
 npm run eval -- --show                         # print every raw model reply
+npm run eval -- --feedback                     # also tell Needle what couldn't be done, on later turns
 npm run eval -- --model oracle                 # no model: checks the harness itself
 npm run eval -- --model needle-oracle          # no model: checks how Needle's calls become steps
 EVAL_RESULTS=eval/results/<file>.json npm run eval:e2e   # end-to-end score for that run
@@ -93,6 +94,7 @@ logged to the console as `Assistant run`.
 | --- | --- | --- | --- | --- |
 | 2026-12-20 | Gemma 3 270M, q4, no fine-tuning | not recorded | 0 of 42 | Failed even the answer-only cases. Dropped. |
 | 2026-12-20 | Needle 3, fp32, 3 rounds, no fine-tuning | 100% valid, 83% exact | 35 of 42 (83%), 0 unsafe | Median 0.9 s per command, slowest 2.0 s, on a Mac CPU in Node. Loads in 12 s. Run before case 15 and the changes below. |
+| 2026-12-20 | Needle 3, fp32, 3 rounds, PR #2 at 0f5a0e8 | 98% valid, 71% exact (36 of 51) | not run | Median 1.1 s, 99 tokens/s. Fuller `create_invoice` and `add_line_item` descriptions and a reworded follow-up query; both undone since, see below. |
 
 Needle 3's misses on that run:
 
@@ -105,8 +107,12 @@ Needle 3's misses on that run:
 Changes since that run, which need a new run to score: `add_client` takes an address; a call to a
 function we don't have is skipped instead of failing the whole reply; the date line in the prompt
 no longer changes every minute; replies may run to 400 tokens instead of 256; a line item or tax,
-due date or discount with no invoice open starts a new one; a lone amount is the rate; the next
-round hears what couldn't be done; `create_invoice` and `add_line_item` have fuller descriptions.
+due date or discount with no invoice open starts a new one when the words ask for invoice work; a
+lone amount is the rate when Needle gives none; a reply with only unknown calls answers "I can't do
+that here yet" instead of failing. The tool descriptions and the follow-up query are back to the
+wording of the 35-of-42 run. `--feedback` tries telling Needle what couldn't be done.
+
+A near miss (`~`) now prints Needle's calls under it, so a run explains itself.
 
 ## What the result decides (plan, section 5.4)
 

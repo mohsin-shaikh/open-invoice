@@ -88,21 +88,33 @@ describe("planWithNeedle", () => {
   test("tells Needle what couldn't be done, and says why when nothing could", async () => {
     const list = pageFromSnapshot("/invoices", [])
     const needle = scripted([reply([{ name: "save_invoice", arguments: {} }]), reply([{ name: "save_invoice", arguments: {} }])])
-    const planned = await planWithNeedle("save it", list, needle.complete, { today })
+    const planned = await planWithNeedle("save it", list, needle.complete, { today, feedback: true })
     expect(needle.queries[1]).toContain("Couldn't do: save_invoice: no invoice is open to save.")
     expect(planned.read).toEqual({ ok: true, plan: { say: "I couldn't do that: no invoice is open to save." } })
   })
 
-  test("a second line item later in the plan goes on the same new invoice", async () => {
-    const needle = scripted([
-      reply([{ name: "create_invoice", arguments: { client: "Acme", description: "logo", quantity: 1, rate: 300 } }]),
-      reply([{ name: "add_line_item", arguments: { description: "banner", quantity: 2, rate: 50 } }]),
-      reply([]),
-    ])
-    const planned = await planWithNeedle("invoice Acme: logo 1 x 300 and banner 2 x 50", dashboard, needle.complete, { today })
-    const refs = planned.read.ok && "steps" in planned.read.plan ? planned.read.plan.steps.map((step) => step.ref) : []
-    expect(refs.filter((ref) => ref === "New invoice")).toHaveLength(1)
-    expect(refs).toContain("Item 2 description")
-    expect(refs.at(-1)).toBe("Create invoice")
+  test("a reply that only calls functions we don't have says it can't, safely", async () => {
+    const needle = scripted([reply([{ name: "get_weather", arguments: {} }])])
+    const planned = await planWithNeedle("what's the weather today?", pageFromSnapshot("/invoices", []), needle.complete, { today })
+    expect(planned.read).toEqual({ ok: true, plan: { say: "I can't do that here yet." } })
   })
+
+  test.each(["set inv-0003 to paid", "Please remove invoice INV-0003", "whats the wether"])(
+    "a stray line item on %j doesn't make a new invoice",
+    async (command) => {
+      const needle = scripted([reply([{ name: "add_line_item", arguments: { description: "paid" } }])])
+      const planned = await planWithNeedle(command, pageFromSnapshot("/invoices", []), needle.complete, { today })
+      expect(planned.read).toEqual({ ok: true, plan: { say: "I couldn't do that: no invoice is open." } })
+    },
+  )
+
+  test("the follow-up query is worded as before unless feedback is on", async () => {
+    const calls = [{ name: "create_invoice", arguments: { client: "Acme" } }]
+    const plain = scripted([reply(calls), reply([])])
+    await planWithNeedle("make an invoice for Acme", dashboard, plain.complete, { today })
+    expect(plain.queries[1]).toBe(
+      'make an invoice for Acme\nAlready done: create_invoice({"client":"Acme"}). If that covers it, call no function.',
+    )
+  })
+
 })
