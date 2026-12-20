@@ -1,0 +1,144 @@
+import { screen, within } from "@testing-library/react"
+import { createAgent } from "@ui-sdk/react/agent"
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
+import { blankInvoice, type Invoice } from "../invoices/invoice"
+import { renderApp, seedWith } from "../test/app"
+import { monthlyTotals, niceMax, summary, topClients, upcomingDue } from "./stats"
+
+const today = new Date(2026, 11, 20)
+const agent = createAgent()
+
+const invoice = (start: Partial<Invoice>, amount: number) =>
+  blankInvoice({
+    items: [{ id: crypto.randomUUID(), description: "Work", quantity: 1, rate: amount }],
+    ...start,
+  })
+
+describe("dashboard figures", () => {
+  const invoices = [
+    invoice(
+      { issueDate: "2026-12-02", dueDate: "2027-01-01", toName: "Globex", clientId: "g" },
+      300,
+    ),
+    invoice({ issueDate: "2026-12-15", dueDate: "2026-12-10", toName: "Initech" }, 100),
+    invoice(
+      { issueDate: "2026-03-01", dueDate: "2026-12-28", toName: "globex corp", clientId: "g" },
+      50,
+    ),
+    invoice({ issueDate: "2025-12-31", dueDate: null, toName: "Initech" }, 1000),
+    invoice({ issueDate: null, dueDate: null, toName: "" }, 7),
+  ]
+
+  test("totals the last 12 months by issue date", () => {
+    const months = monthlyTotals(invoices, today)
+    expect(months).toHaveLength(12)
+    expect(months[0].key).toBe("2026-01")
+    expect(months[11]).toMatchObject({ key: "2026-12", total: 400, count: 2 })
+    expect(months[2]).toMatchObject({ key: "2026-03", total: 50, count: 1 })
+    expect(months.reduce((sum, month) => sum + month.total, 0)).toBe(450)
+  })
+
+  test("sums this month, this year and all time", () => {
+    expect(summary(invoices, today)).toEqual({
+      count: 5,
+      total: 1457,
+      year: 450,
+      month: 400,
+      average: 1457 / 5,
+    })
+  })
+
+  test("ranks clients by amount, grouping linked invoices", () => {
+    expect(topClients(invoices).map(({ name, total, count }) => [name, total, count])).toEqual([
+      ["Initech", 1100, 2],
+      ["Globex", 350, 2],
+    ])
+  })
+
+  test("lists due dates from today on, soonest first", () => {
+    expect(upcomingDue(invoices, today).map((entry) => entry.dueDate)).toEqual([
+      "2026-12-28",
+      "2027-01-01",
+    ])
+  })
+
+  test("rounds the axis up to a clean number", () => {
+    expect([niceMax(0), niceMax(450), niceMax(1100), niceMax(2600)]).toEqual([1, 500, 2000, 5000])
+  })
+})
+
+describe("dashboard page", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"], now: today })
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  test("is the home page, with an empty state before any invoice", async () => {
+    await renderApp("/")
+    expect(screen.getByRole("heading", { name: "Dashboard" })).toBeTruthy()
+    expect(screen.getByRole("link", { name: "Dashboard" }).getAttribute("aria-current")).toBe(
+      "page",
+    )
+    expect(
+      screen.getByText("No invoices yet. Your figures show up here once you create one."),
+    ).toBeTruthy()
+  })
+
+  test("shows the figures for the most used currency, and switches currency", async () => {
+    await seedWith({
+      invoices: [
+        invoice({ issueDate: "2026-12-02", currency: "USD", toName: "Globex" }, 300),
+        invoice({ issueDate: "2026-11-02", currency: "USD", toName: "Initech" }, 100),
+        invoice({ issueDate: "2026-12-05", currency: "EUR", toName: "Hooli" }, 80),
+      ],
+    })
+    const { user } = await renderApp("/")
+
+    const hero = screen.getByRole("region", { name: "Invoiced in 2026" })
+    expect(hero.textContent).toContain("$400.00")
+    expect(
+      screen.getByText("Figures count only USD invoices. 1 other currency is in this file."),
+    ).toBeTruthy()
+    const topCard = screen.getByRole("heading", { name: "Top clients" }).closest("section")!
+    const top = within(within(topCard).getByRole("list"))
+      .getAllByRole("listitem")
+      .map((item) => item.textContent)
+    expect(top).toEqual(["Globex$300.00", "Initech$100.00"])
+    expect(screen.getByRole("img", { name: "Dec 2026: $300.00, 1 invoice" })).toBeTruthy()
+
+    const result = await agent.act({
+      steps: [{ ref: "Currency", action: "setValue", args: ["Euro (EUR)"] }],
+    })
+    expect(result.ok, result.error?.message).toBe(true)
+    expect(screen.getByRole("region", { name: "Invoiced in 2026" }).textContent).toContain("€80.00")
+
+    await user.click(screen.getByRole("button", { name: "Show table" }))
+    const table = screen.getByRole("table", { name: "Invoiced per month in EUR" })
+    const rows = within(table).getAllByRole("row")
+    expect(rows).toHaveLength(13)
+    expect(rows[12].textContent).toBe("Dec 20261€80.00")
+  })
+
+  test("lists recent invoices and what's coming due", async () => {
+    await seedWith({
+      invoices: [
+        invoice({ number: "INV-0001", issueDate: "2026-12-01", dueDate: "2026-12-10" }, 10),
+        invoice({ number: "INV-0002", issueDate: "2026-12-02", dueDate: "2027-01-05" }, 20),
+      ],
+    })
+    await renderApp("/")
+
+    const recent = screen.getByRole("table", { name: "Recent invoices" })
+    expect(within(recent).getAllByRole("row")).toHaveLength(3)
+    const due = screen.getByRole("table", { name: "Coming due" })
+    expect(
+      within(due)
+        .getAllByRole("row")
+        .slice(1)
+        .map((row) => (row as HTMLTableRowElement).cells[0].textContent),
+    ).toEqual(["INV-0002"])
+    expect(within(due).getByRole("link", { name: "Open INV-0002" })).toBeTruthy()
+  })
+})

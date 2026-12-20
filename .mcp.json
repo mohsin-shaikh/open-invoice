@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "invoice-webmcp-relay": {
+      "command": "C:/Program Files/nodejs/node.exe",
+      "args": [
+        "D:/server/explore-ui-sdk/node_modules/@mcp-b/webmcp-local-relay/dist/cli.mjs",
+        "--widget-origin", "http://localhost:5173",
+        "--invoke-timeout", "320000"
+      ]
+    }
+  }
+}
