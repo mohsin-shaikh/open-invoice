@@ -19,7 +19,7 @@ make a second invoice.
 | --- | --- |
 | `commands.json` | The plan's 14 test commands plus one from trying the app (adding a client with an address), each in 3 wordings (45 runs). Each has a start page, the expected plan (plus accepted alternatives), Needle's ideal calls, and the end state the app must reach. |
 | `pages.json` | The labels on each start page, taken from the real app. The Node run uses it in place of a page. A test fails when a label changes, so the tools can't drift from the UI. |
-| `run-model.ts` | **Plan score**, in Node on the CPU, greedy decoding. Writes `results/<model>-<time>.json`. |
+| `run-model.ts` | **Plan score**, in Node on the CPU, greedy decoding. Writes `results/<model>-<time>.json` (git ignores `results/`). |
 | `needle-node.ts` | Loads Needle 3 on onnxruntime-node, downloading and caching its files in `eval/.cache/needle3`. |
 | `e2e.test.tsx` | **End-to-end score**, in the real app (Vitest + jsdom + the in-memory database). Also runs every expected plan on every `npm test`, and the label check. |
 | `score.ts` | Compares plans after tidying both the same way (label case, number formats, field order between presses). |

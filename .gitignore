@@ -23,5 +23,6 @@ dist-ssr
 *.sln
 *.sw?
 
-# Needle 3 files the eval downloads and rebuilds
+# Needle 3 files the eval downloads and rebuilds, and the eval's per-run results
 eval/.cache
+eval/results
