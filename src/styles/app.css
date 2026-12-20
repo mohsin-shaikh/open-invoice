@@ -772,6 +772,20 @@
   background: var(--series-1);
 }
 
+/* Aging bars turn from calm to urgent as invoices age. */
+.ranked.aging li[data-bucket="days_1_30"] .ranked-bar {
+  background: color-mix(in srgb, var(--series-1), #d97706 45%);
+}
+
+.ranked.aging li[data-bucket="days_31_60"] .ranked-bar,
+.ranked.aging li[data-bucket="days_61_90"] .ranked-bar {
+  background: #d97706;
+}
+
+.ranked.aging li[data-bucket="over_90"] .ranked-bar {
+  background: var(--ui-destructive);
+}
+
 @media print {
   @page {
     margin: 1.5cm;

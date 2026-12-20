@@ -119,6 +119,56 @@ export function upcomingDue(
     .slice(0, limit)
 }
 
+export type AgingBucket = {
+  key: "undated" | "current" | "days_1_30" | "days_31_60" | "days_61_90" | "over_90"
+  label: string
+  count: number
+  total: number
+}
+
+// Buckets every unpaid invoice by how far past its due date the balance sits.
+// Invoices without a due date never age; they get their own bucket so they stay visible.
+export function aging(
+  invoices: Invoice[],
+  today: Date,
+  paymentsFor: (invoiceId: string) => Payment[] = () => [],
+): AgingBucket[] {
+  const day = isoDay(today)
+  const buckets: AgingBucket[] = [
+    { key: "current", label: "Not due yet", count: 0, total: 0 },
+    { key: "days_1_30", label: "1–30 days late", count: 0, total: 0 },
+    { key: "days_31_60", label: "31–60 days late", count: 0, total: 0 },
+    { key: "days_61_90", label: "61–90 days late", count: 0, total: 0 },
+    { key: "over_90", label: "Over 90 days late", count: 0, total: 0 },
+    { key: "undated", label: "No due date", count: 0, total: 0 },
+  ]
+  const byKey = new Map(buckets.map((bucket) => [bucket.key, bucket]))
+  for (const invoice of invoices) {
+    const payments = paymentsFor(invoice.id)
+    if (!outstanding(invoice, payments)) continue
+    const balance = balanceDue(invoice, payments)
+    const bucket = !invoice.dueDate
+      ? byKey.get("undated")!
+      : invoice.dueDate >= day
+        ? byKey.get("current")!
+        : byKey.get(
+            daysLate(invoice.dueDate, day) <= 30
+              ? "days_1_30"
+              : daysLate(invoice.dueDate, day) <= 60
+                ? "days_31_60"
+                : daysLate(invoice.dueDate, day) <= 90
+                  ? "days_61_90"
+                  : "over_90",
+          )!
+    bucket.count++
+    bucket.total += balance
+  }
+  return buckets
+}
+
+const daysLate = (dueDate: string, day: string) =>
+  Math.max(1, Math.floor((Date.parse(day) - Date.parse(dueDate)) / 86_400_000))
+
 export function niceMax(value: number) {
   if (value <= 0) return 1
   const power = 10 ** Math.floor(Math.log10(value))

@@ -21,8 +21,10 @@ import {
 } from "../invoices/invoice"
 import { RowLabel } from "../shared/RowLabel"
 import { useStore } from "../storage/store"
+import { AgingReport } from "./AgingReport"
 import { MonthlyChart } from "./MonthlyChart"
 import {
+  aging,
   currenciesByUse,
   isoDay,
   monthlyTotals,
@@ -150,6 +152,8 @@ function Dashboard() {
           <MonthlyChart months={monthlyTotals(invoices, today)} currency={currency} />
           <TopClients clients={topClients(invoices)} currency={currency} />
         </div>
+
+        <AgingReport buckets={aging(invoices, today, store.paymentsFor)} currency={currency} />
 
         {late.count > 0 && (
           <section className="section overdue-banner" aria-label="Overdue invoices">

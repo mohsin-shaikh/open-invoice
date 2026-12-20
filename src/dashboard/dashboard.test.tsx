@@ -3,7 +3,7 @@ import { createAgent } from "@ui-sdk/react/agent"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import { blankInvoice, balanceDue, type Invoice } from "../invoices/invoice"
 import { renderApp, seedWith } from "../test/app"
-import { monthlyTotals, niceMax, overdue, summary, topClients, upcomingDue } from "./stats"
+import { aging, monthlyTotals, niceMax, overdue, summary, topClients, upcomingDue } from "./stats"
 
 const today = new Date(2026, 11, 20)
 const agent = createAgent()
@@ -99,6 +99,52 @@ describe("dashboard figures", () => {
 
   test("rounds the axis up to a clean number", () => {
     expect([niceMax(0), niceMax(450), niceMax(1100), niceMax(2600)]).toEqual([1, 500, 2000, 5000])
+  })
+
+  test("ages unpaid balances into due-date buckets", () => {
+    const sent = (number: string, dueDate: string | null, amount: number, payments: number[] = []) => ({
+      invoice: invoice({ number, issueDate: "2026-11-01", dueDate, status: "sent" }, amount),
+      payments: payments.map((paid, index) => ({
+        id: `${number}-p${index}`,
+        paidOn: "2026-12-01",
+        amount: paid,
+        method: "bank_transfer",
+        note: "",
+      })),
+    })
+    const list = [
+      sent("A", "2027-01-01", 100), // not due yet
+      sent("B", "2026-12-15", 200), // 5 days late
+      sent("C", "2026-11-15", 300), // 35 days late
+      sent("D", "2026-10-01", 400, [100]), // 80 days late, 300 left
+      sent("E", "2026-01-01", 500), // way over 90
+      sent("F", null, 600), // no due date
+      { invoice: invoice({ number: "G", dueDate: "2020-01-01", status: "paid" }, 999), payments: [] },
+    ]
+    const buckets = aging(
+      list.map((entry) => entry.invoice),
+      today,
+      (id) => list.find((entry) => entry.invoice.id === id)?.payments ?? [],
+    )
+    const by = Object.fromEntries(buckets.map((bucket) => [bucket.key, bucket]))
+    expect(by.current).toMatchObject({ count: 1, total: 100 })
+    expect(by.days_1_30).toMatchObject({ count: 1, total: 200 })
+    expect(by.days_31_60).toMatchObject({ count: 1, total: 300 })
+    expect(by.days_61_90).toMatchObject({ count: 1, total: 300 })
+    expect(by.over_90).toMatchObject({ count: 1, total: 500 })
+    expect(by.undated).toMatchObject({ count: 1, total: 600 })
+    expect(buckets.reduce((sum, bucket) => sum + bucket.total, 0)).toBe(2000)
+  })
+
+  test("settled and draft invoices never appear in the aging report", () => {
+    const settledInvoice = invoice({ status: "sent" }, 100)
+    const draft = invoice({ status: "draft", dueDate: "2020-01-01" }, 100)
+    const buckets = aging(
+      [settledInvoice, draft],
+      today,
+      (id) => (id === settledInvoice.id ? [{ id: "p", paidOn: "2026-12-01", amount: 100, method: "card", note: "" }] : []),
+    )
+    expect(buckets.reduce((sum, bucket) => sum + bucket.count, 0)).toBe(0)
   })
 })
 
@@ -210,6 +256,33 @@ describe("dashboard page", () => {
     expect(within(due).getAllByRole("row")).toHaveLength(2)
     const recent = screen.getByRole("table", { name: "Recent invoices" })
     expect(within(recent).getAllByRole("row").map((row) => row.textContent).join("")).toContain("INV-0010")
+  })
+
+  test("shows the aging report on the dashboard", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: today })
+    await seedWith({
+      invoices: [
+        invoice(
+          { number: "INV-0020", issueDate: "2026-09-01", dueDate: "2026-10-01", status: "sent" },
+          250,
+        ),
+        invoice(
+          { number: "INV-0021", issueDate: "2026-12-01", dueDate: "2027-01-01", status: "sent" },
+          150,
+        ),
+      ],
+    })
+    try {
+      await renderApp("/")
+      const card = screen.getByRole("region", { name: "Aging report" })
+      // Oct 1 is 80 days before Dec 20: one invoice in 61–90, one not due yet.
+      expect(card.textContent).toContain("$250.00")
+      expect(card.textContent).toContain("$150.00")
+      expect(card.textContent).toContain("61–90 days late · 1 invoice")
+      expect(card.textContent).toContain("Outstanding $400.00")
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   test("orders recent invoices by issue date, newest first, not by insertion", async () => {
