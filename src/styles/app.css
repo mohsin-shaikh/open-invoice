@@ -793,6 +793,11 @@
     display: none;
   }
 
+  /* The view page prints the invoice alone, with a document title instead. */
+  .view-page > .page-head {
+    display: none;
+  }
+
   .layout {
     display: block;
   }

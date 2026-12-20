@@ -170,6 +170,9 @@ function InvoiceList() {
                       <td className="num">{formatMoney(totals(invoice).total, invoice.currency)}</td>
                       <td>
                         <div className="row-actions">
+                          <Button render={<Link to={`/invoices/${invoice.id}/view`} />}>
+                            <RowLabel text="View" context={invoice.number} />
+                          </Button>
                           <Button render={<Link to={`/invoices/${invoice.id}`} />}>
                             <RowLabel text="Edit" context={invoice.number} />
                           </Button>
