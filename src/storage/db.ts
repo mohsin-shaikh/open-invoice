@@ -1,6 +1,7 @@
 import type { Database, SqlJsStatic, SqlValue } from "sql.js"
 import type { Client } from "../clients/client"
 import { invoiceStatus, type Invoice, type LineItem, type Payment } from "../invoices/invoice"
+import type { Recurring, RecurringInterval } from "../invoices/recurring"
 
 export type InvoiceSummary = { id: string; number: string; toName: string }
 
@@ -96,11 +97,26 @@ function addPayments(db: Database) {
   `)
 }
 
+function addRecurring(db: Database) {
+  db.exec(`
+    CREATE TABLE recurring (
+      id TEXT PRIMARY KEY,
+      template TEXT NOT NULL,
+      interval TEXT NOT NULL,
+      interval_count INTEGER NOT NULL DEFAULT 1,
+      next_date TEXT,
+      last_generated TEXT,
+      created_at TEXT NOT NULL
+    );
+  `)
+}
+
 const migrations: ((db: Database) => void)[] = [
   (db) => db.exec(invoicesSchema),
   addClients,
   addStatus,
   addPayments,
+  addRecurring,
 ]
 const schemaVersion = migrations.length
 
@@ -262,6 +278,45 @@ export function putPayment(db: Database, invoiceId: string, payment: Payment) {
 
 export function deletePayment(db: Database, id: string) {
   db.run("DELETE FROM payments WHERE id = ?", [id])
+}
+
+export function listRecurring(db: Database): Recurring[] {
+  return rows(db, "SELECT * FROM recurring ORDER BY rowid").map((row) => ({
+    id: String(row.id),
+    template: JSON.parse(text(row.template)) as Invoice,
+    interval: (["weekly", "monthly", "quarterly", "yearly"].includes(text(row.interval))
+      ? text(row.interval)
+      : "monthly") as RecurringInterval,
+    intervalCount: Math.max(1, Number(row.interval_count)),
+    nextDate: row.next_date == null ? null : text(row.next_date),
+    lastGenerated: row.last_generated == null ? null : text(row.last_generated),
+  }))
+}
+
+export function putRecurring(db: Database, recurring: Recurring) {
+  transaction(db, () => {
+    db.run(
+      `INSERT INTO recurring (id, template, interval, interval_count, next_date, last_generated, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT (id) DO UPDATE SET
+         template = excluded.template, interval = excluded.interval,
+         interval_count = excluded.interval_count, next_date = excluded.next_date,
+         last_generated = excluded.last_generated`,
+      [
+        recurring.id,
+        JSON.stringify(recurring.template),
+        recurring.interval,
+        recurring.intervalCount,
+        recurring.nextDate,
+        recurring.lastGenerated,
+        new Date().toISOString(),
+      ],
+    )
+  })
+}
+
+export function deleteRecurring(db: Database, id: string) {
+  db.run("DELETE FROM recurring WHERE id = ?", [id])
 }
 
 export function putInvoice(db: Database, invoice: Invoice) {

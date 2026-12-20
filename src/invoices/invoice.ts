@@ -176,6 +176,11 @@ export function formatDate(iso: string | null) {
   )
 }
 
+export function isoDay(date: Date) {
+  const offset = date.getTimezoneOffset() * 60_000
+  return new Date(date.getTime() - offset).toISOString().slice(0, 10)
+}
+
 const storageKey = "invoice-builder:draft"
 
 export function takeLocalDraft(): Invoice | null {

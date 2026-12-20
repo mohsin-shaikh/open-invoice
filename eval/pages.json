@@ -4,6 +4,7 @@
     "labels": [
       "Dashboard: press",
       "Invoices: press",
+      "Recurring: press",
       "Clients: press",
       "New client: press",
       "New invoice: press",
@@ -17,6 +18,7 @@
     "labels": [
       "Dashboard: press",
       "Invoices: press",
+      "Recurring: press",
       "Clients: press",
       "Export CSV: press",
       "New invoice: press",
@@ -47,6 +49,7 @@
     "labels": [
       "Dashboard: press",
       "Invoices: press",
+      "Recurring: press",
       "Clients: press",
       "Cancel: press",
       "Create invoice: press",
@@ -76,6 +79,7 @@
     "labels": [
       "Dashboard: press",
       "Invoices: press",
+      "Recurring: press",
       "Clients: press",
       "Back to invoices: press",
       "Print or save as PDF: press",
@@ -106,6 +110,7 @@
     "labels": [
       "Dashboard: press",
       "Invoices: press",
+      "Recurring: press",
       "Clients: press",
       "New client: press",
       "Search clients: setValue",
@@ -118,6 +123,7 @@
     "labels": [
       "Dashboard: press",
       "Invoices: press",
+      "Recurring: press",
       "Clients: press",
       "Cancel: press",
       "Add client: press",

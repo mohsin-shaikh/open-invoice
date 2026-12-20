@@ -1,6 +1,7 @@
 import { createContext, use } from "react"
 import type { Client } from "../clients/client"
 import type { Invoice, Payment } from "../invoices/invoice"
+import type { Recurring } from "../invoices/recurring"
 import type { SaveStatus } from "./connection"
 import type { ClientSummary } from "./db"
 
@@ -10,6 +11,7 @@ export type Store = {
   invoices: Invoice[]
   clients: ClientSummary[]
   payments: Map<string, Payment[]>
+  recurring: Recurring[]
   getInvoice(id: string): Invoice | null
   paymentsFor(invoiceId: string): Payment[]
   draftInvoice(): Invoice
@@ -17,6 +19,8 @@ export type Store = {
   removeInvoice(id: string): Promise<boolean>
   addPayment(invoiceId: string, payment: Payment): Promise<boolean>
   removePayment(invoiceId: string, paymentId: string): Promise<boolean>
+  saveRecurring(schedule: Recurring): Promise<boolean>
+  removeRecurring(id: string): Promise<boolean>
   saveClient(client: Client): Promise<boolean>
   removeClient(id: string): Promise<boolean>
   close(): Promise<void>

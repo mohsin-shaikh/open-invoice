@@ -20,7 +20,7 @@ describe("navbar", () => {
       nav()
         .getAllByRole("link")
         .map((link) => link.textContent),
-    ).toEqual(["Dashboard", "Invoices", "Clients"])
+    ).toEqual(["Dashboard", "Invoices", "Recurring", "Clients"])
     expect(current()).toEqual(["Dashboard"])
 
     await user.click(nav().getByRole("link", { name: "Invoices" }))
@@ -29,6 +29,10 @@ describe("navbar", () => {
     expect(window.location.pathname).toBe(`/invoices/${invoice.id}`)
     expect(current()).toEqual(["Invoices"])
 
+    await user.click(nav().getByRole("link", { name: "Recurring" }))
+    expect(window.location.pathname).toBe("/invoices/recurring")
+    expect(current()).toEqual(["Recurring"])
+
     await user.click(screen.getByRole("link", { name: "Open Invoice" }))
     expect(current()).toEqual(["Dashboard"])
   })
@@ -36,7 +40,7 @@ describe("navbar", () => {
   test("an agent can open each section from the nav", async () => {
     await renderApp("/")
     const labels = agent.snapshot().map((entry) => entry.label)
-    expect(labels).toEqual(expect.arrayContaining(["Dashboard", "Invoices", "Clients"]))
+    expect(labels).toEqual(expect.arrayContaining(["Dashboard", "Invoices", "Recurring", "Clients"]))
 
     const toClients = await agent.act({ steps: [{ ref: "Clients", action: "press" }] })
     expect(toClients.ok, toClients.error?.message).toBe(true)

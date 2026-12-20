@@ -1,6 +1,7 @@
 import {
   balanceDue,
   settled,
+  isoDay,
   totals,
   type Invoice,
   type Payment,
@@ -16,8 +17,7 @@ function shiftMonth(key: string, by: number) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`
 }
 
-export const isoDay = (date: Date) =>
-  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`
+export { isoDay }
 
 export function currenciesByUse(invoices: Invoice[]) {
   const counts = new Map<string, number>()

@@ -1041,3 +1041,25 @@
     padding-inline-end: 0;
   }
 }
+
+/* Recurring invoices */
+.due-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.due-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.recurring-page tr[data-due="true"] td:first-child strong {
+  color: var(--ui-destructive);
+  font-weight: 600;
+}

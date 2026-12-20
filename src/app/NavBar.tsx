@@ -13,7 +13,17 @@ import { ThemeMenu } from "../theme/ThemeMenu"
 
 const sections = [
   { to: "/", label: "Dashboard", matches: (path: string) => path === "/" },
-  { to: "/invoices", label: "Invoices", matches: (path: string) => path.startsWith("/invoices") },
+  {
+    to: "/invoices",
+    label: "Invoices",
+    matches: (path: string) =>
+      path.startsWith("/invoices") && path !== "/invoices/recurring",
+  },
+  {
+    to: "/invoices/recurring",
+    label: "Recurring",
+    matches: (path: string) => path.startsWith("/invoices/recurring"),
+  },
   { to: "/clients", label: "Clients", matches: (path: string) => path.startsWith("/clients") },
 ]
 
