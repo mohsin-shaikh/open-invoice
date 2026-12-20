@@ -18,6 +18,7 @@
       "Dashboard: press",
       "Invoices: press",
       "Clients: press",
+      "Export CSV: press",
       "New invoice: press",
       "Search invoices: setValue",
       "Filter by status: setValue",

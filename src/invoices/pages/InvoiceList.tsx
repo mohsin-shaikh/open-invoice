@@ -11,6 +11,7 @@ import { useState } from "react"
 import { Link } from "react-router"
 import { isoDay } from "../../dashboard/stats"
 import { DeleteInvoiceDialog } from "../components/DeleteInvoiceDialog"
+import { invoicesCsv } from "../csv"
 import { formatDate, formatMoney, statusLabel, totals, type InvoiceStatus } from "../invoice"
 import { RowLabel } from "../../shared/RowLabel"
 import { useStore } from "../../storage/store"
@@ -61,6 +62,27 @@ function InvoiceList() {
       <div className="page-head">
         <h2>Invoices</h2>
         <div className="actions">
+          <Button
+            onClick={() => {
+              const url = URL.createObjectURL(
+                new Blob([invoicesCsv(shown)], { type: "text/csv;charset=utf-8" }),
+              )
+              const link = document.createElement("a")
+              link.href = url
+              link.download = `invoices-${isoDay(new Date())}.csv`
+              link.click()
+              URL.revokeObjectURL(url)
+              toast("CSV exported", {
+                description:
+                  shown.length === store.invoices.length
+                    ? `${shown.length === 1 ? "1 invoice" : `${shown.length} invoices`} saved as a CSV file.`
+                    : `${shown.length} of ${store.invoices.length} invoices (matching the search and filter) exported.`,
+              })
+            }}
+            disabled={shown.length === 0}
+          >
+            Export CSV
+          </Button>
           <Button render={<Link to="/invoices/new" />}>New invoice</Button>
         </div>
       </div>

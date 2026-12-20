@@ -1,5 +1,5 @@
 import { screen, waitFor, within } from "@testing-library/react"
-import { describe, expect, test } from "vitest"
+import { describe, expect, test, vi } from "vitest"
 import { renderApp, seed } from "../../test/app"
 
 const numbers = () =>
@@ -88,5 +88,54 @@ describe("invoice list", () => {
 
     await user.click(screen.getByRole("button", { name: "Mark paid INV-0001" }))
     await waitFor(() => expect(pill("INV-0001")).toBe("Paid"))
+  })
+
+  test("exports the invoices on screen as CSV", async () => {
+    await seed(
+      { number: "INV-0001", toName: "Globex", status: "paid" },
+      { number: "INV-0002", toName: 'Initech, "LLC"', status: "sent" },
+    )
+    const { user } = await renderApp()
+
+    const clicks: string[] = []
+    const click = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(function (this: HTMLAnchorElement) {
+        clicks.push(this.download)
+      })
+    const blobs: Blob[] = []
+    const createObjectURL = vi
+      .spyOn(URL, "createObjectURL")
+      .mockImplementation((blob) => {
+        blobs.push(blob as Blob)
+        return "blob:test"
+      })
+
+    const read = async (blob: Blob) =>
+      new TextDecoder().decode(await blob.arrayBuffer()).replace(/^\uFEFF/, "")
+
+    try {
+      await user.click(screen.getByRole("button", { name: "Export CSV" }))
+      expect(await screen.findByText("CSV exported")).toBeTruthy()
+      expect(clicks).toEqual([`invoices-${new Date().toISOString().slice(0, 10)}.csv`])
+      const text = await read(blobs[0])
+      expect(text).toMatch(/^Number,Status,Client name/)
+      expect(text).toContain("INV-0001,paid,Globex")
+      expect(text).toContain('"Initech, ""LLC"""')
+
+      // The filter narrows the export: only Sent invoices are written.
+      await user.click(
+        within(screen.getByRole("radiogroup", { name: "Filter by status" })).getByRole("radio", {
+          name: "Sent",
+        }),
+      )
+      await user.click(screen.getByRole("button", { name: "Export CSV" }))
+      const filtered = await read(blobs[1])
+      expect(filtered).toContain("INV-0002")
+      expect(filtered).not.toContain("INV-0001")
+    } finally {
+      click.mockRestore()
+      createObjectURL.mockRestore()
+    }
   })
 })
