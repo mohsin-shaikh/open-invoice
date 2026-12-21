@@ -5,6 +5,26 @@ export type LineItem = {
   rate: number | null
 }
 
+export type Payment = {
+  id: string
+  paidOn: string
+  amount: number
+  method: string
+  note: string
+}
+
+export const paymentMethods = [
+  { value: "bank_transfer", label: "Bank transfer" },
+  { value: "card", label: "Card" },
+  { value: "cash", label: "Cash" },
+  { value: "check", label: "Check" },
+  { value: "other", label: "Other" },
+] as const
+
+export function paymentMethodLabel(method: string) {
+  return paymentMethods.find((option) => option.value === method)?.label ?? "Other"
+}
+
 export const invoiceStatuses = [
   { value: "draft", label: "Draft" },
   { value: "sent", label: "Sent" },
@@ -100,12 +120,39 @@ export function lineAmount(item: LineItem) {
   return (item.quantity ?? 0) * (item.rate ?? 0)
 }
 
+export function blankPayment(start: Partial<Payment> = {}, today = new Date()): Payment {
+  return {
+    id: crypto.randomUUID(),
+    paidOn: isoDate(today),
+    amount: 0,
+    method: "bank_transfer",
+    note: "",
+    ...start,
+  }
+}
+
 export function totals(invoice: Invoice) {
   const subtotal = invoice.items.reduce((sum, item) => sum + lineAmount(item), 0)
   const discount = Math.min(invoice.discount ?? 0, subtotal)
   const taxable = subtotal - discount
   const tax = taxable * (invoice.taxRate ?? 0)
   return { subtotal, discount, tax, total: taxable + tax }
+}
+
+// What the client still owes: the grand total minus payments recorded, floored at zero.
+// Drafts are not billable yet, so they never count as paid.
+export function paidAmount(payments: Payment[]) {
+  return payments.reduce((sum, payment) => sum + payment.amount, 0)
+}
+
+export function balanceDue(invoice: Invoice, payments: Payment[] = []) {
+  if (invoice.status === "draft") return totals(invoice).total
+  return Math.max(0, totals(invoice).total - paidAmount(payments))
+}
+
+// "paid" means settled in full once payments exist; a partly paid invoice stays "sent".
+export function settled(invoice: Invoice, payments: Payment[] = []) {
+  return invoice.status === "paid" || (payments.length > 0 && balanceDue(invoice, payments) === 0)
 }
 
 export function formatMoney(value: number, currency: string) {
@@ -127,6 +174,11 @@ export function formatDate(iso: string | null) {
   return new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(
     new Date(year, month - 1, day),
   )
+}
+
+export function isoDay(date: Date) {
+  const offset = date.getTimezoneOffset() * 60_000
+  return new Date(date.getTime() - offset).toISOString().slice(0, 10)
 }
 
 const storageKey = "invoice-builder:draft"

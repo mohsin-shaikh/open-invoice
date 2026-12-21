@@ -192,6 +192,45 @@
   text-align: end;
 }
 
+/* Dashboard cards are narrow: long client names truncate instead of forcing overflow. */
+.data-table .cell-truncate {
+  max-width: 12rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.list-tools {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+.status-pill[data-status="overdue"] {
+  border-color: var(--ui-destructive);
+  color: var(--ui-destructive);
+  font-weight: 600;
+}
+
+.overdue-note {
+  margin-inline-start: 0.5rem;
+  color: var(--ui-destructive);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.overdue-banner {
+  border-color: var(--ui-destructive);
+}
+
+.overdue-banner .stat-label {
+  color: var(--ui-destructive);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  font-size: 0.75rem;
+}
+
 .stack {
   display: grid;
   gap: 1rem;
@@ -733,6 +772,20 @@
   background: var(--series-1);
 }
 
+/* Aging bars turn from calm to urgent as invoices age. */
+.ranked.aging li[data-bucket="days_1_30"] .ranked-bar {
+  background: color-mix(in srgb, var(--series-1), #d97706 45%);
+}
+
+.ranked.aging li[data-bucket="days_31_60"] .ranked-bar,
+.ranked.aging li[data-bucket="days_61_90"] .ranked-bar {
+  background: #d97706;
+}
+
+.ranked.aging li[data-bucket="over_90"] .ranked-bar {
+  background: var(--ui-destructive);
+}
+
 @media print {
   @page {
     margin: 1.5cm;
@@ -750,7 +803,14 @@
   .navbar,
   .page-head,
   .editor,
+  .payments,
   [data-slot="toast-region"] {
+    display: none;
+  }
+
+  /* The view page prints the invoice alone, with a document title instead. */
+  .view-page > .page-head,
+  .print-hide {
     display: none;
   }
 
@@ -980,4 +1040,26 @@
   .app:has(> .assistant-panel) {
     padding-inline-end: 0;
   }
+}
+
+/* Recurring invoices */
+.due-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.due-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.recurring-page tr[data-due="true"] td:first-child strong {
+  color: var(--ui-destructive);
+  font-weight: 600;
 }

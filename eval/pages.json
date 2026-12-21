@@ -4,6 +4,7 @@
     "labels": [
       "Dashboard: press",
       "Invoices: press",
+      "Recurring: press",
       "Clients: press",
       "New client: press",
       "New invoice: press",
@@ -17,15 +18,28 @@
     "labels": [
       "Dashboard: press",
       "Invoices: press",
+      "Recurring: press",
       "Clients: press",
+      "Export CSV: press",
       "New invoice: press",
+      "Search invoices: setValue",
+      "Filter by status: setValue",
+      "View INV-0003: press",
       "Edit INV-0003: press",
+      "Copy INV-0003: press",
+      "Mark sent INV-0003: press",
       "Mark paid INV-0003: press",
       "Delete INV-0003: press",
+      "View INV-0002: press",
       "Edit INV-0002: press",
+      "Copy INV-0002: press",
+      "Mark sent INV-0002: press",
       "Mark paid INV-0002: press",
       "Delete INV-0002: press",
+      "View INV-0001: press",
       "Edit INV-0001: press",
+      "Copy INV-0001: press",
+      "Mark sent INV-0001: press",
       "Mark paid INV-0001: press",
       "Delete INV-0001: press"
     ]
@@ -35,6 +49,7 @@
     "labels": [
       "Dashboard: press",
       "Invoices: press",
+      "Recurring: press",
       "Clients: press",
       "Cancel: press",
       "Create invoice: press",
@@ -64,6 +79,7 @@
     "labels": [
       "Dashboard: press",
       "Invoices: press",
+      "Recurring: press",
       "Clients: press",
       "Back to invoices: press",
       "Print or save as PDF: press",
@@ -94,6 +110,7 @@
     "labels": [
       "Dashboard: press",
       "Invoices: press",
+      "Recurring: press",
       "Clients: press",
       "New client: press",
       "Search clients: setValue",
@@ -106,6 +123,7 @@
     "labels": [
       "Dashboard: press",
       "Invoices: press",
+      "Recurring: press",
       "Clients: press",
       "Cancel: press",
       "Add client: press",

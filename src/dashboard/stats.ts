@@ -1,4 +1,11 @@
-import { totals, type Invoice } from "../invoices/invoice"
+import {
+  balanceDue,
+  settled,
+  isoDay,
+  totals,
+  type Invoice,
+  type Payment,
+} from "../invoices/invoice"
 
 export type Month = { key: string; label: string; total: number; count: number }
 
@@ -10,8 +17,7 @@ function shiftMonth(key: string, by: number) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`
 }
 
-export const isoDay = (date: Date) =>
-  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`
+export { isoDay }
 
 export function currenciesByUse(invoices: Invoice[]) {
   const counts = new Map<string, number>()
@@ -72,13 +78,96 @@ export function summary(invoices: Invoice[], today: Date) {
   }
 }
 
-export function upcomingDue(invoices: Invoice[], today: Date, limit = 5) {
+export type Overdue = { count: number; total: number }
+
+// Unpaid means balance due above zero, so partly paid invoices count for what is left.
+export function outstanding(invoice: Invoice, payments: Payment[] = []) {
+  return invoice.status !== "draft" && !settled(invoice, payments)
+}
+
+export function overdue(
+  invoices: Invoice[],
+  today: Date,
+  paymentsFor: (invoiceId: string) => Payment[] = () => [],
+): Overdue {
+  const day = isoDay(today)
+  const late = invoices.filter(
+    (invoice) => outstanding(invoice, paymentsFor(invoice.id)) && invoice.dueDate !== null && invoice.dueDate < day,
+  )
+  return {
+    count: late.length,
+    total: late.reduce(
+      (sum, invoice) => sum + balanceDue(invoice, paymentsFor(invoice.id)),
+      0,
+    ),
+  }
+}
+
+export function upcomingDue(
+  invoices: Invoice[],
+  today: Date,
+  limit = 5,
+  paymentsFor: (invoiceId: string) => Payment[] = () => [],
+) {
   const day = isoDay(today)
   return invoices
-    .filter((invoice) => invoice.status !== "paid" && invoice.dueDate && invoice.dueDate >= day)
+    .filter(
+      (invoice) =>
+        outstanding(invoice, paymentsFor(invoice.id)) && invoice.dueDate && invoice.dueDate >= day,
+    )
     .sort((a, b) => a.dueDate!.localeCompare(b.dueDate!))
     .slice(0, limit)
 }
+
+export type AgingBucket = {
+  key: "undated" | "current" | "days_1_30" | "days_31_60" | "days_61_90" | "over_90"
+  label: string
+  count: number
+  total: number
+}
+
+// Buckets every unpaid invoice by how far past its due date the balance sits.
+// Invoices without a due date never age; they get their own bucket so they stay visible.
+export function aging(
+  invoices: Invoice[],
+  today: Date,
+  paymentsFor: (invoiceId: string) => Payment[] = () => [],
+): AgingBucket[] {
+  const day = isoDay(today)
+  const buckets: AgingBucket[] = [
+    { key: "current", label: "Not due yet", count: 0, total: 0 },
+    { key: "days_1_30", label: "1–30 days late", count: 0, total: 0 },
+    { key: "days_31_60", label: "31–60 days late", count: 0, total: 0 },
+    { key: "days_61_90", label: "61–90 days late", count: 0, total: 0 },
+    { key: "over_90", label: "Over 90 days late", count: 0, total: 0 },
+    { key: "undated", label: "No due date", count: 0, total: 0 },
+  ]
+  const byKey = new Map(buckets.map((bucket) => [bucket.key, bucket]))
+  for (const invoice of invoices) {
+    const payments = paymentsFor(invoice.id)
+    if (!outstanding(invoice, payments)) continue
+    const balance = balanceDue(invoice, payments)
+    const bucket = !invoice.dueDate
+      ? byKey.get("undated")!
+      : invoice.dueDate >= day
+        ? byKey.get("current")!
+        : byKey.get(
+            daysLate(invoice.dueDate, day) <= 30
+              ? "days_1_30"
+              : daysLate(invoice.dueDate, day) <= 60
+                ? "days_31_60"
+                : daysLate(invoice.dueDate, day) <= 90
+                  ? "days_61_90"
+                  : "over_90",
+          )!
+    bucket.count++
+    bucket.total += balance
+  }
+  return buckets
+}
+
+const daysLate = (dueDate: string, day: string) =>
+  Math.max(1, Math.floor((Date.parse(day) - Date.parse(dueDate)) / 86_400_000))
 
 export function niceMax(value: number) {
   if (value <= 0) return 1

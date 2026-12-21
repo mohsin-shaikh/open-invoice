@@ -10,11 +10,29 @@ import {
 } from "@ui-sdk/react/select"
 import { useState } from "react"
 import { Link } from "react-router"
-import { currencies, formatDate, formatMoney, totals } from "../invoices/invoice"
+import {
+  balanceDue,
+  nextNumber,
+  currencies,
+  formatDate,
+  formatMoney,
+  paidAmount,
+  totals,
+} from "../invoices/invoice"
 import { RowLabel } from "../shared/RowLabel"
 import { useStore } from "../storage/store"
+import { AgingReport } from "./AgingReport"
 import { MonthlyChart } from "./MonthlyChart"
-import { currenciesByUse, isoDay, monthlyTotals, summary, topClients, upcomingDue } from "./stats"
+import {
+  aging,
+  currenciesByUse,
+  isoDay,
+  monthlyTotals,
+  overdue,
+  summary,
+  topClients,
+  upcomingDue,
+} from "./stats"
 import { TopClients } from "./TopClients"
 
 function Dashboard() {
@@ -48,8 +66,15 @@ function Dashboard() {
   const invoices = store.invoices.filter((invoice) => invoice.currency === currency)
   const stats = summary(invoices, today)
   const money = (value: number) => formatMoney(value, currency)
-  const recent = invoices.slice(0, 5)
-  const due = upcomingDue(invoices, today)
+  const late = overdue(invoices, today, store.paymentsFor)
+  const recent = invoices
+    .slice()
+    .sort((a, b) =>
+      (b.issueDate ?? "").localeCompare(a.issueDate ?? "") ||
+      nextNumber([b.number]).localeCompare(nextNumber([a.number])),
+    )
+    .slice(0, 5)
+  const due = upcomingDue(invoices, today, 5, store.paymentsFor)
   const year = isoDay(today).slice(0, 4)
   const others = used.length - 1
 
@@ -128,26 +153,48 @@ function Dashboard() {
           <TopClients clients={topClients(invoices)} currency={currency} />
         </div>
 
+        <AgingReport buckets={aging(invoices, today, store.paymentsFor)} currency={currency} />
+
+        {late.count > 0 && (
+          <section className="section overdue-banner" aria-label="Overdue invoices">
+            <p className="stat-label">Overdue</p>
+            <p>
+              {late.count === 1 ? "1 unpaid invoice" : `${late.count} unpaid invoices`} past due,
+              totaling {money(late.total)}.
+            </p>
+          </section>
+        )}
+
         <div className="chart-row even">
           <InvoiceTable
             title="Recent invoices"
             empty="No invoices yet."
             dateLabel="Issued"
             rows={recent.map((invoice) => ({
-              invoice,
+              id: invoice.id,
+              number: invoice.number,
+              client: invoice.toName,
               date: formatDate(invoice.issueDate),
               total: money(totals(invoice).total),
-            }))}
-          />
+            }))}          />
           <InvoiceTable
             title="Coming due"
             empty="No due dates ahead."
             dateLabel="Due"
-            rows={due.map((invoice) => ({
-              invoice,
-              date: formatDate(invoice.dueDate),
-              total: money(totals(invoice).total),
-            }))}
+            rows={due.map((invoice) => {
+              const payments = store.paymentsFor(invoice.id)
+              const paid = paidAmount(payments)
+              return {
+                id: invoice.id,
+                number: invoice.number,
+                client: invoice.toName,
+                date: formatDate(invoice.dueDate),
+                total:
+                  paid > 0
+                    ? `${money(balanceDue(invoice, payments))} of ${money(totals(invoice).total)}`
+                    : money(totals(invoice).total),
+              }
+            })}
           />
         </div>
       </div>
@@ -155,7 +202,7 @@ function Dashboard() {
   )
 }
 
-type Row = { invoice: { id: string; number: string; toName: string }; date: string; total: string }
+type Row = { id: string; number: string; client: string; date: string; total: string; note?: string }
 
 function InvoiceTable({
   title,
@@ -174,39 +221,46 @@ function InvoiceTable({
       {rows.length === 0 ? (
         <p className="muted">{empty}</p>
       ) : (
-        <table className="data-table">
-          <caption className="sr-only">{title}</caption>
-          <thead>
-            <tr>
-              <th scope="col">Number</th>
-              <th scope="col">Client</th>
-              <th scope="col">{dateLabel}</th>
-              <th scope="col" className="num">
-                Total
-              </th>
-              <th scope="col">
-                <span className="sr-only">Actions</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map(({ invoice, date, total }) => (
-              <tr key={invoice.id}>
-                <td className="strong">{invoice.number}</td>
-                <td>{invoice.toName || <span className="muted">No client yet</span>}</td>
-                <td>{date}</td>
-                <td className="num">{total}</td>
-                <td>
-                  <div className="row-actions">
-                    <Button render={<Link to={`/invoices/${invoice.id}`} />}>
-                      <RowLabel text="Open" context={invoice.number} />
-                    </Button>
-                  </div>
-                </td>
+        <div className="table-wrap">
+          <table className="data-table">
+            <caption className="sr-only">{title}</caption>
+            <thead>
+              <tr>
+                <th scope="col">Number</th>
+                <th scope="col">Client</th>
+                <th scope="col">{dateLabel}</th>
+                <th scope="col" className="num">
+                  Total
+                </th>
+                <th scope="col">
+                  <span className="sr-only">Actions</span>
+                </th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {rows.map(({ id, number, client, date, total, note }) => (
+                <tr key={id}>
+                  <td className="strong">{number}</td>
+                  <td className="cell-truncate" title={client || undefined}>
+                    {client || <span className="muted">No client yet</span>}
+                  </td>
+                  <td>
+                    {date}
+                    {note && <span className="overdue-note">{note}</span>}
+                  </td>
+                  <td className="num">{total}</td>
+                  <td>
+                    <div className="row-actions">
+                      <Button render={<Link to={`/invoices/${id}`} />}>
+                        <RowLabel text="Open" context={number} />
+                      </Button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </section>
   )
