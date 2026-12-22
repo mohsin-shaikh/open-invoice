@@ -234,7 +234,7 @@ test("an issued credit note blocks voiding its invoice", async () => {
   const { user, go, store } = await seeded()
   await act(() =>
     store.write((db) => {
-      const draft = newCreditNote(db, { invoice_id: "one", today: "2026-01-10" })
+      const draft = newCreditNote(db, { document_id: "one", today: "2026-01-10" })
       issueDocument(db, saveDraft(db, { ...draft, id: "note" }))
     }),
   )

@@ -15,13 +15,15 @@ import { useNavigate } from "react-router"
 import { useQuery, useStore } from "../../db/hooks"
 import { ValidationError } from "../../db/repos/common"
 import { previewDraft, type DocumentDetails } from "../../db/repos/documents"
+import { getItem } from "../../db/repos/items"
 import { invoiceQuote, quoteInvoice, type QuotePart, type QuoteProgress } from "../../db/repos/quotes"
+import { getSetting } from "../../db/repos/settings"
 import type { Query } from "../../db/store"
 import { decimalProblem, DecimalInput } from "../../core/fields"
 import { findField } from "../../core/invoices/findField"
 import { href } from "../../core/modules"
 import { amountProblem } from "../../core/payments/amounts"
-import { today } from "../../core/read"
+import { today, useRead } from "../../core/read"
 
 type Choice = "rest" | "percent" | "amount"
 type Result = { net: number; total: number } | { problem: string }
@@ -51,6 +53,18 @@ const previewQuery = (id: string, part: QuotePart | null): Query<Result | null> 
       return { problem: said(error, part) }
     }
   },
+})
+
+/** Whether any of these is a product counted in stock, while Stock is on. */
+const countedQuery = (ids: string[]): Query<boolean> => ({
+  key: `counted:${ids.join()}`,
+  areas: ["items", "settings"],
+  read: (db) =>
+    getSetting(db, "modules").includes("stock") &&
+    ids.some((id) => {
+      const item = getItem(db, id)
+      return item?.type === "product" && item.tracks_stock
+    }),
 })
 
 type FormProps = { document: DocumentDetails; progress: QuoteProgress; onClose: () => void }
@@ -88,6 +102,11 @@ function PartForm({
     if (!missing) part = { type: "amount", value: toMinor(amount, currency) }
   }
 
+  const counted = useRead(
+    countedQuery(document.lines.flatMap((line) => (line.item_id ? [line.item_id] : []))),
+  )
+  // Everything copies the lines, items and all; a part has no items to take out.
+  const partial = choice !== "rest" || !fresh
   const { data, error } = useQuery(previewQuery(id, part))
   if (error) throw error
   // The last one stays up while the next is read, so nothing flickers as it's typed.
@@ -180,6 +199,9 @@ function PartForm({
         />
       )}
       <div aria-live="polite">
+        {counted && partial && (
+          <p className="nx-muted">A part invoice doesn't take products out of stock.</p>
+        )}
         {result && !("problem" in result) && (
           <dl className="nx-issue-facts">
             <div>

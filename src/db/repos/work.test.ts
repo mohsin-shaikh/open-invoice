@@ -394,7 +394,7 @@ describe("billing", () => {
     const copy = copyDocument(db, id, today)
     expect(draftNow(db, copy).lines.every((l) => !l.billed)).toBe(true)
     issueDocument(db, id)
-    expect(newCreditNote(db, { invoice_id: id, today }).lines.every((l) => !l.billed)).toBe(true)
+    expect(newCreditNote(db, { document_id: id, today }).lines.every((l) => !l.billed)).toBe(true)
     const quote: DocumentDraft = { ...draftNow(db, id), id: undefined, type: "quote" }
     quote.lines = quote.lines.map((line) => ({ ...line, id: crypto.randomUUID() }))
     expect(fields(() => saveDraft(db, quote))).toContain("lines[0].billed")

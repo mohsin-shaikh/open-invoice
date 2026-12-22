@@ -244,7 +244,7 @@ test("issuing holds an invoice to the quote's net, client and currency", async (
   issueDocument(db, first)
 
   // A credit note doesn't free anything.
-  const note = saveDraft(db, newCreditNote(db, { invoice_id: first, today }))
+  const note = saveDraft(db, newCreditNote(db, { document_id: first, today }))
   issueDocument(db, note)
   expect(getQuoteProgress(db, id)).toMatchObject({ invoiced: 10_000, left: 0 })
 })

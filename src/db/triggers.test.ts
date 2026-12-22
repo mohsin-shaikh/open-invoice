@@ -374,3 +374,99 @@ describe("history", () => {
     expect(data()).toEqual({ updated_at: "2000" })
   })
 })
+
+describe("stock movements", () => {
+  let item: string
+  beforeEach(() => {
+    item = add(db, "items", { type: "product", name: "Mug", tracks_stock: true })
+  })
+
+  /** A line of 2.5 on a document of this type. */
+  function lineOn(type: string, status: "draft" | "issued" = "issued", values: Values = {}) {
+    const id = draft(db, type)
+    const line = add(db, "document_lines", { document_id: id, item_id: item, quantity: "2.50", ...values })
+    if (status === "issued") issue(db, id)
+    return { document: id, line }
+  }
+
+  const movement = (values: Values) => add(db, "stock_movements", { item_id: item, ...values })
+  const everything = () => rows(db, "SELECT * FROM stock_movements ORDER BY id")
+  const refusedMovement = (values: Values) => {
+    const before = everything()
+    expect(() => movement(values), JSON.stringify(values)).toThrow()
+    expect(everything()).toEqual(before)
+  }
+
+  test.each([
+    ["sale", "invoice", "-2.5", "2.5"],
+    ["sale", "sales_receipt", "-2.5", "2.5"],
+    ["return", "credit_note", "2.5", "-2.5"],
+    ["receipt", "purchase_order", "1", "-1"],
+  ])("a %s names a line of an issued %s", (reason, type, quantity, wrongSign) => {
+    const { line } = lineOn(type)
+    const other = add(db, "items", { type: "product", name: "Cap", tracks_stock: true })
+    const good = { reason, quantity, document_line_id: line }
+    refusedMovement({ ...good, quantity: wrongSign })
+    refusedMovement({ ...good, quantity: "0" })
+    refusedMovement({ ...good, document_line_id: null })
+    refusedMovement({ ...good, document_line_id: lineOn(type, "draft").line })
+    refusedMovement({ ...good, document_line_id: lineOn("quote").line })
+    refusedMovement({ ...good, document_line_id: lineOn(type, "issued", { kind: "shipping" }).line })
+    refusedMovement({ ...good, item_id: other })
+    // A sale or return is the whole line.
+    if (reason !== "receipt") refusedMovement({ ...good, quantity: quantity.replace("2.5", "2") })
+    movement(good)
+    // Once per line, but a delivery comes in parts.
+    if (reason === "receipt") movement(good)
+    else refusedMovement(good)
+  })
+
+  test("a count or adjustment has no document, and an adjustment a note and an amount", () => {
+    const { line } = lineOn("invoice")
+    movement({ reason: "count", quantity: "0" })
+    refusedMovement({ reason: "count", quantity: "1", document_line_id: line })
+    refusedMovement({ reason: "adjustment", quantity: "1" })
+    refusedMovement({ reason: "adjustment", quantity: "1", note: " \n " })
+    refusedMovement({ reason: "adjustment", quantity: "0.000000", note: "x" })
+    refusedMovement({ reason: "adjustment", quantity: "1", note: "x", document_line_id: line })
+    movement({ reason: "adjustment", quantity: "-1", note: "x" })
+    refusedMovement({ reason: "count", quantity: "1", unit_cost: "-1" })
+    refusedMovement({ reason: "count", quantity: "1", unit_cost: "a" })
+  })
+
+  test("a void is the exact opposite of one movement, once", () => {
+    const { document, line } = lineOn("invoice")
+    const sale = movement({ reason: "sale", quantity: "-2.5", document_line_id: line, unit_cost: "3" })
+    const good = {
+      reason: "void",
+      quantity: "2.500000",
+      document_line_id: line,
+      unit_cost: "3",
+      reverses_movement_id: sale,
+    }
+    const other = add(db, "items", { type: "product", name: "Cap" })
+    refusedMovement({ ...good, reverses_movement_id: null })
+    refusedMovement({ ...good, reverses_movement_id: "none" })
+    refusedMovement({ ...good, quantity: "2.4" })
+    refusedMovement({ ...good, quantity: "-2.5" })
+    refusedMovement({ ...good, item_id: other })
+    refusedMovement({ ...good, document_line_id: null })
+    refusedMovement({ ...good, unit_cost: null })
+    refusedMovement({ ...good, unit_cost: "3.0" })
+    refusedMovement({ reason: "count", quantity: "1", reverses_movement_id: sale })
+    // Right in every way, but its invoice still stands.
+    refusedMovement(good)
+    // By the time a document's stock is taken back, it's void.
+    update(db, "documents", document, { status: "void" })
+    const undo = movement(good)
+    refusedMovement(good)
+    refusedMovement({ ...good, reverses_movement_id: undo, quantity: "-2.5" })
+    expect(() =>
+      db.exec(
+        `INSERT OR REPLACE INTO stock_movements (id, organization_id, item_id, quantity, reason, reverses_movement_id)
+         VALUES ('new', 'org', '${item}', '1', 'void', '${sale}')`
+      )
+    ).toThrow()
+    expect(everything()).toHaveLength(2)
+  })
+})

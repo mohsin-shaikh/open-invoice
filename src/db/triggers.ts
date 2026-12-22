@@ -1,5 +1,6 @@
 import type { Database } from "sql.js"
 import { columnNames, now, recordTables, rows } from "./query.ts"
+import { micro } from "./views.ts"
 
 const appendOnly = ["payments", "payment_allocations", "stock_movements", "events", "images"]
 
@@ -257,6 +258,48 @@ function timers(db: Database) {
   }
 }
 
+// Every movement names its cause, and reads as that cause says.
+function stock(db: Database) {
+  const added = micro("NEW.quantity")
+  const refused = (name: string, reason: string, message: string, when: string) =>
+    refuse(
+      db,
+      `stock_movements_${name}`,
+      "INSERT",
+      "stock_movements",
+      `stock_movements: ${message}`,
+      `NEW.reason ${reason} AND (${when})`
+    )
+  const line = (documents: string, quantity = "1") =>
+    `NOT EXISTS (SELECT 1 FROM document_lines l JOIN documents d ON d.id = l.document_id
+       WHERE l.id = NEW.document_line_id AND l.item_id = NEW.item_id AND l.kind = 'item'
+         AND d.type IN (${documents}) AND d.status = 'issued' AND ${quantity})`
+  const same = (sign: string) => `${added} = ${sign}(${micro("l.quantity")})`
+  refused("sale", "= 'sale'", "a sale takes out a line of an issued invoice or sales receipt",
+    `${added} >= 0 OR ${line("'invoice', 'sales_receipt'", same("-"))}`)
+  refused("return", "= 'return'", "a return puts back a line of an issued credit note",
+    `${added} <= 0 OR ${line("'credit_note'", same("+"))}`)
+  refused("receipt", "= 'receipt'", "a receipt takes in a line of an issued purchase order",
+    `${added} <= 0 OR ${line("'purchase_order'")}`)
+  // Not a unique index: noReplace would read its columns and ignore which rows it covers.
+  refused("once", "IN ('sale', 'return')", "a line moves stock once",
+    `EXISTS (SELECT 1 FROM stock_movements
+       WHERE document_line_id = NEW.document_line_id AND reason = NEW.reason)`)
+  refused("count", "IN ('count', 'adjustment')", "a count or adjustment has no document",
+    "NEW.document_line_id IS NOT NULL")
+  refused("adjustment", "= 'adjustment'", "an adjustment changes something and says why",
+    `${added} = 0 OR trim(coalesce(NEW.note, ''), ' ' || char(9, 10, 13)) = ''`)
+  refused("reverses", "<> 'void'", "only a void takes a movement back", "NEW.reverses_movement_id IS NOT NULL")
+  // A sale or return is taken back only by voiding its document, which is void by then.
+  refused("void", "= 'void'", "a void is the exact opposite of the movement it takes back",
+    `NOT EXISTS (SELECT 1 FROM stock_movements m WHERE m.id = NEW.reverses_movement_id
+       AND m.reason <> 'void' AND m.item_id = NEW.item_id AND m.document_line_id IS NEW.document_line_id
+       AND m.unit_cost IS NEW.unit_cost AND ${added} = -(${micro("m.quantity")})
+       AND (m.reason NOT IN ('sale', 'return') OR EXISTS (
+         SELECT 1 FROM document_lines l JOIN documents d ON d.id = l.document_id
+         WHERE l.id = m.document_line_id AND d.status = 'void')))`)
+}
+
 export function createTriggers(db: Database) {
   for (const table of recordTables(db)) {
     history(db, table)
@@ -278,4 +321,5 @@ export function createTriggers(db: Database) {
   issuedDocuments(db)
   billedWork(db)
   timers(db)
+  stock(db)
 }

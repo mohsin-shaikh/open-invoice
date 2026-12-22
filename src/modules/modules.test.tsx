@@ -1,5 +1,3 @@
-import { render, screen } from "@testing-library/react"
-import { createMemoryRouter, RouterProvider } from "react-router"
 import { describe, expect, test } from "vitest"
 import { appRoutes, href, navItems, presets, type ModuleId } from "../core/modules"
 import { modules } from "."
@@ -15,12 +13,14 @@ describe("modules", () => {
 
   test.each([
     ["services", ["Home", "Invoices", "Payments", "Quotes", "Clients", "Items", "Time", "Expenses", "Reports", "Settings"]],
-    ["shop", ["Home", "Invoices", "Payments", "Clients", "Items", "Expenses", "Stock", "Reports", "Settings"]],
-    ["both", ["Home", "Invoices", "Payments", "Quotes", "Clients", "Items", "Time", "Expenses", "Stock", "Reports", "Settings"]],
+    ["shop", ["Home", "Invoices", "Sales receipts", "Payments", "Clients", "Items", "Expenses", "Stock", "Reports", "Settings"]],
+    ["both", ["Home", "Invoices", "Sales receipts", "Payments", "Quotes", "Clients", "Items", "Time", "Expenses", "Stock", "Reports", "Settings"]],
   ] as const)("%s preset", (preset, expected) => {
     expect(labels(presets[preset])).toEqual(expected)
+    // Stock's receipts and orders have addresses of their own.
+    const own = ["sales-receipts", "purchase-orders"]
     const areas = new Set(paths(presets[preset]).map((path) => path!.split("/")[0]))
-    expect([...areas].sort()).toEqual([...presets[preset]].sort())
+    expect([...areas].filter((area) => !own.includes(area!)).sort()).toEqual([...presets[preset]].sort())
   })
 
   test("recurring follows quotes", () => {
@@ -29,15 +29,7 @@ describe("modules", () => {
 
   test("core routes come first and module paths are relative", () => {
     const routes = appRoutes(modules, ["stock"], [{ index: true }])
-    expect(routes.map((route) => route.path)).toEqual([undefined, "stock"])
+    expect(routes.map((route) => route.path).slice(0, 4)).toEqual([undefined, "stock", "stock/count", "stock/:id"])
     expect([href(""), href("stock")]).toEqual(["/next", "/next/stock"])
   })
-})
-
-const placeholders = modules.filter((module) => module.id === "stock")
-
-test.each(placeholders)("the $name placeholder route shows the empty state", (module) => {
-  const router = createMemoryRouter(module.routes, { initialEntries: [`/${module.id}`] })
-  render(<RouterProvider router={router} />)
-  expect(screen.getByRole("heading", { level: 1 }).textContent).toMatch(/^No .* yet$/)
 })

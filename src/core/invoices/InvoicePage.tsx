@@ -24,6 +24,7 @@ import { findField } from "./findField"
 import { Origin } from "./Origin"
 import { usePaper } from "./paperHooks"
 import { AMOUNT_ID, Payments } from "./Payments"
+import { StockMoved } from "./StockMoved"
 import { VoidDialog } from "./VoidDialog"
 
 function Invoice({ document }: { document: DocumentDetails }) {
@@ -135,6 +136,7 @@ function Invoice({ document }: { document: DocumentDetails }) {
             </section>
           )}
           <BilledWork document={document} />
+          <StockMoved documentId={id} />
           <History id={id} />
         </>
       }

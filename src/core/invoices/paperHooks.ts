@@ -6,6 +6,7 @@ import {
   type DocumentDetails,
   type DocumentDraft,
 } from "../../db/repos/documents"
+import { documentPaymentsQuery } from "../../db/repos/payments"
 import { imageQuery, organizationQuery } from "../../db/repos/settings"
 import type { PaperProps } from "../paper"
 import { useRead } from "../read"
@@ -20,6 +21,8 @@ export function usePaper(document: DocumentDetails): PaperProps & { ready: boole
   const logo = useRead(imageQuery(logoId ?? ""))
   const sourceId = document.type === "credit_note" ? (document.source_document_id ?? "") : ""
   const source = useRead(documentQuery(sourceId))
+  const receiptId = document.type === "sales_receipt" && !draft ? document.id : ""
+  const payments = useRead(documentPaymentsQuery(receiptId))
   return {
     document,
     logo: logoId ? logo : null,
@@ -28,8 +31,12 @@ export function usePaper(document: DocumentDetails): PaperProps & { ready: boole
     client: document.party_snapshot,
     look: snapshot,
     source: source?.number,
+    method: payments?.find((payment) => payment.kind === "payment" && !payment.reversed)?.method,
     ready:
-      Boolean(organization) && (!logoId || logo !== undefined) && (!sourceId || source !== undefined),
+      Boolean(organization) &&
+      (!logoId || logo !== undefined) &&
+      (!sourceId || source !== undefined) &&
+      (!receiptId || payments !== undefined),
   }
 }
 

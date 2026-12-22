@@ -6,6 +6,7 @@ import {
   toAddressValue,
   type AddressValue,
 } from "../fields"
+import type { Role } from "./roles"
 
 /** `key` tells rows apart while editing; `id` is the stored row's, if it has one. */
 export type ContactRow = {
@@ -26,6 +27,9 @@ export type ExemptionRow = {
 }
 
 export type ClientValues = {
+  is_client: boolean
+  is_supplier: boolean
+  contractor: boolean
   name: string
   email: string
   phone: string
@@ -58,10 +62,13 @@ export const newExemption = (): ExemptionRow => ({
   expires_on: "",
 })
 
-export function clientValues(party?: PartyDetails): ClientValues {
+export function clientValues(party?: PartyDetails, role: Role = "client"): ClientValues {
   const billing = party?.addresses.find((address) => address.kind === "billing")
   const shipping = party?.addresses.find((address) => address.kind === "shipping")
   return {
+    is_client: party?.is_client ?? role === "client",
+    is_supplier: party?.is_supplier ?? role === "supplier",
+    contractor: party?.is_contractor_1099 ?? false,
     name: party?.name ?? "",
     email: party?.email ?? "",
     phone: party?.phone ?? "",
@@ -102,11 +109,13 @@ export function clientProblems(values: ClientValues) {
     if (!value.trim()) problems.push({ field, message: "is required" })
   }
   required("name", values.name)
-  if (!/^\d{0,4}$/.test(values.terms.trim())) {
+  if (values.is_client && !/^\d{0,4}$/.test(values.terms.trim())) {
     problems.push({ field: "terms_days", message: "must be a whole number of days" })
   }
   values.contacts.forEach((contact, i) => required(`contacts[${i}].name`, contact.name))
-  values.exemptions.forEach((exemption, i) => required(`exemptions[${i}].state`, exemption.state))
+  if (values.is_client) {
+    values.exemptions.forEach((exemption, i) => required(`exemptions[${i}].state`, exemption.state))
+  }
   return problems
 }
 
@@ -126,12 +135,23 @@ export function clientInput(values: ClientValues, id?: string): PartyInput {
   return {
     id,
     name: values.name.trim(),
-    is_client: true,
+    is_client: values.is_client,
+    is_supplier: values.is_supplier,
+    // What only one role uses is left as stored while the party doesn't have that role.
+    ...(values.is_supplier && { is_contractor_1099: values.contractor }),
+    ...(values.is_client && {
+      terms_days: values.terms.trim() ? Number(values.terms) : null,
+      default_tax_group_id: values.tax || null,
+      exemptions: values.exemptions.map((exemption) => ({
+        id: exemption.id,
+        state: exemption.state,
+        certificate_number: text(exemption.certificate_number),
+        expires_on: exemption.expires_on || null,
+      })),
+    }),
     email: text(values.email),
     phone: text(values.phone),
     currency: values.currency || null,
-    terms_days: values.terms.trim() ? Number(values.terms) : null,
-    default_tax_group_id: values.tax || null,
     notes: text(values.notes),
     contacts: values.contacts.map(({ key, id, name, email, phone, role }) => ({
       id,
@@ -142,11 +162,5 @@ export function clientInput(values: ClientValues, id?: string): PartyInput {
       is_primary: key === primary,
     })),
     addresses,
-    exemptions: values.exemptions.map((exemption) => ({
-      id: exemption.id,
-      state: exemption.state,
-      certificate_number: text(exemption.certificate_number),
-      expires_on: exemption.expires_on || null,
-    })),
   }
 }

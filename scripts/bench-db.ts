@@ -15,11 +15,11 @@ registerHooks({
 
 const { default: initSqlJs } = await import("sql.js")
 const { createDatabase, exportDatabase, openDatabase } = await import("../src/db/open.ts")
-const { row, rows, transaction } = await import("../src/db/query.ts")
+const { insert, row, rows, transaction } = await import("../src/db/query.ts")
 const billing = await import("../src/db/repos/billing.ts")
 const documents = await import("../src/db/repos/documents.ts")
 const expenses = await import("../src/db/repos/expenses.ts")
-const { saveItem } = await import("../src/db/repos/items.ts")
+const { findByCode, saveItem } = await import("../src/db/repos/items.ts")
 const projects = await import("../src/db/repos/projects.ts")
 const { getHome } = await import("../src/db/repos/home.ts")
 const { saveParty } = await import("../src/db/repos/parties.ts")
@@ -28,6 +28,7 @@ const quotes = await import("../src/db/repos/quotes.ts")
 const schedules = await import("../src/db/repos/schedules.ts")
 const { getStatement } = await import("../src/db/repos/statements.ts")
 const { seed, setModule } = await import("../src/db/repos/settings.ts")
+const stock = await import("../src/db/repos/stock.ts")
 const { saveTaxGroup, saveTaxRate } = await import("../src/db/repos/taxes.ts")
 const timeRepo = await import("../src/db/repos/time.ts")
 
@@ -307,5 +308,55 @@ time("save it, one change", () => {
   documents.saveDraft(db, again)
 }, 5)
 time("start timer", () => timeRepo.startTimer(db, { project_id: worked[0] }, new Date()), 20)
+
+// 2,000 tracked products with 50,000 movements between them.
+setModule(db, "stock", true)
+const products = transaction(db, () =>
+  Array.from({ length: 2000 }, (_, i) =>
+    saveItem(db, {
+      type: "product",
+      name: `Product ${i}`,
+      sku: `SKU-${i}`,
+      barcode: `${400000 + i}`,
+      tracks_stock: true,
+      reorder_level: "5",
+      cost: "3.5",
+    })
+  )
+)
+const organization_id = String(row(db, "SELECT id FROM organizations")!.id)
+transaction(db, () => {
+  for (let i = 0; i < 50_000; i++) {
+    insert(db, "stock_movements", {
+      organization_id,
+      item_id: products[i % products.length],
+      quantity: i % 3 === 0 ? "-1.5" : "4",
+      reason: "adjustment",
+      note: "bench",
+      unit_cost: `${3 + (i % 7)}.25`,
+      sort_order: Math.floor(i / products.length),
+    })
+  }
+})
+time("stock list, 2000", () => stock.stockQuery().read(db), 5)
+time("stock item", () => stock.stockItemQuery(products[0]).read(db), 20)
+time("item movements", () => stock.movementsQuery({ item_id: products[0] }).read(db), 20)
+time("find by barcode", () => findByCode(db, "401999"), 20)
+const selling = newDraft()
+selling.lines = Array.from({ length: 20 }, (_, i) => ({
+  id: crypto.randomUUID(),
+  item_id: products[i],
+  name: `Product ${i}`,
+  quantity: "1",
+  unit_price: "9",
+  tax_group_id: tax,
+}))
+documents.saveDraft(db, selling)
+time("check issue, 20 tracked", () => documents.checkIssue(db, selling.id), 5)
+time("issue it", () => documents.issueDocument(db, selling.id))
+time("its movements", () => stock.movementsQuery({ document_id: selling.id }).read(db), 5)
+time("void it", () => documents.voidDocument(db, selling.id))
+const counts = stock.stockQuery().read(db).map(({ id, on_hand }) => ({ item_id: id, counted: "10", expected: on_hand }))
+time("count all 2000", () => stock.countStock(db, counts))
 
 console.log(`\ntotal ${((performance.now() - started) / 1000).toFixed(1)} s`)

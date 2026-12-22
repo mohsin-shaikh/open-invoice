@@ -2,6 +2,7 @@ import { Button } from "@ui-sdk/react/button"
 import { useState } from "react"
 import { Link, useParams } from "react-router"
 import { paymentQuery, type PaymentDetails } from "../../db/repos/payments"
+import { modulesQuery } from "../../db/repos/settings"
 import { Money } from "../Money"
 import { href } from "../modules"
 import { formatDate, useRead } from "../read"
@@ -23,12 +24,16 @@ function Payment({ payment }: { payment: PaymentDetails }) {
   const [refunding, setRefunding] = useState<SourceDialogProps["source"]>(null)
   const [reversing, setReversing] = useState(false)
   const [taking, setTaking] = useState<UnapplyDialogProps["target"]>(null)
-  const { id, kind, amount, currency, remaining, reversed, source, reversal } = payment
+  const { id, kind, amount, currency, remaining, reversed, source, reversal, receipt_id } = payment
+  const modules = useRead(modulesQuery)
+  // A sales receipt's money is taken back by voiding it, or given back by a return.
+  const receipt = receipt_id !== null
   const refund = kind === "refund"
   const label = `the payment of ${formatDate(payment.paid_on)}`
   const credit = {
     source: { kind: "payment" as const, id },
-    party_id: payment.party_id,
+    // Only a receipt's payment can be without one, and it has nothing left to use.
+    party_id: payment.party_id!,
     currency,
     remaining,
     label,
@@ -36,9 +41,13 @@ function Payment({ payment }: { payment: PaymentDetails }) {
   const facts = [
     [
       "Client",
-      <Link key="client" to={href(`clients/${payment.party_id}`)}>
-        {payment.party_name}
-      </Link>,
+      payment.party_id ? (
+        <Link key="client" to={href(`clients/${payment.party_id}`)}>
+          {payment.party_name}
+        </Link>
+      ) : (
+        "No customer"
+      ),
     ],
     [refund ? "Date refunded" : "Date paid", formatDate(payment.paid_on)],
     ["Method", payment.method],
@@ -60,7 +69,7 @@ function Payment({ payment }: { payment: PaymentDetails }) {
               <Button onClick={() => setRefunding(credit)}>Refund…</Button>
             </>
           )}
-          {!reversed && <Button onClick={() => setReversing(true)}>Reverse…</Button>}
+          {!reversed && !receipt && <Button onClick={() => setReversing(true)}>Reverse…</Button>}
         </>
       }
     >
@@ -76,6 +85,13 @@ function Payment({ payment }: { payment: PaymentDetails }) {
               ),
           )}
         </dl>
+
+        {receipt && !reversed && (
+          <p>
+            This payment belongs to its sales receipt. To take it back, void the receipt; to give
+            money back, record a return on it.
+          </p>
+        )}
 
         {reversal && (
           <p role="status">
@@ -107,10 +123,18 @@ function Payment({ payment }: { payment: PaymentDetails }) {
             <ul className="nx-money-list">
               {payment.settled.map((part) => (
                 <li key={part.document_id}>
-                  <Link to={href(`invoices/${part.document_id}`)}>{part.number}</Link>
+                  {!receipt ? (
+                    <Link to={href(`invoices/${part.document_id}`)}>{part.number}</Link>
+                  ) : modules?.includes("stock") ? (
+                    <Link to={href(`sales-receipts/${part.document_id}`)}>
+                      Sales receipt {part.number}
+                    </Link>
+                  ) : (
+                    <span>Sales receipt {part.number}</span>
+                  )}
                   <span className="nx-row-buttons">
                     <Money amount={part.amount} currency={currency} />
-                    {!reversed && (
+                    {!reversed && !receipt && (
                       <Button
                         aria-label={`Take ${money(part.amount, currency)} off ${part.number}`}
                         onClick={() =>

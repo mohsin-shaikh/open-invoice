@@ -40,6 +40,7 @@ import {
   TextField,
 } from "../fields"
 import { findField } from "../invoices/findField"
+import { useMovedStock } from "../invoices/useMovedStock"
 import { href } from "../modules"
 import { formatDate, today, useRead } from "../read"
 import { AllocationFields } from "./AllocationFields"
@@ -404,6 +405,9 @@ function ReverseBody({
   const { problem, submit } = useSubmit(doneRef, onClose)
   const { id, kind, amount, currency, paid_on } = payment
   const sum = money(amount, currency)
+  // Taking the refund of a return back leaves the returned goods counted.
+  const note = details?.source?.kind === "credit_note" ? details.source : null
+  const putBack = useMovedStock(note?.id ?? "")
   if (!details) return null
   const blocked = details.refunds.some((refund) => !refund.reversed)
   const credit = details.amount - details.applied - details.refunded
@@ -435,6 +439,12 @@ function ReverseBody({
             ))}
           </ul>
         </>
+      )}
+      {!blocked && putBack && (
+        <p>
+          This doesn't move stock: the goods {note?.number} put back stay in it. Void the credit
+          note to take them out.
+        </p>
       )}
       {!blocked && kind === "payment" && credit > 0 && (
         <p>{money(credit, currency)} of client credit goes away.</p>

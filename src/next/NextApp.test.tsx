@@ -19,7 +19,7 @@ const heading = (name: string) => screen.findByRole("heading", { level: 1, name 
 test("a module switch updates the nav at once and survives a close and reopen", async () => {
   const { user, router } = renderNext()
   await createDatabase(user, "Shop", router)
-  expect(links()).toEqual(["Home", "Invoices", "Payments", "Clients", "Items", "Expenses", "Stock", "Reports", "Settings"])
+  expect(links()).toEqual(["Home", "Invoices", "Sales receipts", "Payments", "Clients", "Items", "Expenses", "Stock", "Reports", "Settings"])
 
   await user.click(screen.getByRole("link", { name: "Settings" }))
   await user.click(await screen.findByRole("link", { name: "Modules" }))
@@ -33,6 +33,14 @@ test("a module switch updates the nav at once and survives a close and reopen", 
   await screen.findByRole("navigation", { name: "Main" })
   await waitFor(() => expect(links()).toContain("Quotes"))
   expect(links()).not.toContain("Stock")
+})
+
+test("the pages under Stock keep it current in the sidebar", async () => {
+  const { user, router } = renderNext("/next/suppliers")
+  await createDatabase(user, "Shop", router)
+  await heading("Suppliers")
+  const nav = screen.getByRole("navigation", { name: "Main" })
+  expect(nav.querySelector("[aria-current]")?.textContent).toBe("Stock")
 })
 
 test("a page whose module is off says so and links to Settings", async () => {
@@ -212,4 +220,28 @@ test("commands start things and find clients and issued documents as they're typ
   await type("glob")
   await user.click(await screen.findByRole("option", { name: /^Globex/ }))
   await waitFor(() => expect(router.state.location.pathname).toMatch(/^\/next\/clients\//))
+})
+
+test("Stock's commands and pages are there only while it's on", async () => {
+  const { user, router } = renderNext()
+  await createDatabase(user, "Shop", router)
+  const commands = async () => {
+    await user.click(screen.getByRole("button", { name: /^Commands/ }))
+    const names = (await screen.findAllByRole("option")).map((option) => option.textContent)
+    await user.keyboard("{Escape}")
+    return names
+  }
+  const stockCommands = ["New sales receipt", "New purchase order", "Count stock", "Add supplier"]
+  expect(await commands()).toEqual(expect.arrayContaining(stockCommands))
+  await act(() => router.navigate("/next/stock"))
+  await screen.findByRole("navigation", { name: "Stock sections" })
+
+  await act(() => router.navigate("/next/settings/modules"))
+  await user.click(await screen.findByRole("switch", { name: "Stock" }))
+  await waitFor(() => expect(links()).not.toContain("Stock"))
+  expect(links()).not.toContain("Sales receipts")
+  const left = await commands()
+  for (const name of stockCommands) expect(left).not.toContain(name)
+  await act(() => router.navigate("/next/stock/count"))
+  await heading("Stock is off")
 })

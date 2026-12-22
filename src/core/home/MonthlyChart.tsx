@@ -15,12 +15,12 @@ export function MonthlyChart({ months, currency }: MonthlyChartProps) {
     10 ** minorDigits(currency),
   )
   const shown = active === null ? null : months[active]
-  const count = (n: number) => `${n} ${n === 1 ? "invoice" : "invoices"}`
+  const count = (n: number) => `${n} ${n === 1 ? "sale" : "sales"}`
 
   return (
-    <section className="nx-section" aria-label="Invoiced by month">
+    <section className="nx-section" aria-label="Sales by month">
       <div className="nx-head">
-        <h2>Invoiced by month</h2>
+        <h2>Sales by month</h2>
         <Toggle pressed={asTable} onPressedChange={setAsTable}>
           Show table
         </Toggle>
@@ -28,15 +28,15 @@ export function MonthlyChart({ months, currency }: MonthlyChartProps) {
       <p className="nx-muted">The last 12 months, by issue date.</p>
       {asTable ? (
         <table className="nx-mini">
-          <caption className="nx-sr">Invoiced by month in {currency}</caption>
+          <caption className="nx-sr">Sales by month in {currency}</caption>
           <thead>
             <tr>
               <th scope="col">Month</th>
               <th scope="col" className="nx-num">
-                Invoices
+                Sales
               </th>
               <th scope="col" className="nx-num">
-                Invoiced
+                Total
               </th>
             </tr>
           </thead>

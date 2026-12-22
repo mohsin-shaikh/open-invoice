@@ -102,6 +102,17 @@ export function getParty(db: Database, id: string): PartyDetails | null {
   }
 }
 
+// Records that open on the client's or the supplier's page, which goes with the role.
+const USES = {
+  is_client: `SELECT 1 FROM documents WHERE party_id = ?1 AND type <> 'purchase_order'
+    UNION ALL SELECT 1 FROM payments WHERE party_id = ?1
+    UNION ALL SELECT 1 FROM projects WHERE party_id = ?1
+    UNION ALL SELECT 1 FROM schedules WHERE party_id = ?1
+    UNION ALL SELECT 1 FROM expenses WHERE client_id = ?1 LIMIT 1`,
+  is_supplier: `SELECT 1 FROM documents WHERE party_id = ?1 AND type = 'purchase_order'
+    UNION ALL SELECT 1 FROM expenses WHERE supplier_id = ?1 LIMIT 1`,
+}
+
 export function saveParty(db: Database, input: PartyInput, actor = "local") {
   const { contacts, addresses, exemptions, ...fields } = input
   const current = input.id ? row(db, "SELECT * FROM parties WHERE id = ?", [input.id]) : undefined
@@ -110,6 +121,11 @@ export function saveParty(db: Database, input: PartyInput, actor = "local") {
   if (!String(name ?? "").trim()) problems.push({ field: "name", message: "is required" })
   if (!(fields.is_client ?? current?.is_client) && !(fields.is_supplier ?? current?.is_supplier)) {
     problems.push({ field: "is_client", message: "or is_supplier must be set" })
+  }
+  for (const role of ["is_client", "is_supplier"] as const) {
+    if (current?.[role] && fields[role] === false && row(db, USES[role], [String(current.id)])) {
+      problems.push({ field: role, message: "can't be turned off while records use it" })
+    }
   }
   contacts?.forEach((contact, i) => {
     if (!contact.name.trim()) problems.push({ field: `contacts[${i}].name`, message: "is required" })

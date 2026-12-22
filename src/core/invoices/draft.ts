@@ -28,6 +28,9 @@ export const DOCUMENT_FIELDS: Record<string, { id: string; label: string }> = {
 function documentLabel(type: DocumentType, field: string, message: string) {
   const { name } = kindOf(type)
   if (field === "number") return `${name} number`
+  if (field === "party_id" && type === "purchase_order") return "Supplier"
+  if (field === "party_id" && type === "sales_receipt") return "Customer"
+  if (field === "due_date" && type === "purchase_order") return "Deliver by"
   // "Lines come to more than is left to credit", or than is left of a quote.
   if (field === "lines") return message.startsWith("come") ? "Lines" : name
   if (field === "source_document_id" && type === "invoice") return "The quote"

@@ -79,7 +79,7 @@ function invoice(set: Books, amount = 1000, values: Partial<DocumentDraft> = {})
 }
 
 function creditNote(set: Books, invoice_id: string, amount?: number) {
-  const note = newCreditNote(set.db, { invoice_id, today })
+  const note = newCreditNote(set.db, { document_id: invoice_id, today })
   if (amount !== undefined) note.lines[0].unit_price = String(amount / 100)
   const id = saveDraft(set.db, note)
   issueDocument(set.db, id)
@@ -317,7 +317,7 @@ test("a credit note from an invoice is issued only within it", async () => {
   const a = invoice(set)
   const other = saveParty(db, { name: "Other", is_client: true })
   const saved = (values: Partial<DocumentDraft>) =>
-    saveDraft(db, { ...newCreditNote(db, { invoice_id: a, today }), ...values })
+    saveDraft(db, { ...newCreditNote(db, { document_id: a, today }), ...values })
 
   const wrong = saved({ party_id: other, currency: "EUR" })
   refused(db, () => issueDocument(db, wrong), ["party_id", "currency"])
@@ -325,7 +325,7 @@ test("a credit note from an invoice is issued only within it", async () => {
   creditNote(set, a, 1)
   refused(db, () => issueDocument(db, second), ["lines"])
   const unissued = saveDraft(db, draft(set, 100))
-  refused(db, () => newCreditNote(db, { invoice_id: unissued, today }), ["invoice_id"])
+  refused(db, () => newCreditNote(db, { document_id: unissued, today }), ["document_id"])
   const early = saved({ source_document_id: unissued })
   refused(db, () => issueDocument(db, early), ["source_document_id"])
 })
@@ -342,7 +342,7 @@ test("a credit note gives back tax at the rates the invoice charged", async () =
   saveTaxGroup(db, { id: tax, rate_ids: [rates[0]] })
   archiveTaxGroup(db, tax)
 
-  const value = newCreditNote(db, { invoice_id: id, today })
+  const value = newCreditNote(db, { document_id: id, today })
   expect(value).toMatchObject({ party_id: client, source_document_id: id, currency: "USD" })
   expect(value.lines[0].id).not.toBe("a")
   const same = { total: charged.total, tax_total: charged.tax_total }
@@ -359,7 +359,7 @@ test("a credit note gives back tax at the rates the invoice charged", async () =
 
   // A tax the invoice didn't use is today's.
   const local = saveTaxGroup(db, { name: "New", rate_ids: [rates[0]] })
-  const again = newCreditNote(db, { invoice_id: id, today })
+  const again = newCreditNote(db, { document_id: id, today })
   again.lines[0].tax_group_id = local
   expect(previewDraft(db, again).tax_total).toBe(1000)
 })
@@ -368,7 +368,7 @@ test("issuing and applying a credit note are one write", async () => {
   const set = await books()
   const { db } = set
   const a = invoice(set)
-  const id = saveDraft(db, newCreditNote(db, { invoice_id: a, today }))
+  const id = saveDraft(db, newCreditNote(db, { document_id: a, today }))
   const store = createStore({ db, file: { name: "b", write: async () => {} } })
   const both = (amount: number) =>
     store.write((db) => {
@@ -558,7 +558,7 @@ test("random operations keep every balance traceable", { timeout: 30_000 }, asyn
       }),
     creditNote: () => {
       const invoice_id = target()
-      const value = newCreditNote(db, { invoice_id, today: date() })
+      const value = newCreditNote(db, { document_id: invoice_id, today: date() })
       value.lines[0].unit_price = String((1 + int(700)) / 100)
       // In one write, as a page would, so a refused issue leaves no draft.
       return transaction(db, () => issueDocument(db, saveDraft(db, value)))

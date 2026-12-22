@@ -6,6 +6,8 @@ import { unbilledTotalsQuery, type UnbilledTotal } from "../../db/repos/billing"
 import { documentsQuery, type DocumentListItem } from "../../db/repos/documents"
 import { homeQuery, type AgingKey, type HomeCurrency } from "../../db/repos/home"
 import { partiesQuery } from "../../db/repos/parties"
+import { modulesQuery } from "../../db/repos/settings"
+import { stockQuery } from "../../db/repos/stock"
 import { EmptyState } from "../EmptyState"
 import { href } from "../modules"
 import { Money } from "../Money"
@@ -16,6 +18,7 @@ import { MonthlyChart } from "./MonthlyChart"
 
 const invoicesQuery = documentsQuery({ type: "invoice" })
 const clientsQuery = partiesQuery({ role: "client" })
+const trackedQuery = stockQuery()
 
 const AGING: Record<AgingKey, string> = {
   current: "Not due yet",
@@ -164,9 +167,29 @@ type FiguresProps = {
   clients: number
   date: string
   unbilled: Unbilled[]
+  stockOn: boolean
 }
 
-function Figures({ figures, invoices, clients, date, unbilled }: FiguresProps) {
+/** How many tracked items are at or below their reorder level, when any are. */
+function ReorderTile() {
+  const stock = useRead(trackedQuery)
+  const id = useId()
+  const count = stock?.filter((item) => item.is_low).length
+  if (!count) return null
+  return (
+    <div className="nx-tile" role="group" aria-labelledby={id}>
+      <h2 id={id}>
+        <Link to={href("stock?show=low")}>To reorder</Link>
+      </h2>
+      <p className="nx-figure">{count}</p>
+      <p className="nx-muted">
+        {count === 1 ? "item is" : "items are"} at or below the reorder level
+      </p>
+    </div>
+  )
+}
+
+function Figures({ figures, invoices, clients, date, unbilled, stockOn }: FiguresProps) {
   const { currency, owed, overdue, drafts, received, credit, aging, months, top_clients } =
     figures
   const own = invoices.filter((invoice) => invoice.currency === currency)
@@ -198,6 +221,7 @@ function Figures({ figures, invoices, clients, date, unbilled }: FiguresProps) {
           to={`${list}?show=draft`}
         />
         <UnbilledTiles unbilled={unbilled} named={currency} />
+        {stockOn && <ReorderTile />}
         <Tile
           label="Received this month"
           amount={received}
@@ -239,9 +263,9 @@ function Figures({ figures, invoices, clients, date, unbilled }: FiguresProps) {
         </section>
         <section className="nx-section" aria-label="Top clients">
           <h2>Top clients</h2>
-          <p className="nx-muted">By everything invoiced.</p>
+          <p className="nx-muted">By everything sold.</p>
           {top_clients.length === 0 ? (
-            <p>No issued invoices with a client yet.</p>
+            <p>Nothing sold to a client yet.</p>
           ) : (
             <Bars
               currency={currency}
@@ -249,7 +273,7 @@ function Figures({ figures, invoices, clients, date, unbilled }: FiguresProps) {
                 key: client.party_id,
                 name: client.name,
                 to: href(`clients/${client.party_id}`),
-                detail: invoiceCount(client.count),
+                detail: `${client.count} ${client.count === 1 ? "sale" : "sales"}`,
                 total: client.total,
               }))}
             />
@@ -320,9 +344,11 @@ export function HomePage() {
   const invoices = useRead(invoicesQuery)
   const clients = useRead(clientsQuery)
   const totals = useRead(unbilledTotalsQuery)
+  const modules = useRead(modulesQuery)
   const [picked, setPicked] = useState<string>()
   const heading = useHeadingFocus()
-  if (!figures || !invoices || !clients || !totals) return null
+  if (!figures || !invoices || !clients || !totals || !modules) return null
+  const stockOn = modules.includes("stock")
   const shown = figures.find(({ currency }) => currency === picked) ?? figures[0]
   const unbilled = unbilledByCurrency(totals)
   // A currency with no invoices yet has no figures to sit beside, so its tile always shows.
@@ -350,9 +376,10 @@ export function HomePage() {
       </div>
       {!shown ? (
         <>
-          {unbilled.length > 0 && (
+          {(unbilled.length > 0 || stockOn) && (
             <div className="nx-tiles">
               <UnbilledTiles unbilled={unbilled} />
+              {stockOn && <ReorderTile />}
             </div>
           )}
           <EmptyState
@@ -388,6 +415,7 @@ export function HomePage() {
             invoices={invoices}
             clients={clients.length}
             date={date}
+            stockOn={stockOn}
             unbilled={[
               ...unbilled.filter(({ currency }) => currency === shown.currency),
               ...uninvoiced,

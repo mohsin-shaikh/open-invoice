@@ -26,7 +26,8 @@ const AGING: AgingKey[] = ["current", "days_1_30", "days_31_60", "days_61_90", "
 const LATE: AgingKey[] = ["days_1_30", "days_31_60", "days_61_90", "over_90"]
 const TOP = 5
 
-const issued = "type = 'invoice' AND status = 'issued'"
+// What was sold: a receipt counts as an invoice does, but is never owed.
+const sold = "type IN ('invoice', 'sales_receipt') AND status = 'issued'"
 
 function lastMonths(today: string) {
   const year = Number(today.slice(0, 4))
@@ -59,7 +60,7 @@ export function getHome(db: Database, today: string): HomeCurrency[] {
 
   const used = rows<{ currency: string }>(
     db,
-    `SELECT currency FROM documents WHERE type = 'invoice' AND status <> 'void'
+    `SELECT currency FROM documents WHERE type IN ('invoice', 'sales_receipt') AND status <> 'void'
      GROUP BY currency ORDER BY count(*) DESC, currency`
   )
   const credit = rows<Figure & { currency: string }>(
@@ -115,7 +116,7 @@ export function getHome(db: Database, today: string): HomeCurrency[] {
   >(
     db,
     `SELECT currency, substr(issue_date, 1, 7) AS month, count(*) AS count, sum(total) AS total
-     FROM documents WHERE ${issued} AND substr(issue_date, 1, 7) BETWEEN ? AND ?
+     FROM documents WHERE ${sold} AND substr(issue_date, 1, 7) BETWEEN ? AND ?
      GROUP BY currency, month`,
     [months[0], thisMonth]
   )) {
@@ -141,7 +142,7 @@ export function getHome(db: Database, today: string): HomeCurrency[] {
      FROM (
        SELECT currency, party_id, count(*) AS count, sum(total) AS total,
          row_number() OVER (PARTITION BY currency ORDER BY sum(total) DESC, party_id) AS place
-       FROM documents WHERE ${issued} GROUP BY currency, party_id
+       FROM documents WHERE ${sold} AND party_id IS NOT NULL GROUP BY currency, party_id
      ) t JOIN parties p ON p.id = t.party_id
      WHERE t.place <= ${TOP} ORDER BY t.currency, t.place`
   )) {

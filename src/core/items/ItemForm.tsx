@@ -3,13 +3,14 @@ import { Checkbox, CheckboxIndicator } from "@ui-sdk/react/checkbox"
 import { Field, FieldLabel } from "@ui-sdk/react/field"
 import { Radio, RadioGroup, RadioIndicator } from "@ui-sdk/react/radio"
 import { toast } from "@ui-sdk/react/toast"
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { flushSync } from "react-dom"
-import { useNavigate, useParams } from "react-router"
+import { Link, useNavigate, useParams } from "react-router"
 import { useStore } from "../../db/hooks"
 import { ValidationError, type ProblemInput } from "../../db/repos/common"
 import { itemQuery, saveItem, type ItemInput, type ItemWithPrices } from "../../db/repos/items"
-import { organizationQuery } from "../../db/repos/settings"
+import { modulesQuery, organizationQuery } from "../../db/repos/settings"
+import { countStock, quantityUnits, stockItemQuery } from "../../db/repos/stock"
 import {
   CurrencySelect,
   decimalProblem,
@@ -33,6 +34,8 @@ const LABELS = {
   cost: "Cost",
   "prices[].unit_price": "Price {n}",
   "prices[].currency": "Price {n} currency",
+  reorder_level: "Reorder level",
+  "counts[].counted": "On hand now",
 }
 
 /** The first row is the default currency's, and is there even when the item has no price in it. */
@@ -53,12 +56,16 @@ function itemValues(item: ItemWithPrices | undefined, currency: string) {
     sku: item?.sku ?? "",
     barcode: item?.barcode ?? "",
     cost: item?.cost ?? "",
+    tracks: item?.tracks_stock ?? false,
+    reorder: item?.reorder_level ?? "",
+    onHand: "",
   }
 }
 
 type Values = ReturnType<typeof itemValues>
 
-function itemProblems(values: Values) {
+/** `tracking` is whether the form shows stock: Stock is on and it's a product. */
+function itemProblems(values: Values, tracking: boolean, starting: boolean) {
   const problems: ProblemInput[] = []
   const number = (field: string, value: string) => {
     if (decimalProblem(value)) {
@@ -73,10 +80,20 @@ function itemProblems(values: Values) {
     }
   })
   if (values.type === "product") number("cost", values.cost)
+  if (tracking && values.tracks) number("reorder_level", values.reorder)
+  if (tracking && starting && values.onHand.trim()) {
+    const units = quantityUnits(values.onHand)
+    if (units === null || units < 0n) {
+      problems.push({
+        field: "counts[0].counted",
+        message: "must be a number, 0 or more, with at most 6 decimals",
+      })
+    }
+  }
   return problems
 }
 
-function itemInput(values: Values, id?: string): ItemInput {
+function itemInput(values: Values, stockOn: boolean, id?: string): ItemInput {
   const text = (value: string) => value.trim() || null
   return {
     id,
@@ -94,12 +111,20 @@ function itemInput(values: Values, id?: string): ItemInput {
       barcode: text(values.barcode),
       cost: text(values.cost),
     }),
+    // With Stock off, what was stored stays.
+    ...(stockOn &&
+      values.type === "product" && {
+        tracks_stock: values.tracks,
+        ...(values.tracks && { reorder_level: text(values.reorder) }),
+      }),
   }
 }
 
 const focus = (id: string) => document.getElementById(id)?.focus()
 
-function ItemForm({ item, currency }: { item?: ItemWithPrices; currency: string }) {
+type ItemFormProps = { item?: ItemWithPrices; currency: string; stockOn: boolean }
+
+function ItemForm({ item, currency, stockOn }: ItemFormProps) {
   const store = useStore()
   const navigate = useNavigate()
   const [initial] = useState(() => itemValues(item, currency))
@@ -107,6 +132,11 @@ function ItemForm({ item, currency }: { item?: ItemWithPrices; currency: string 
   const [errors, setErrors] = useState<FormError[]>([])
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
+  const busy = useRef(false)
+  const tracking = stockOn && values.type === "product"
+  const wasTracked = item?.type === "product" && item.tracks_stock
+  const starting = tracking && values.tracks && !wasTracked
+  const stopping = stockOn && wasTracked && !(values.type === "product" && values.tracks)
   const dirty = JSON.stringify(values) !== JSON.stringify(initial)
   const guard = useLeaveGuard(dirty && !saved, values.name.trim() || "this item")
 
@@ -149,19 +179,30 @@ function ItemForm({ item, currency }: { item?: ItemWithPrices; currency: string 
   }
 
   const save = async () => {
-    const problems = itemProblems(values)
+    if (busy.current) return
+    const problems = itemProblems(values, tracking, starting)
     if (problems.length) {
       setErrors(showProblems(new ValidationError(problems), LABELS))
       return
     }
+    busy.current = true
     setSaving(true)
     try {
-      await store.write((db, actor) => saveItem(db, itemInput(values, item?.id), actor))
+      await store.write((db, actor) => {
+        const id = saveItem(db, itemInput(values, stockOn, item?.id), actor)
+        const counted = values.onHand.trim()
+        if (!starting || !counted) return
+        // Tracked before, it may have movements already.
+        const expected = stockItemQuery(id).read(db)!.on_hand
+        const unit_cost = values.cost.trim() || null
+        countStock(db, [{ item_id: id, counted, expected, unit_cost }], actor)
+      })
       toast(item ? `Saved ${values.name.trim()}` : `Added ${values.name.trim()}`)
       setSaved(true)
     } catch (error) {
       setErrors(showProblems(error, LABELS))
       setSaving(false)
+      busy.current = false
     }
   }
 
@@ -266,6 +307,13 @@ function ItemForm({ item, currency }: { item?: ItemWithPrices; currency: string 
           </Button>
         </FormSection>
 
+        {stockOn && wasTracked && (
+          <p aria-live="polite">
+            {stopping &&
+              "Saving stops tracking its stock: sales no longer take from it, and it leaves the stock list. Its past movements are kept."}
+          </p>
+        )}
+
         {values.type === "product" && (
           <FormSection title="Product">
             <FieldRow>
@@ -290,6 +338,46 @@ function ItemForm({ item, currency }: { item?: ItemWithPrices; currency: string 
                 onValueChange={(value) => set("cost", value)}
               />
             </FieldRow>
+            {tracking && (
+              <>
+                <Field className="nx-check">
+                  <Checkbox
+                    checked={values.tracks}
+                    onCheckedChange={(checked) => set("tracks", checked === true)}
+                  >
+                    <CheckboxIndicator />
+                  </Checkbox>
+                  <FieldLabel>Keep track of stock</FieldLabel>
+                </Field>
+                {values.tracks && (
+                  <FieldRow>
+                    <DecimalInput
+                      label="Reorder level"
+                      description="At or below this, it's time to reorder."
+                      id={fieldId("reorder_level")}
+                      error={error("reorder_level")}
+                      value={values.reorder}
+                      onValueChange={(value) => set("reorder", value)}
+                    />
+                    {starting && (
+                      <DecimalInput
+                        label="On hand now"
+                        description="Saved as a count, at the cost above."
+                        id={fieldId("counts[0].counted")}
+                        error={error("counts[0].counted")}
+                        value={values.onHand}
+                        onValueChange={(value) => set("onHand", value)}
+                      />
+                    )}
+                  </FieldRow>
+                )}
+                {item && wasTracked && (
+                  <p>
+                    <Link to={href(`stock/${item.id}`)}>See stock and movements</Link>
+                  </p>
+                )}
+              </>
+            )}
           </FormSection>
         )}
       </FormPage>
@@ -300,15 +388,24 @@ function ItemForm({ item, currency }: { item?: ItemWithPrices; currency: string 
 
 export function NewItemPage() {
   const organization = useRead(organizationQuery)
-  if (!organization) return null
-  return <ItemForm currency={organization.default_currency} />
+  const modules = useRead(modulesQuery)
+  if (!organization || !modules) return null
+  return <ItemForm currency={organization.default_currency} stockOn={modules.includes("stock")} />
 }
 
 export function EditItemPage() {
   const { id = "" } = useParams()
   const item = useRead(itemQuery(id))
   const organization = useRead(organizationQuery)
-  if (item === undefined || !organization) return null
+  const modules = useRead(modulesQuery)
+  if (item === undefined || !organization || !modules) return null
   if (!item) return <RecordNotFound title="Item not found" list="Items" path="items" />
-  return <ItemForm key={item.id} item={item} currency={organization.default_currency} />
+  return (
+    <ItemForm
+      key={item.id}
+      item={item}
+      currency={organization.default_currency}
+      stockOn={modules.includes("stock")}
+    />
+  )
 }

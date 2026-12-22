@@ -50,6 +50,15 @@ function busyHistory(db: Database, seed: number) {
     db.run("DELETE FROM line_taxes WHERE document_line_id = ?", [lineId])
     db.run("DELETE FROM document_lines WHERE id = ?", [lineId])
   }
+  // An issued line of a new item, for a movement to name.
+  const stocked = (type: string) => {
+    const item = add(db, "items", { type: "product", name: "Mug", tracks_stock: 1 })
+    const quantity = `${1 + int(20)}.${1 + int(9)}`
+    const id = draft(db, type)
+    const line = add(db, "document_lines", { document_id: id, item_id: item, quantity })
+    issue(db, id)
+    return { item_id: item, document_line_id: line, quantity }
+  }
   const text = () => pick(["plain", '{"json":true}', "[1,2]", "null", "quo'te \"d\"", "ünï ✓\n", ""])
 
   const operations: Record<string, () => void> = {
@@ -100,6 +109,12 @@ function busyHistory(db: Database, seed: number) {
       if (status === "void") for (const line of linesOf(id)) free(line.id)
     },
     payment: () => pay(db, any("SELECT id FROM documents WHERE status <> 'draft'"), 1 + int(500)),
+    // Rarely reached by chance, and what `voidAccepted` needs.
+    accept: () => {
+      const id = draft(db, "quote")
+      issue(db, id)
+      update(db, "documents", id, { status: "accepted" })
+    },
     voidAccepted: () => {
       const id = any("SELECT id FROM documents WHERE status = 'accepted'")
       update(db, "documents", id, { status: "void" })
@@ -154,9 +169,35 @@ function busyHistory(db: Database, seed: number) {
     movement: () =>
       add(db, "stock_movements", {
         item_id: any("SELECT id FROM items"),
-        quantity: `${pick(["", "-"])}${int(20)}.${int(1000)}`,
+        quantity: `${pick(["", "-"])}${int(20)}.${1 + int(9)}`,
         reason: "adjustment",
+        note: text() || "counted",
+        unit_cost: pick([null, "4.5"]),
+        sort_order: int(20),
       }),
+    sold: () => {
+      const { quantity, ...line } = stocked(pick(["invoice", "sales_receipt"]))
+      add(db, "stock_movements", { ...line, quantity: `-${quantity}`, reason: "sale" })
+    },
+    returned: () => add(db, "stock_movements", { ...stocked("credit_note"), reason: "return" }),
+    received: () =>
+      add(db, "stock_movements", { ...stocked("purchase_order"), reason: "receipt", unit_cost: "2" }),
+    takenBack: () => {
+      const id = any(
+        `SELECT id FROM stock_movements WHERE reason <> 'void' AND id NOT IN
+         (SELECT reverses_movement_id FROM stock_movements WHERE reverses_movement_id IS NOT NULL)
+         AND (reason NOT IN ('sale', 'return') OR document_line_id IN (SELECT l.id FROM document_lines l
+           JOIN documents d ON d.id = l.document_id WHERE d.status = 'void'))`
+      )
+      const { item_id, document_line_id, unit_cost, quantity } = row<Record<string, string | null>>(
+        db,
+        "SELECT * FROM stock_movements WHERE id = ?",
+        [id]
+      )!
+      const opposite = quantity!.startsWith("-") ? quantity!.slice(1) : `-${quantity}`
+      const fields = { item_id, document_line_id, unit_cost, quantity: opposite }
+      add(db, "stock_movements", { ...fields, reason: "void", reverses_movement_id: id })
+    },
     event: () => add(db, "events", { document_id: any("SELECT id FROM documents"), type: text() }),
     schedule: () => {
       const id = add(db, "schedules", {
@@ -217,7 +258,7 @@ test.each([1, 2, 3])("replaying changes rebuilds the same data (seed %i)", async
   const again = createDatabase(await loadSql())
   replayChanges(again, readChanges(copy))
   expect(everything(again)).toEqual(everything(db))
-})
+}, 20_000)
 
 test("values survive being set, emptied and changed", async () => {
   const db = await newDatabase()

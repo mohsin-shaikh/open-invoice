@@ -1,7 +1,7 @@
 import type { Database } from "sql.js"
 
 // A decimal quantity as an integer count of millionths, so sums never go through a float.
-const micro = (column: string) => {
+export const micro = (column: string) => {
   const digits = `ltrim(${column}, '-')`
   return `(CASE WHEN ${column} GLOB '-*' THEN -1 ELSE 1 END) * (CAST(${digits} AS INTEGER) * 1000000
     + CASE instr(${digits}, '.') WHEN 0 THEN 0
@@ -58,7 +58,7 @@ export function createViews(db: Database) {
       coalesce((SELECT sum(${micro("m.quantity")}) FROM stock_movements m
                 WHERE m.document_line_id = l.id), 0) AS received_micro
     FROM document_lines l LEFT JOIN items i ON i.id = l.item_id
-    WHERE l.kind = 'item' AND (i.tracks_stock = 1
+    WHERE l.kind = 'item' AND ((i.type = 'product' AND i.tracks_stock = 1)
       OR EXISTS (SELECT 1 FROM stock_movements m WHERE m.document_line_id = l.id));
 
     CREATE VIEW document_states AS
@@ -81,10 +81,11 @@ export function createViews(db: Database) {
                ELSE 'sent' END
         WHEN d.type = 'credit_note' THEN CASE WHEN b.balance <= 0 THEN 'applied' ELSE 'open' END
         WHEN d.type = 'sales_receipt' THEN
-          CASE WHEN b.paid <= 0 AND EXISTS (
-                 SELECT 1 FROM payment_allocations a JOIN payments p ON p.id = a.payment_id
-                 WHERE a.document_id = d.id AND p.kind = 'refund') THEN 'refunded'
-               ELSE 'paid' END
+          (SELECT CASE WHEN coalesce(sum(n.total), 0) <= 0 THEN 'paid'
+                    WHEN sum(n.total) < d.total THEN 'partly_refunded'
+                    ELSE 'refunded' END
+           FROM documents n
+           WHERE n.source_document_id = d.id AND n.type = 'credit_note' AND n.status = 'issued')
         ELSE
           CASE WHEN EXISTS (SELECT 1 FROM received_lines r WHERE r.document_id = d.id)
                  AND NOT EXISTS (SELECT 1 FROM received_lines r

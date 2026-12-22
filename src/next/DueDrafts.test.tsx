@@ -88,7 +88,8 @@ test("three months left create three drafts and one toast, and reopening creates
   await settle()
   expect(await documents(view)).toHaveLength(3)
   expect(await changes(view)).toBe(before)
-  expect(screen.queryByText(/created from recurring/)).toBeNull()
+  // The hidden announcer keeps the last message a while, so it's left out.
+  expect(screen.queryByText(/created from recurring/, { ignore: "[data-ui-sdk-announcer]" })).toBeNull()
 })
 
 test("a new day creates the next one, and the toast opens it", async () => {
@@ -140,7 +141,7 @@ test("a failing schedule is shown, doesn't loop, and can be tried again", async 
   // An unrelated change doesn't set it off again.
   await view.write((db) => void saveParty(db, { name: "Initech", is_client: true }))
   await settle()
-  expect(screen.queryByText("Couldn't create a recurring draft")).toBeNull()
+  expect(screen.queryByText("Couldn't create a recurring draft", { ignore: "[data-ui-sdk-announcer]" })).toBeNull()
 
   await act(() => view.router.navigate("/next/recurring"))
   await screen.findByText("Draft not created")

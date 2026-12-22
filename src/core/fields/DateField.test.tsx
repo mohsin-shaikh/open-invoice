@@ -41,5 +41,6 @@ test("a half-typed date is reported and explained, not silently dropped", async 
   await user.keyboard("2027")
   await waitFor(() => expect(incomplete).toHaveBeenLastCalledWith(false))
   expect(changed).toHaveBeenLastCalledWith("2027-12-05")
-  expect(screen.queryByText("Finish the date, or clear it.")).toBeNull()
+  // The hidden announcer keeps the last message a while, so it's left out.
+  expect(screen.queryByText("Finish the date, or clear it.", { ignore: "[data-ui-sdk-announcer]" })).toBeNull()
 })

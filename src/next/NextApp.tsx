@@ -120,6 +120,14 @@ function Workspace({ modules, onClosed }: WorkspaceProps) {
           ? [go("new-expense", "New expense", "expenses/new")]
           : []),
         ...(timeOn || enabled?.includes("expenses") ? [go("bill-work", "Bill work", "bill")] : []),
+        ...(enabled?.includes("stock")
+          ? [
+              go("new-sales-receipt", "New sales receipt", "sales-receipts/new"),
+              go("new-purchase-order", "New purchase order", "purchase-orders/new"),
+              go("count-stock", "Count stock", "stock/count"),
+              go("add-supplier", "Add supplier", "suppliers/new"),
+            ]
+          : []),
       ],
     },
     {

@@ -130,7 +130,11 @@ function taxRows(lines: DocumentLine[], money: (minor: number) => string) {
   })
 }
 
-function totalRows(document: DocumentDetails, money: (minor: number) => string) {
+function totalRows(
+  document: DocumentDetails,
+  money: (minor: number) => string,
+  method?: string | null,
+) {
   const { type, currency, discount_type, discount_value } = document
   const minus = (minor: number) => `−${money(minor)}`
   const rows: Row[] = [{ label: "Subtotal", value: money(document.subtotal) }]
@@ -162,7 +166,8 @@ function totalRows(document: DocumentDetails, money: (minor: number) => string) 
   if (type === "invoice" || type === "sales_receipt") {
     // A receipt's payment is what it records, not something taken off.
     const paid = type === "invoice" ? minus(document.paid) : money(document.paid)
-    if (document.paid) rows.push({ label: "Amount paid", value: paid })
+    const label = type === "sales_receipt" && method ? `Paid with ${method}` : "Amount paid"
+    if (document.paid) rows.push({ label, value: paid })
     if (document.credited) rows.push({ label: "Credits", value: minus(document.credited) })
     if (type === "invoice" && document.status !== "void") {
       rows.push({ label: "Balance due", value: money(document.balance), strong: true })
@@ -181,7 +186,7 @@ const isMixed = ({ is_exempt, lines }: DocumentDetails) =>
   !is_exempt && lines.some((line) => line.taxes.length) && lines.some((line) => !line.taxes.length)
 
 /** Everything a document shows. Both layouts draw from this, and only from this. */
-export function paperContent({ document, logo, business, client, look, source }: PaperProps) {
+export function paperContent({ document, logo, business, client, look, source, method }: PaperProps) {
   const draft = document.status === "draft"
   // The snapshot also carries the look and the logo's ID.
   const snapshot = document.organization_snapshot as
@@ -299,7 +304,7 @@ export function paperContent({ document, logo, business, client, look, source }:
     facts,
     lines,
     discounted: lines.some((line) => line.discount),
-    totals: totalRows(document, money),
+    totals: totalRows(document, money, method),
     exempt,
     notes: document.notes?.trim() || null,
     terms: document.terms?.trim() || null,

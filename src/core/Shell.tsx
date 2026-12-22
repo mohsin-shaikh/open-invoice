@@ -41,8 +41,10 @@ function MainNav({ nav }: { nav: readonly NavItem[] }) {
       <NavigationMenuList>
         {nav.map((item) => {
           const to = href(item.path)
-          const current =
-            pathname === to || (item.path !== "" && pathname.startsWith(`${to}/`))
+          const current = [item.path, ...(item.also ?? [])].some(
+            (path) =>
+              pathname === href(path) || (path !== "" && pathname.startsWith(`${href(path)}/`)),
+          )
           return (
             <NavigationMenuItem key={item.id}>
               <NavigationMenuLink render={<Link to={to} />} current={current}>

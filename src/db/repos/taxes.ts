@@ -138,6 +138,28 @@ function taxLastUsedAt(db: Database, state: string, city: string, postalCode: st
   return (found?.tax_group_id as string | null | undefined) ?? null
 }
 
+/**
+ * What a sales receipt starts with: the tax on the last one issued, else the only tax there is. A sale
+ * on the spot is taxed where the shop is, so the customer's address doesn't count, only an exemption.
+ */
+export function suggestReceiptTax(db: Database, party_id: string | null): TaxGroup | null {
+  const party = party_id ? getParty(db, party_id) : null
+  if (party && exemptionsFor(party).length) return null
+  const last = row<{ tax_group_id: string | null }>(
+    db,
+    `SELECT (SELECT l.tax_group_id FROM document_lines l
+             WHERE l.document_id = d.id AND l.tax_group_id IS NOT NULL
+             ORDER BY l.sort_order, l.id LIMIT 1) AS tax_group_id
+     FROM documents d
+     WHERE d.type = 'sales_receipt' AND d.status = 'issued' AND d.is_exempt = 0
+     ORDER BY d.issued_at DESC, d.number DESC LIMIT 1`
+  )
+  const used = activeGroup(db, last?.tax_group_id ?? null)
+  if (used) return used
+  const all = listTaxGroups(db)
+  return all.length === 1 ? all[0] : null
+}
+
 export function suggestTaxGroup(db: Database, party_id: string): TaxGroup | null {
   const party = getParty(db, party_id)
   if (!party || exemptionsFor(party).length) return null

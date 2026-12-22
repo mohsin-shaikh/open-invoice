@@ -1,6 +1,6 @@
 import { minorDigits, MoneyError, parseDecimal } from "@open-invoice/shared"
 import type { Database } from "sql.js"
-import { rows } from "../query.ts"
+import { row, rows } from "../query.ts"
 import type { Query } from "../store.ts"
 import {
   check,
@@ -71,6 +71,20 @@ export function getItem(db: Database, id: string): ItemWithPrices | null {
       unit_price,
     })),
   }
+}
+
+/** The item a scanned or typed code names: its barcode, else its SKU ignoring case. */
+export function findByCode(db: Database, code: string): ItemWithPrices | null {
+  const wanted = code.trim()
+  if (!wanted) return null
+  const found = row<{ id: string }>(
+    db,
+    `SELECT id FROM items
+     WHERE archived_at IS NULL AND (barcode = ?1 OR lower(sku) = lower(?1))
+     ORDER BY barcode IS NOT ?1, name COLLATE NOCASE, id LIMIT 1`,
+    [wanted]
+  )
+  return found ? getItem(db, found.id) : null
 }
 
 export function saveItem(db: Database, input: ItemInput, actor = "local") {

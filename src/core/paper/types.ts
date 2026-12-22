@@ -38,4 +38,6 @@ export type PaperProps = {
   look?: PaperLook | null
   /** The number of the invoice a credit note was made from. */
   source?: string | null
+  /** How a sales receipt was paid. */
+  method?: string | null
 }

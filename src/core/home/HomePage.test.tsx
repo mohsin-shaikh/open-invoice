@@ -1,7 +1,9 @@
 import { act, screen, within } from "@testing-library/react"
 import { expect, test } from "vitest"
 import { issueDocument, saveDraft, voidDocument } from "../../db/repos/documents"
+import { saveItem } from "../../db/repos/items"
 import { receivePayment, recordPayment } from "../../db/repos/payments"
+import { setModule } from "../../db/repos/settings"
 import type { Store } from "../../db/store"
 import { today } from "../read"
 import { renderRoutes } from "../test-utils"
@@ -91,12 +93,12 @@ test("recent invoices leave out void ones", async () => {
 test("the chart reads as bars with names, or as a table", async () => {
   const { store, client, user } = await renderRoutes(routes, "")
   await invoice(store, client, { price: "1200" })
-  const chart = within(await screen.findByRole("region", { name: "Invoiced by month" }))
+  const chart = within(await screen.findByRole("region", { name: "Sales by month" }))
   const bars = chart.getAllByRole("img")
   expect(bars).toHaveLength(12)
-  expect(bars[11].getAttribute("aria-label")).toMatch(/: \$1,200\.00, 1 invoice$/)
+  expect(bars[11].getAttribute("aria-label")).toMatch(/: \$1,200\.00, 1 sale$/)
   await user.click(chart.getByRole("button", { name: "Show table" }))
-  expect(chart.getByRole("table", { name: "Invoiced by month in USD" })).toBeTruthy()
+  expect(chart.getByRole("table", { name: "Sales by month in USD" })).toBeTruthy()
   expect(chart.getAllByRole("row")).toHaveLength(13)
 })
 
@@ -142,4 +144,21 @@ test("the axis is a round amount in any currency", () => {
   expect(niceMax(48_000, 1)).toBe(50_000)
   expect(compactMoney(200_00, "USD")).toBe("$200")
   expect(compactMoney(1_200_00, "USD")).toBe("$1.2K")
+})
+
+test("while Stock is on, it says how many items to reorder", async () => {
+  const { store } = await renderRoutes(routes, "")
+  await act(() =>
+    store.write((db) => {
+      saveItem(db, { type: "product", name: "Screw", tracks_stock: true, reorder_level: "5" })
+    }),
+  )
+  await screen.findByRole("heading", { name: "No invoices yet" })
+  expect(screen.queryByRole("group", { name: "To reorder" })).toBeNull()
+  await act(() => store.write((db) => setModule(db, "stock", true)))
+  const found = await screen.findByRole("group", { name: "To reorder" })
+  expect(found.textContent).toContain("1item is at or below the reorder level")
+  expect(screen.getByRole("link", { name: "To reorder" }).getAttribute("href")).toBe(
+    "/next/stock?show=low",
+  )
 })

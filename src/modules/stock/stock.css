@@ -1,0 +1,128 @@
+/* The total takes a row of its own under the title, as the expenses one does. */
+@media screen {
+  .nx-stock-list > .nx-page > .nx-head > .nx-head-actions {
+    display: contents;
+  }
+}
+
+.nx-stock-list .nx-head > h1 {
+  margin-inline-end: auto;
+}
+
+.nx-stock-total {
+  order: 2;
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.nx-stock-total:empty,
+.nx-stock-problem:empty {
+  position: absolute;
+}
+
+.nx-stock-list .nx-table td:first-child {
+  min-width: 10rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+@media screen and (min-width: 48.01rem) {
+  .nx-stock-list .nx-table :is(th, td):nth-child(n + 3) {
+    text-align: end;
+  }
+}
+
+.nx-figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+  gap: 0.75rem;
+  margin: 0 0 1.25rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.nx-figures dt {
+  color: var(--ui-muted-foreground);
+  font-size: 0.8125rem;
+}
+
+.nx-figures dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+
+.nx-movements {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+}
+
+.nx-movements .nx-table td {
+  white-space: normal;
+}
+
+.nx-stock-form {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.nx-stock-dialog[data-slot="dialog-content"] {
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+}
+
+.nx-stock-problem {
+  color: var(--ui-destructive);
+  font-weight: 600;
+}
+
+.nx-count-tools {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 0.75rem;
+  align-items: start;
+}
+
+.nx-count-tools [data-slot="input"] {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.nx-count-list {
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--ui-border);
+  background: var(--ui-background);
+  list-style: none;
+}
+
+.nx-count-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 8rem 9rem;
+  gap: 0.25rem 0.75rem;
+  align-items: center;
+  padding: 0.4rem 0.75rem;
+  border-bottom: 1px solid var(--ui-border);
+  font-variant-numeric: tabular-nums;
+}
+
+.nx-count-row:last-child {
+  border-bottom: 0;
+}
+
+.nx-count-name {
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+
+@media (max-width: 48rem) {
+  .nx-count-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .nx-count-name {
+    grid-column: 1 / -1;
+  }
+}

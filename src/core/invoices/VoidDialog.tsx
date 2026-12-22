@@ -21,6 +21,7 @@ import { documentCreditsQuery, documentPaymentsQuery } from "../../db/repos/paym
 import { href } from "../modules"
 import { formatDate, useRead } from "../read"
 import { countsText, workOf } from "./billedText"
+import { useMovedStock } from "./useMovedStock"
 
 function Question({
   document,
@@ -36,6 +37,7 @@ function Question({
   const credits = useRead(documentCreditsQuery(document.id))
   const notes = useRead(documentsQuery({ type: "credit_note", sourceId: document.id }))
   const work = useRead(billedWorkQuery(workOf(document.lines)))
+  const moved = useMovedStock(document.id)
   if (!payments || !credits || !notes || !work) return null
   const freed = countsText(work)
 
@@ -77,6 +79,8 @@ function Question({
             ? "These are in the way:"
             : `It stays in your records marked void, and nothing more is owed on it.${
                 freed ? ` What it bills becomes unbilled again: ${freed}.` : ""
+              }${
+                moved ? " Its goods go back into stock." : ""
               } This can't be undone.`}
         </AlertDialogDescription>
         {blocked && (

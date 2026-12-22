@@ -13,6 +13,9 @@ const allPayments = paymentsQuery()
 const kind = (row: PaymentListItem) =>
   row.reversed ? "Reversed" : row.kind === "refund" ? "Refund" : "Payment"
 
+// A sales receipt's money can have no customer.
+const from = (row: PaymentListItem) => row.party_name ?? "No customer"
+
 const columns: Column<PaymentListItem>[] = [
   {
     id: "date",
@@ -20,7 +23,7 @@ const columns: Column<PaymentListItem>[] = [
     cell: (row) => (
       <Link
         to={href(`payments/${row.id}`)}
-        aria-label={`${formatDate(row.paid_on)}, ${row.kind} of ${money(row.amount, row.currency)} from ${row.party_name}`}
+        aria-label={`${formatDate(row.paid_on)}, ${row.kind} of ${money(row.amount, row.currency)} from ${from(row)}`}
       >
         {formatDate(row.paid_on)}
       </Link>
@@ -30,8 +33,8 @@ const columns: Column<PaymentListItem>[] = [
   {
     id: "client",
     header: "Client",
-    cell: (row) => row.party_name,
-    sortValue: (row) => row.party_name,
+    cell: from,
+    sortValue: from,
   },
   {
     id: "method",
@@ -80,7 +83,7 @@ const filters: SavedFilter<PaymentListItem>[] = [
 const rowId = (row: PaymentListItem) => row.id
 const rowLabel = (row: PaymentListItem) => `${row.kind} of ${formatDate(row.paid_on)}`
 const searchText = (row: PaymentListItem) =>
-  `${row.party_name} ${row.method ?? ""} ${row.reference ?? ""} ${formatDate(row.paid_on)} ${money(row.amount, row.currency)} ${kind(row)}`
+  `${from(row)} ${row.method ?? ""} ${row.reference ?? ""} ${formatDate(row.paid_on)} ${money(row.amount, row.currency)} ${kind(row)}`
 
 const recordButton = <Button render={<Link to={href("payments/new")} />}>Record payment</Button>
 

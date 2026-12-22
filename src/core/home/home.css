@@ -231,3 +231,7 @@
     visibility: hidden;
   }
 }
+
+.nx-tiles:empty {
+  display: none;
+}

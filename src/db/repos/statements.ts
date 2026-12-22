@@ -2,7 +2,14 @@ import type { Database } from "sql.js"
 import { rows } from "../query.ts"
 import type { Query } from "../store.ts"
 import { agingFigures, agingKey, type AgingKey, type Figure } from "./home.ts"
-import { listClientCredit, listOpenInvoices, type ClientCredit, type OpenInvoice } from "./payments.ts"
+import {
+  listClientCredit,
+  listOpenInvoices,
+  receiptMoney,
+  receiptNote,
+  type ClientCredit,
+  type OpenInvoice,
+} from "./payments.ts"
 
 export type StatementFilter = {
   party_id: string
@@ -37,20 +44,23 @@ export type Statement = {
   } | null
 }
 
-// Applying credit moves nothing here: it doesn't change what the client owes.
+// Applying credit moves nothing here: it doesn't change what the client owes. Sales receipts are
+// left out with all that follows from them, as they were never owed.
 const ENTRIES = `
   SELECT issue_date AS date, type, id, number, NULL AS reference,
     CASE type WHEN 'invoice' THEN total ELSE 0 END AS charge,
     CASE type WHEN 'invoice' THEN 0 ELSE total END AS credit, created_at
-  FROM documents
+  FROM documents d
   WHERE type IN ('invoice', 'credit_note') AND status = 'issued' AND party_id = ?1 AND currency = ?2
+    AND NOT ${receiptNote("d")}
   UNION ALL
   SELECT paid_on, kind, id, NULL, reference,
     CASE kind WHEN 'refund' THEN amount ELSE 0 END,
     CASE kind WHEN 'refund' THEN 0 ELSE amount END, created_at
   FROM payments p
   WHERE kind IN ('payment', 'refund') AND party_id = ?1 AND currency = ?2
-    AND NOT EXISTS (SELECT 1 FROM payments r WHERE r.reverses_payment_id = p.id)`
+    AND NOT EXISTS (SELECT 1 FROM payments r WHERE r.reverses_payment_id = p.id)
+    AND NOT ${receiptMoney("p")}`
 
 function outstanding(db: Database, { party_id, currency, today }: StatementFilter) {
   const keys = new Map(

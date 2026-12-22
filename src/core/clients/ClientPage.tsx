@@ -1,12 +1,9 @@
 import { Button } from "@ui-sdk/react/button"
-import { toast } from "@ui-sdk/react/toast"
-import type { ReactNode } from "react"
 import { useState } from "react"
 import { Link, useParams } from "react-router"
-import { useStore } from "../../db/hooks"
 import { unbilledQuery } from "../../db/repos/billing"
 import { documentsQuery, type DocumentListItem } from "../../db/repos/documents"
-import { archiveParty, partyQuery, type Address, type PartyDetails } from "../../db/repos/parties"
+import { partyQuery, type PartyDetails } from "../../db/repos/parties"
 import {
   clientCreditQuery,
   paymentsQuery,
@@ -17,7 +14,7 @@ import { schedulesQuery } from "../../db/repos/schedules"
 import { modulesQuery } from "../../db/repos/settings"
 import { taxGroupsQuery } from "../../db/repos/taxes"
 import { documentState, scheduleStates } from "../documentStates"
-import { countryName, undoToast, US_STATES } from "../fields"
+import { US_STATES } from "../fields"
 import { Money } from "../Money"
 import { href } from "../modules"
 import { money } from "../payments/amounts"
@@ -30,6 +27,8 @@ import { formatDate, today, useRead } from "../read"
 import { RecordNotFound } from "../RecordNotFound"
 import { RecordPage } from "../RecordPage"
 import { StatusBadge } from "../StatusBadge"
+import { Addresses, Contacts, DocumentList, Facts } from "./partySections"
+import { useArchive } from "./useArchive"
 
 const allTaxes = taxGroupsQuery({ includeArchived: true })
 
@@ -40,34 +39,6 @@ function owedByCurrency(invoices: readonly DocumentListItem[]) {
     owed.set(currency, (owed.get(currency) ?? 0) + balance)
   }
   return [...owed].sort(([a], [b]) => a.localeCompare(b))
-}
-
-function Facts({ items }: { items: [string, ReactNode][] }) {
-  const filled = items.filter(([, value]) => value)
-  if (!filled.length) return <p className="nx-muted">Nothing added.</p>
-  return (
-    <dl className="nx-facts">
-      {filled.map(([term, value]) => (
-        <div key={term}>
-          <dt>{term}</dt>
-          <dd>{value}</dd>
-        </div>
-      ))}
-    </dl>
-  )
-}
-
-function AddressText({ address }: { address: Address }) {
-  const { line1, line2, city, state, postal_code, country_code } = address
-  const place = [city, [state, postal_code].filter(Boolean).join(" ")].filter(Boolean).join(", ")
-  const country = country_code && country_code !== "US" ? countryName(country_code) : null
-  return (
-    <address>
-      {[line1, line2, place, country].filter(Boolean).map((line) => (
-        <div key={line}>{line}</div>
-      ))}
-    </address>
-  )
 }
 
 function Invoices({ invoices }: { invoices: readonly DocumentListItem[] }) {
@@ -114,35 +85,6 @@ function Invoices({ invoices }: { invoices: readonly DocumentListItem[] }) {
         ))}
       </tbody>
     </table>
-  )
-}
-
-/** Credit notes or quotes, which list the same way. */
-function DocumentList({
-  documents,
-  path,
-  noun,
-}: {
-  documents: readonly DocumentListItem[]
-  path: string
-  noun: string
-}) {
-  if (!documents.length) return <p className="nx-muted">No {noun}s.</p>
-  return (
-    <ul className="nx-money-list">
-      {documents.map((document) => (
-        <li key={document.id}>
-          <span>
-            <Link to={href(`${path}/${document.id}`)}>{document.number ?? `Draft ${noun}`}</Link>{" "}
-            <StatusBadge {...documentState(document.state)} />
-            {document.issue_date && (
-              <span className="nx-muted"> {formatDate(document.issue_date)}</span>
-            )}
-          </span>
-          <Money amount={document.total} currency={document.currency} />
-        </li>
-      ))}
-    </ul>
   )
 }
 
@@ -273,7 +215,6 @@ function Credit({ party }: { party: PartyDetails }) {
 }
 
 function Client({ party }: { party: PartyDetails }) {
-  const store = useStore()
   const invoices = useRead(documentsQuery({ type: "invoice", partyId: party.id }))
   const notes = useRead(documentsQuery({ type: "credit_note", partyId: party.id }))
   const payments = useRead(paymentsQuery({ partyId: party.id }))
@@ -282,22 +223,7 @@ function Client({ party }: { party: PartyDetails }) {
   const quoting = modules?.includes("quotes")
   const recurring = modules?.includes("recurring")
   const owed = owedByCurrency(invoices ?? [])
-  const archived = Boolean(party.archived_at)
-
-  const setArchived = (on: boolean) =>
-    store.write((db, actor) => archiveParty(db, party.id, actor, on))
-
-  const toggle = () =>
-    setArchived(!archived).then(
-      () => {
-        if (archived) toast(`Restored ${party.name}`)
-        else undoToast(`Archived ${party.name}`, () => setArchived(false))
-      },
-      (error: unknown) => {
-        console.error(error)
-        toast(`Couldn't ${archived ? "restore" : "archive"} ${party.name}`)
-      },
-    )
+  const { archived, toggle } = useArchive(party)
 
   const state = (code: string) => US_STATES.find((other) => other.value === code)?.label ?? code
 
@@ -368,35 +294,18 @@ function Client({ party }: { party: PartyDetails }) {
               ["Payment terms", party.terms_days !== null && `${party.terms_days} days`],
               ["Default tax", taxes?.find((tax) => tax.id === party.default_tax_group_id)?.name],
               ["Notes", party.notes && <span className="nx-notes">{party.notes}</span>],
+              [
+                "Also a supplier",
+                party.is_supplier && (
+                  <Link to={href(`suppliers/${party.id}`)}>See supplier page</Link>
+                ),
+              ],
             ]}
           />
         </section>
 
-        {party.contacts.length > 0 && (
-          <section aria-labelledby="client-contacts">
-            <h2 id="client-contacts">Contacts</h2>
-            <ul className="nx-people">
-              {party.contacts.map((contact) => (
-                <li key={contact.id}>
-                  <strong>{contact.name}</strong>{" "}
-                  {contact.is_primary && <StatusBadge label="Primary" />}
-                  <div className="nx-muted">
-                    {[contact.role, contact.email, contact.phone].filter(Boolean).join(" · ")}
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
-
-        {party.addresses.map((address) => (
-          <section key={address.id} aria-labelledby={`client-${address.kind}`}>
-            <h2 id={`client-${address.kind}`}>
-              {address.kind === "billing" ? "Billing address" : "Ship-to address"}
-            </h2>
-            <AddressText address={address} />
-          </section>
-        ))}
+        <Contacts party={party} />
+        <Addresses addresses={party.addresses} />
 
         {party.exemptions.length > 0 && (
           <section aria-labelledby="client-exemptions">

@@ -5,18 +5,28 @@ import { useState, type ReactNode } from "react"
 import { flushSync } from "react-dom"
 import type { Database } from "sql.js"
 import type { DocumentDraft, DraftLine } from "../../db/repos/documents"
-import { itemsQuery, type ItemWithPrices } from "../../db/repos/items"
+import { findByCode, itemsQuery, type ItemWithPrices } from "../../db/repos/items"
+import { modulesQuery } from "../../db/repos/settings"
 import { taxGroupsQuery } from "../../db/repos/taxes"
 import { CurrencySelect, PartyPicker, TextAreaField, undoToast } from "../fields"
 import { FieldRow, FormSection } from "../FormPage"
 import { PaperSheet } from "../paper"
 import { today, useRead } from "../read"
-import { clientDefaults, repriced, withDefaults, withItem, type Touched } from "./defaults"
+import {
+  clientDefaults,
+  priceOf,
+  repriced,
+  withDefaults,
+  withItem,
+  type Touched,
+} from "./defaults"
 import { DiscountFields } from "./DiscountFields"
 import { DOCUMENT_FIELDS, lineField, lineName, type DraftProblem } from "./draft"
 import { findField } from "./findField"
 import { LineFields } from "./LineFields"
 import { usePaper, usePreview } from "./paperHooks"
+import { addScanned } from "./scan"
+import { ScanField } from "./ScanField"
 import { isShipping, ordered, type DraftController } from "./useDraft"
 
 const allTaxes = taxGroupsQuery({ includeArchived: true })
@@ -77,6 +87,9 @@ export function DraftForm({
   const { draft, latest, edit, set, touched, ask } = form
   const taxes = useRead(allTaxes)
   const items = useRead(allItems)
+  const modules = useRead(modulesQuery)
+  const { type } = draft
+  const isOrder = type === "purchase_order"
   const [announcement, setAnnouncement] = useState("")
 
   const setLine = (id: string, change: (line: DraftLine) => DraftLine) =>
@@ -94,8 +107,8 @@ export function DraftForm({
       const followed = withDefaults(
         db,
         latest(),
-        clientDefaults(db, from, today()),
-        clientDefaults(db, party_id, today()),
+        clientDefaults(db, type, from, today()),
+        clientDefaults(db, type, party_id, today()),
         touched,
       )
       return { ...followed, ...followClient?.(db, followed, { from, to: party_id }, touched) }
@@ -109,19 +122,37 @@ export function DraftForm({
     edit(() => next)
   }
 
+  /** The tax a new line starts with, and what an item costs on this document. */
+  const itemDefaults = (db: Database) => ({
+    suggested: clientDefaults(db, type, latest().party_id ?? null, today()).tax,
+    price: priceOf(db, type),
+  })
+
   const chooseItem = async (id: string, item: ItemWithPrices | null) => {
-    const party = latest().party_id ?? null
-    const suggested = await ask((db) => clientDefaults(db, party, today()).tax)
+    const { suggested, price } = await ask(itemDefaults)
+    const { currency } = latest()
     setLine(id, (line) =>
       withItem(
         line,
         item,
         items?.find((other) => other.id === line.item_id),
-        latest().currency!,
+        (of) => price(of, currency!),
         suggested,
         touched,
       ),
     )
+  }
+
+  const scan = async (code: string) => {
+    const { item, suggested, price } = await ask((db) => ({
+      item: findByCode(db, code),
+      ...itemDefaults(db),
+    }))
+    if (!item) return null
+    const { lines, currency } = latest()
+    const added = addScanned(lines, item, (of) => price(of, currency!), suggested, touched)
+    edit((draft) => ({ ...draft, lines: added.lines }))
+    return `${item.name}, ${added.quantity}`
   }
 
   const lines = draft.lines
@@ -129,7 +160,7 @@ export function DraftForm({
 
   const addLine = async (kind: "item" | "shipping") => {
     const party = latest().party_id ?? null
-    const suggested = await ask((db) => clientDefaults(db, party, today()).tax)
+    const suggested = await ask((db) => clientDefaults(db, type, party, today()).tax)
     const previous = latest().lines.filter((line) => !isShipping(line)).at(-1)
     const line: DraftLine = {
       id: crypto.randomUUID(),
@@ -231,6 +262,9 @@ export function DraftForm({
           {fixed ?? (
             <PartyPicker
               id={DOCUMENT_FIELDS.party_id.id}
+              role={isOrder ? "supplier" : "client"}
+              label={isOrder ? "Supplier" : type === "sales_receipt" ? "Customer" : "Client"}
+              description={type === "sales_receipt" ? "Optional." : undefined}
               value={draft.party_id ?? null}
               onValueChange={(id) => void chooseClient(id)}
             />
@@ -250,6 +284,7 @@ export function DraftForm({
         </FormSection>
 
         <FormSection title="Lines">
+          {type !== "credit_note" && modules?.includes("stock") && <ScanField onScan={scan} />}
           {itemLines.map(line)}
           {lines.filter(isShipping).map(line)}
           <div className="nx-line-add">
@@ -273,19 +308,22 @@ export function DraftForm({
             value={draft.discount ?? null}
             onChange={(discount) => set({ discount })}
           />
-          <Field className="nx-check">
-            <Checkbox
-              id={DOCUMENT_FIELDS.is_exempt.id}
-              checked={draft.is_exempt ?? false}
-              onCheckedChange={(checked) => {
-                touched.add("is_exempt")
-                set({ is_exempt: checked === true })
-              }}
-            >
-              <CheckboxIndicator />
-            </Checkbox>
-            <FieldLabel>Tax exempt</FieldLabel>
-          </Field>
+          {/* Exemptions are a client's; a supplier's tax is whatever they charge. */}
+          {!isOrder && (
+            <Field className="nx-check">
+              <Checkbox
+                id={DOCUMENT_FIELDS.is_exempt.id}
+                checked={draft.is_exempt ?? false}
+                onCheckedChange={(checked) => {
+                  touched.add("is_exempt")
+                  set({ is_exempt: checked === true })
+                }}
+              >
+                <CheckboxIndicator />
+              </Checkbox>
+              <FieldLabel>Tax exempt</FieldLabel>
+            </Field>
+          )}
         </FormSection>
 
         <FormSection title="Notes and terms">

@@ -10,6 +10,7 @@ import { toast } from "@ui-sdk/react/toast"
 import { Link } from "react-router"
 import { useStore } from "../../db/hooks"
 import { documentQuery, voidDocument, type DocumentDetails } from "../../db/repos/documents"
+import { useMovedStock } from "../invoices/useMovedStock"
 import { href } from "../modules"
 import { useRead } from "../read"
 
@@ -33,6 +34,7 @@ function Question({
 }) {
   const store = useStore()
   const used = inTheWay(document)
+  const moved = useMovedStock(document.id)
   const name = document.number ?? "this credit note"
 
   const confirm = () =>
@@ -60,7 +62,9 @@ function Question({
         <AlertDialogTitle>{used ? `${name} has been used` : `Void ${name}?`}</AlertDialogTitle>
         <AlertDialogDescription>
           {used ??
-            "It stays in your records marked void, and its credit is gone. This can't be undone."}
+            `It stays in your records marked void, and its credit is gone.${
+              moved ? " The goods it put back are taken out of stock again." : ""
+            } This can't be undone.`}
         </AlertDialogDescription>
         <div className="nx-dialog-actions">
           <AlertDialogClose>{used ? "Close" : "Keep it"}</AlertDialogClose>

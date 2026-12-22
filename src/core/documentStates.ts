@@ -15,6 +15,7 @@ export const documentStates = {
   invoiced: { label: "Invoiced", tone: "good" },
   open: { label: "Open", tone: "neutral" },
   applied: { label: "Applied", tone: "good" },
+  partly_refunded: { label: "Partly refunded", tone: "warning" },
   refunded: { label: "Refunded", tone: "warning" },
   ordered: { label: "Ordered", tone: "neutral" },
   partly_received: { label: "Partly received", tone: "warning" },
@@ -31,6 +32,9 @@ export const scheduleStates = {
 } satisfies Record<string, { label: string; tone: StatusTone }>
 
 export type DocumentState = keyof typeof documentStates
+
+/** A sales receipt's credit note is used up by its refund, never applied. */
+export const returnState = (state: string) => documentState(state === "applied" ? "refunded" : state)
 
 export function documentState(state: string): { label: string; tone: StatusTone } {
   return documentStates[state as DocumentState] ?? { label: state, tone: "neutral" }

@@ -41,6 +41,19 @@
   font-weight: 600;
 }
 
+.nx-scan p {
+  margin: 0.25rem 0 0;
+  overflow-wrap: anywhere;
+}
+
+.nx-scan p:empty {
+  margin: 0;
+}
+
+.nx-scan p[data-problem] {
+  color: var(--ui-destructive);
+}
+
 .nx-line {
   position: relative;
   display: grid;
@@ -273,6 +286,11 @@
   .nx-notice {
     display: none;
   }
+}
+
+.nx-issue[data-slot] {
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
 }
 
 /* What applying would settle goes under the box it belongs to. */

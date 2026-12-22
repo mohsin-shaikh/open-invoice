@@ -13,6 +13,9 @@ import { VoidCreditDialog } from "./VoidCreditDialog"
 
 const creditNotesQuery = documentsQuery({ type: "credit_note" })
 
+// Only a sales receipt's note can be without one.
+const client = (row: DocumentListItem) => row.party_name ?? "No customer"
+
 const remaining = (row: DocumentListItem) => (row.status === "issued" ? row.balance : null)
 
 const columns: Column<DocumentListItem>[] = [
@@ -25,8 +28,8 @@ const columns: Column<DocumentListItem>[] = [
   {
     id: "client",
     header: "Client",
-    cell: (row) => row.party_name,
-    sortValue: (row) => row.party_name,
+    cell: client,
+    sortValue: client,
   },
   {
     id: "issued",
@@ -74,9 +77,9 @@ const filters: SavedFilter<DocumentListItem>[] = [
 ]
 
 const rowId = (row: DocumentListItem) => row.id
-const label = (row: DocumentListItem) => row.number ?? `draft for ${row.party_name ?? "no client"}`
+const label = (row: DocumentListItem) => row.number ?? `draft for ${row.party_name ?? "no customer"}`
 const searchText = (row: DocumentListItem) =>
-  `${row.number ?? "draft"} ${row.party_name ?? ""} ${documentState(row.state).label}`
+  `${row.number ?? "draft"} ${client(row)} ${documentState(row.state).label}`
 
 const empty = {
   title: "No credit notes yet",

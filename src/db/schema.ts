@@ -5,7 +5,7 @@ import { createTriggers } from "./triggers.ts"
 import { createViews } from "./views.ts"
 
 export const APPLICATION_ID = 0x4f494e56 // "OINV"
-export const SCHEMA_VERSION = 5
+export const SCHEMA_VERSION = 6
 
 export { DOCUMENT_STATUSES, DOCUMENT_TYPES }
 
@@ -298,8 +298,11 @@ const tables = [
   quantity TEXT NOT NULL ${stockQuantity},
   reason TEXT NOT NULL ${oneOf("reason", ["sale", "void", "receipt", "return", "count", "adjustment"])},
   document_line_id TEXT REFERENCES document_lines (id),
-  unit_cost TEXT,
-  note TEXT`
+  unit_cost TEXT CHECK (unit_cost GLOB '[0-9]*' AND unit_cost NOT GLOB '*[^0-9.]*'
+    AND unit_cost NOT GLOB '*.*.*'),
+  note TEXT,
+  reverses_movement_id TEXT UNIQUE REFERENCES stock_movements (id),
+  sort_order INTEGER NOT NULL DEFAULT 0`
   ),
   table(
     "schedules",
@@ -375,7 +378,7 @@ const indexed: [table: string, ...columns: string[]][] = [
   ["expenses", "expense_date"],
   ["expenses", "client_id"],
   ["expenses", "project_id"],
-  ["stock_movements", "item_id"],
+  ["stock_movements", "item_id", "sort_order"],
   ["stock_movements", "document_line_id"],
   ["schedule_lines", "schedule_id"],
   ["events", "document_id"],

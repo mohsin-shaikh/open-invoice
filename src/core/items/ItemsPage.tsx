@@ -3,12 +3,32 @@ import { toast } from "@ui-sdk/react/toast"
 import { Link, useNavigate } from "react-router"
 import { useStore } from "../../db/hooks"
 import { archiveItem, itemsQuery, type ItemWithPrices } from "../../db/repos/items"
+import { modulesQuery } from "../../db/repos/settings"
+import { stockQuery, type StockItem } from "../../db/repos/stock"
 import { undoToast } from "../fields"
 import { ListPage, type Column, type RowAction, type SavedFilter } from "../ListPage"
 import { href } from "../modules"
 import { useRead } from "../read"
+import { formatQuantity } from "./stockFormat"
 
 const allItemsQuery = itemsQuery({ includeArchived: true })
+const allStockQuery = stockQuery({ includeArchived: true })
+
+/** Tracked items' stock, while Stock is on. */
+const onHandColumn = (stock: ReadonlyMap<string, StockItem>): Column<ItemWithPrices> => ({
+  id: "on-hand",
+  header: "On hand",
+  cell: (row) => {
+    const found = stock.get(row.id)
+    return (
+      found && <Link to={href(`stock/${row.id}`)}>{formatQuantity(found.on_hand)}</Link>
+    )
+  },
+  sortValue: (row) => {
+    const found = stock.get(row.id)
+    return found ? Number(found.on_hand) : null
+  },
+})
 
 // A unit price can have more decimals than the currency, and is formatted from its string.
 const price = (value: string, currency: string) =>
@@ -62,7 +82,12 @@ export function ItemsPage() {
   const store = useStore()
   const navigate = useNavigate()
   const rows = useRead(allItemsQuery)
-  if (!rows) return null
+  const stock = useRead(allStockQuery)
+  const modules = useRead(modulesQuery)
+  if (!rows || !stock || !modules) return null
+  const shownColumns = modules.includes("stock")
+    ? [...columns, onHandColumn(new Map(stock.map((found) => [found.id, found])))]
+    : columns
 
   const archive = (row: ItemWithPrices, archived: boolean) =>
     store.write((db, actor) => archiveItem(db, row.id, actor, archived))
@@ -94,7 +119,7 @@ export function ItemsPage() {
       rows={rows}
       rowId={rowId}
       rowLabel={rowLabel}
-      columns={columns}
+      columns={shownColumns}
       rowActions={actions}
       filters={filters}
       searchText={searchText}

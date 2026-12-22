@@ -7,9 +7,11 @@ import {
   documentPaymentsQuery,
   type DocumentPayment,
 } from "../../db/repos/payments"
-import { documentState } from "../documentStates"
+import { modulesQuery } from "../../db/repos/settings"
+import { documentState, returnState } from "../documentStates"
 import { useInvoiceActions } from "../invoices/actions"
 import { History } from "../invoices/History"
+import { kindOf } from "../invoices/kinds"
 import { usePaper } from "../invoices/paperHooks"
 import { Money } from "../Money"
 import { href } from "../modules"
@@ -29,7 +31,7 @@ import { VoidCreditDialog } from "./VoidCreditDialog"
 type Credit = { document_id: string; number: string; amount: number }
 
 /** The invoices the credit settled and the refunds paid out of it: the total less what's left. */
-function WhereItWent({ document }: { document: DocumentDetails }) {
+function WhereItWent({ document, spot }: { document: DocumentDetails; spot: boolean }) {
   const { id, currency, number, status } = document
   const applied = useRead(documentCreditsQuery(id))
   const refunds = useRead(documentPaymentsQuery(id))
@@ -43,7 +45,11 @@ function WhereItWent({ document }: { document: DocumentDetails }) {
       </h2>
       {applied && refunds && !applied.length && !refunds.length ? (
         <p className="nx-muted">
-          {status === "void" ? "Nowhere." : "Nowhere yet. It's the client's credit."}
+          {status === "void"
+            ? "Nowhere."
+            : spot
+              ? "Nowhere yet. It's still to be refunded."
+              : "Nowhere yet. It's the client's credit."}
         </p>
       ) : (
         <ul>
@@ -119,14 +125,18 @@ function CreditNote({ document }: { document: DocumentDetails }) {
   const locked = Boolean(useLocation().state?.locked)
   const actions = useInvoiceActions()
   const { ready: _, ...paper } = usePaper(document)
-  const invoice = useRead(documentQuery(document.source_document_id ?? ""))
+  const credited = useRead(documentQuery(document.source_document_id ?? ""))
+  const modules = useRead(modulesQuery)
+  // A sales receipt's note is money back, never credit to apply.
+  const spot = credited?.type === "sales_receipt"
   const [asking, setAsking] = useState<"apply" | "refund" | "void" | null>(null)
   const { id, status, number, state, balance, total, currency, party_id } = document
   const draft = status === "draft"
   const left = status === "issued" && balance > 0
   const source = {
     source: { kind: "credit_note" as const, id },
-    party_id: party_id!,
+    // Only applying needs a client, and a receipt's note can't be applied.
+    party_id: party_id ?? "",
     currency,
     remaining: balance,
     label: `credit note ${number}`,
@@ -140,7 +150,7 @@ function CreditNote({ document }: { document: DocumentDetails }) {
   return (
     <RecordPage
       title={number ? `Credit note ${number}` : "Draft credit note"}
-      status={<StatusBadge {...documentState(state)} />}
+      status={<StatusBadge {...(spot ? returnState : documentState)(state)} />}
       actions={
         <>
           {draft && (
@@ -154,12 +164,16 @@ function CreditNote({ document }: { document: DocumentDetails }) {
               <Button render={<Link to={href(`credit-notes/${id}/edit`)} />}>Edit</Button>
             </>
           )}
-          {left && (
+          {left && credited !== undefined && (
             <>
-              <Button data-variant="solid" onClick={() => setAsking("apply")}>
-                Apply
+              {!spot && (
+                <Button data-variant="solid" onClick={() => setAsking("apply")}>
+                  Apply
+                </Button>
+              )}
+              <Button data-variant={spot ? "solid" : undefined} onClick={() => setAsking("refund")}>
+                Refund
               </Button>
-              <Button onClick={() => setAsking("refund")}>Refund</Button>
             </>
           )}
           <Button render={<Link to={href(`credit-notes/${id}/print`)} />}>Print / Save PDF</Button>
@@ -171,22 +185,30 @@ function CreditNote({ document }: { document: DocumentDetails }) {
           {status === "issued" && <Button onClick={() => setAsking("void")}>Void…</Button>}
         </>
       }
-      asideLabel="Remaining credit, where it went and history"
+      asideLabel={
+        spot ? "Still to refund, where it went and history" : "Remaining credit, where it went and history"
+      }
       aside={
         <>
-          <section className="nx-balance" aria-label="Remaining credit">
-            <h2>{draft ? "Total" : "Credit remaining"}</h2>
+          <section className="nx-balance" aria-label={spot ? "Still to refund" : "Remaining credit"}>
+            <h2>{draft ? "Total" : spot ? "Still to refund" : "Credit remaining"}</h2>
             <p>
               <Money amount={draft ? total : balance} currency={currency} />
             </p>
-            {invoice && (
+            {credited && (
               <div className="nx-muted">
                 Credit for{" "}
-                <Link to={href(`invoices/${invoice.id}`)}>{invoice.number}</Link>
+                {!spot || modules?.includes("stock") ? (
+                  <Link to={href(`${kindOf(credited.type).path}/${credited.id}`)}>
+                    {credited.number}
+                  </Link>
+                ) : (
+                  credited.number
+                )}
               </div>
             )}
           </section>
-          {!draft && <WhereItWent document={document} />}
+          {!draft && <WhereItWent document={document} spot={spot} />}
           <History id={id} />
         </>
       }

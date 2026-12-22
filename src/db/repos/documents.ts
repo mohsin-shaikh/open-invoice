@@ -46,6 +46,7 @@ import {
   type Jurisdiction,
   type TaxGroup,
 } from "./taxes.ts"
+import { returnStock, reverseStock, sellStock, stockProblems } from "./stock.ts"
 import { findWork, freeWork, linkedWork, workKinds, type WorkIds } from "./work.ts"
 
 export type { WorkIds }
@@ -325,7 +326,8 @@ function invoiceTaxes(db: Database, { type, source_document_id }: Header) {
      FROM documents d
      JOIN document_lines l ON l.document_id = d.id
      JOIN line_taxes t ON t.document_line_id = l.id
-     WHERE d.id = ? AND d.type = 'invoice' AND d.status <> 'draft' AND l.tax_group_id IS NOT NULL`,
+     WHERE d.id = ? AND d.type IN ('invoice', 'sales_receipt') AND d.status <> 'draft'
+       AND l.tax_group_id IS NOT NULL`,
     [source_document_id]
   )
   for (const [id, own] of groupBy(taxes, (tax) => tax.tax_group_id)) {
@@ -521,7 +523,8 @@ function prepare(db: Database, draft: DocumentDraft) {
     party_id: draft.party_id || null,
     source_document_id: draft.source_document_id || null,
     issue_date: text(draft.issue_date),
-    due_date: text(draft.due_date),
+    // Paid on the spot, so never due.
+    due_date: draft.type === "sales_receipt" ? null : text(draft.due_date),
     expires_on: text(draft.expires_on),
     currency: draft.currency ?? getOrganization(db).default_currency,
     exchange_rate: text(draft.exchange_rate) ?? "1",
@@ -713,7 +716,24 @@ function issueProblems(db: Database, document: Row) {
     }
   }
   required("organization.name", getOrganization(db).name)
-  required("party_id", document.party_id)
+  const source = document.source_document_id
+    ? find(db, "documents", String(document.source_document_id))
+    : undefined
+  const credited =
+    document.type === "credit_note" && (source?.type === "invoice" || source?.type === "sales_receipt")
+      ? source
+      : undefined
+  // A sale on the spot needs no customer, and nor do the goods that come back from it.
+  const spot = document.type === "sales_receipt" || credited?.type === "sales_receipt"
+  if (!spot) required("party_id", document.party_id)
+  if (document.type === "purchase_order" && document.party_id) {
+    if (!find(db, "parties", String(document.party_id))?.is_supplier) {
+      problems.push({ field: "party_id", message: "isn't a supplier" })
+    }
+  }
+  if (spot && document.is_exempt && !document.party_id) {
+    problems.push({ field: "is_exempt", message: "needs a customer" })
+  }
   required("issue_date", document.issue_date)
   if (!lines.length) problems.push({ field: "lines", message: "needs at least one line" })
   const charged = invoiceTaxes(db, headerOf(document))
@@ -742,11 +762,6 @@ function issueProblems(db: Database, document: Row) {
     )
     if (taken) problems.push({ field: "number", message: `${number} is already used` })
   }
-  const source = document.source_document_id
-    ? find(db, "documents", String(document.source_document_id))
-    : undefined
-  const credited =
-    document.type === "credit_note" && source?.type === "invoice" ? source : undefined
   const quoted = document.type === "invoice" && source?.type === "quote" ? source : undefined
   if (quoted) {
     if (quoted.status !== "issued" && quoted.status !== "accepted") {
@@ -763,7 +778,12 @@ function issueProblems(db: Database, document: Row) {
     if (credited.status !== "issued") {
       problems.push({ field: "source_document_id", message: `is ${credited.status}` })
     }
-    if (document.party_id && document.party_id !== credited.party_id) {
+    if (credited.type === "sales_receipt") {
+      // The receipt's customer, or nobody, as it has.
+      if (document.party_id !== credited.party_id) {
+        problems.push({ field: "party_id", message: "isn't the receipt's customer" })
+      }
+    } else if (document.party_id && document.party_id !== credited.party_id) {
       problems.push({ field: "party_id", message: "isn't the invoice's client" })
     }
     if (document.currency !== credited.currency) {
@@ -799,7 +819,9 @@ function issueProblems(db: Database, document: Row) {
   if (document.due_date && issued && String(document.due_date) < issued) {
     problems.push({ field: "due_date", message: "is before the issue date", level: "warning" })
   }
-  const party = document.is_exempt ? getParty(db, String(document.party_id)) : null
+  problems.push(...stockProblems(db, document.type as DocumentType, lines))
+  const party =
+    document.is_exempt && document.party_id ? getParty(db, String(document.party_id)) : null
   if (
     party &&
     !exemptionsFor(party).some(
@@ -826,8 +848,32 @@ export function checkIssue(db: Database, id: string): Problem[] {
   return problems.map((problem) => ({ level: "error", ...problem }))
 }
 
-/** Fixes a draft as it stands, under today's tax rates, and gives it the next number. */
-export function issueDocument(db: Database, id: string, actor = "local") {
+const isReceipt = (db: Database, id: unknown) =>
+  Boolean(id) && find(db, "documents", String(id))?.type === "sales_receipt"
+
+/**
+ * Fixes a draft as it stands, under today's tax rates, and gives it the next number. A credit note
+ * puts its goods back in stock only if asked. Sales receipts and their credit notes are issued in
+ * sales.ts, with their money.
+ */
+export function issueDocument(
+  db: Database,
+  id: string,
+  actor = "local",
+  { restock = false }: { restock?: boolean } = {}
+) {
+  const document = requireDocument(db, id)
+  if (document.type === "sales_receipt") {
+    check([{ field: "type", message: "is a sales receipt, which is issued by taking payment" }])
+  }
+  if (document.type === "credit_note" && isReceipt(db, document.source_document_id)) {
+    check([{ field: "type", message: "is a sales receipt's credit note, which is issued with its refund" }])
+  }
+  return issueAnyDocument(db, id, restock, actor)
+}
+
+/** `issueDocument` for any type: the money a receipt and its returns need is up to the caller. */
+export function issueAnyDocument(db: Database, id: string, restock: boolean, actor: string) {
   return transaction(db, () => {
     const document = requireIssuable(db, id)
     const { problems, lines, sequence, number } = issueProblems(db, document)
@@ -846,12 +892,9 @@ export function issueDocument(db: Database, id: string, actor = "local") {
       }
     })
 
-    const snapshot = partySnapshot(
-      db,
-      String(document.party_id),
-      header.is_exempt,
-      String(document.issue_date)
-    )
+    const snapshot = document.party_id
+      ? partySnapshot(db, String(document.party_id), header.is_exempt, String(document.issue_date))
+      : null
     update(
       db,
       "documents",
@@ -859,7 +902,7 @@ export function issueDocument(db: Database, id: string, actor = "local") {
       {
         ...columns(totals),
         organization_snapshot: JSON.stringify(organizationSnapshot(db)),
-        party_snapshot: JSON.stringify(snapshot),
+        party_snapshot: snapshot && JSON.stringify(snapshot),
         status: "issued",
         number,
         issued_at: new Date().toISOString(),
@@ -868,6 +911,12 @@ export function issueDocument(db: Database, id: string, actor = "local") {
     )
     const next = Number(sequence!.next_value) + 1
     update(db, "number_sequences", String(sequence!.id), { next_value: next }, actor)
+    // After the status, which is what lets a line move stock.
+    const type = document.type
+    if (type === "invoice" || type === "sales_receipt") sellStock(db, id, actor)
+    if (type === "credit_note" && restock) {
+      returnStock(db, id, document.source_document_id as string | null, actor)
+    }
     addEvent(db, document, "issued", { number, total: totals.total }, actor)
     return number
   })
@@ -898,9 +947,20 @@ function move(
          WHERE source_document_id = ? AND type = 'credit_note' AND status = 'issued'`,
         [id]
       )
-      if (document.type === "invoice" && note) {
-        const message = `${note.number} was made from this invoice and must be voided first`
+      if ((document.type === "invoice" || document.type === "sales_receipt") && note) {
+        const from = document.type === "invoice" ? "invoice" : "receipt"
+        const message = `${note.number} was made from this ${from} and must be voided first`
         check([{ field: "credit_notes", message }])
+      }
+      const received = row(
+        db,
+        `SELECT 1 FROM document_lines l JOIN stock_movements m ON m.document_line_id = l.id
+         WHERE l.document_id = ? AND m.reason = 'receipt'
+           AND NOT EXISTS (SELECT 1 FROM stock_movements v WHERE v.reverses_movement_id = m.id)`,
+        [id]
+      )
+      if (document.type === "purchase_order" && received) {
+        check([{ field: "received", message: "goods must be undone before the order is voided" }])
       }
     }
     if ((to === "void" || to === "declined") && document.type === "quote") {
@@ -922,13 +982,22 @@ function move(
     // After the status, which is what lets an issued invoice's work go.
     if (to === "void") {
       for (const line of storedLines(db, id)) freeWork(db, String(line.id), actor)
+      reverseStock(db, id, actor)
     }
     addEvent(db, document, event, null, actor)
   })
 }
 
-export const voidDocument = (db: Database, id: string, actor = "local") =>
+/** `voidDocument` for any type: a receipt's payment has to be reversed first. */
+export const voidAnyDocument = (db: Database, id: string, actor: string) =>
   move(db, id, "void", "voided_at", "voided", actor)
+
+export function voidDocument(db: Database, id: string, actor = "local") {
+  if (requireDocument(db, id).type === "sales_receipt") {
+    check([{ field: "type", message: "is a sales receipt, which is voided with its payment" }])
+  }
+  voidAnyDocument(db, id, actor)
+}
 
 export const acceptQuote = (db: Database, id: string, actor = "local") =>
   move(db, id, "accepted", "accepted_at", "accepted", actor)
@@ -1124,24 +1193,24 @@ export function newInvoice(
   }
 }
 
-/** A credit note for all of an issued invoice, to trim as needed. Not saved. */
+/** A credit note for all of an issued invoice or sales receipt, to trim as needed. Not saved. */
 export function newCreditNote(
   db: Database,
-  { invoice_id, today }: { invoice_id: string; today: string }
+  { document_id, today }: { document_id: string; today: string }
 ): DocumentDraft {
-  const invoice = getDocument(db, invoice_id)
-  if (!invoice) throw new Error(`No document ${invoice_id}`)
-  if (invoice.type !== "invoice") {
-    throw new ValidationError([{ field: "invoice_id", message: "isn't an invoice" }])
+  const source = getDocument(db, document_id)
+  if (!source) throw new Error(`No document ${document_id}`)
+  if (source.type !== "invoice" && source.type !== "sales_receipt") {
+    throw new ValidationError([{ field: "document_id", message: "isn't an invoice or sales receipt" }])
   }
-  if (invoice.status !== "issued") {
-    throw new ValidationError([{ field: "invoice_id", message: `is ${invoice.status}` }])
+  if (source.status !== "issued") {
+    throw new ValidationError([{ field: "document_id", message: `is ${source.status}` }])
   }
-  const { party_id, currency, exchange_rate, discount, is_exempt, lines } = draftOf(invoice)
+  const { party_id, currency, exchange_rate, discount, is_exempt, lines } = draftOf(source)
   return {
     type: "credit_note",
     party_id,
-    source_document_id: invoice_id,
+    source_document_id: document_id,
     issue_date: today,
     currency,
     exchange_rate,
@@ -1151,7 +1220,10 @@ export function newCreditNote(
   }
 }
 
-/** How much of an invoice can still be credited: its total less its other issued credit notes. */
+/**
+ * How much of an invoice or sales receipt can still be credited: its total less its other issued
+ * credit notes.
+ */
 export function creditable(db: Database, invoice_id: string, except?: string) {
   const found = row<{ left: number }>(
     db,
@@ -1189,7 +1261,8 @@ export function copyDocument(db: Database, id: string, today: string, actor = "l
   const source = getDocument(db, id)
   if (!source) throw new Error(`No document ${id}`)
   const draft = draftOf(source)
-  const due = source.type === "invoice" || source.due_date
+  // A purchase order's date is when it should arrive, which is agreed for each order.
+  const due = source.type !== "purchase_order" && (source.type === "invoice" || source.due_date)
   const validFor =
     source.expires_on && source.issue_date
       ? (Date.parse(source.expires_on) - Date.parse(source.issue_date)) / 86_400_000

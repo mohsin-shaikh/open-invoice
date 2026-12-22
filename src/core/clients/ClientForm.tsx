@@ -1,6 +1,6 @@
 import { Button } from "@ui-sdk/react/button"
 import { Checkbox, CheckboxIndicator } from "@ui-sdk/react/checkbox"
-import { Field, FieldLabel } from "@ui-sdk/react/field"
+import { Field, FieldError, FieldLabel } from "@ui-sdk/react/field"
 import { Radio, RadioGroup, RadioIndicator } from "@ui-sdk/react/radio"
 import { toast } from "@ui-sdk/react/toast"
 import { useEffect, useState } from "react"
@@ -37,9 +37,9 @@ import {
   primaryKey,
   type ClientValues,
 } from "./clientValues"
+import { ROLES, type Role } from "./roles"
 
 const LABELS = {
-  name: "Client name",
   terms_days: "Payment terms",
   "contacts[].name": "Contact {n} name",
   "exemptions[].state": "Exemption {n} state",
@@ -50,23 +50,50 @@ const termsQuery = settingQuery("terms_days")
 
 const focus = (id: string) => document.getElementById(id)?.focus()
 
-function ClientForm({ party }: { party?: PartyDetails }) {
+function Choice({
+  label,
+  id,
+  error,
+  checked,
+  onChange,
+}: {
+  label: string
+  id?: string
+  error?: string
+  checked: boolean
+  onChange: (checked: boolean) => void
+}) {
+  return (
+    <Field className="nx-check" invalid={error ? true : undefined}>
+      <Checkbox id={id} checked={checked} onCheckedChange={(next) => onChange(next === true)}>
+        <CheckboxIndicator />
+      </Checkbox>
+      <FieldLabel>{label}</FieldLabel>
+      {error && <FieldError match>{error}</FieldError>}
+    </Field>
+  )
+}
+
+function PartyForm({ role, party }: { role: Role; party?: PartyDetails }) {
+  const { noun, title, path } = ROLES[role]
+  const other = ROLES[role === "client" ? "supplier" : "client"]
+  const labels = { ...LABELS, name: `${title} name`, [other.flag]: `Also a ${other.noun}` }
   const store = useStore()
   const navigate = useNavigate()
   const organization = useRead(organizationQuery)
   const taxes = useRead(allTaxes)
   const terms = useRead(termsQuery)
-  const [initial] = useState(() => clientValues(party))
+  const [initial] = useState(() => clientValues(party, role))
   const [values, setValues] = useState(initial)
   const [errors, setErrors] = useState<FormError[]>([])
   const [saving, setSaving] = useState(false)
   const [savedId, setSavedId] = useState<string>()
   const dirty = JSON.stringify(values) !== JSON.stringify(initial)
-  const guard = useLeaveGuard(dirty && !savedId, values.name.trim() || "this client")
+  const guard = useLeaveGuard(dirty && !savedId, values.name.trim() || `this ${noun}`)
 
   useEffect(() => {
-    if (savedId) void navigate(href(`clients/${savedId}`))
-  }, [savedId, navigate])
+    if (savedId) void navigate(href(`${path}/${savedId}`))
+  }, [savedId, path, navigate])
 
   const set = <K extends keyof ClientValues>(key: K, value: ClientValues[K]) =>
     setValues((current) => ({ ...current, [key]: value }))
@@ -104,7 +131,7 @@ function ClientForm({ party }: { party?: PartyDetails }) {
   const save = async () => {
     const problems = clientProblems(values)
     if (problems.length) {
-      setErrors(showProblems(new ValidationError(problems), LABELS))
+      setErrors(showProblems(new ValidationError(problems), labels))
       return
     }
     setSaving(true)
@@ -115,7 +142,7 @@ function ClientForm({ party }: { party?: PartyDetails }) {
       toast(party ? `Saved ${values.name.trim()}` : `Added ${values.name.trim()}`)
       setSavedId(id)
     } catch (error) {
-      setErrors(showProblems(error, LABELS))
+      setErrors(showProblems(error, labels))
       setSaving(false)
     }
   }
@@ -132,15 +159,15 @@ function ClientForm({ party }: { party?: PartyDetails }) {
   return (
     <>
       <FormPage
-        title={party ? `Edit ${party.name}` : "New client"}
+        title={party ? `Edit ${party.name}` : `New ${noun}`}
         saving={saving}
         errors={errors}
         onSubmit={() => void save()}
-        onCancel={() => void navigate(href(party ? `clients/${party.id}` : "clients"))}
+        onCancel={() => void navigate(href(party ? `${path}/${party.id}` : path))}
       >
-        <FormSection title="Client">
+        <FormSection title={title}>
           <TextField
-            label="Client name"
+            label={`${title} name`}
             id={fieldId("name")}
             error={error("name")}
             autoComplete="off"
@@ -149,50 +176,61 @@ function ClientForm({ party }: { party?: PartyDetails }) {
           />
           <FieldRow>
             <TextField
-              label="Client email"
+              label={`${title} email`}
               type="email"
               autoComplete="off"
               value={values.email}
               onValueChange={(value) => set("email", value)}
             />
             <TextField
-              label="Client phone"
+              label={`${title} phone`}
               type="tel"
               autoComplete="off"
               value={values.phone}
               onValueChange={(value) => set("phone", value)}
             />
           </FieldRow>
+          <Choice
+            label={`Also a ${other.noun}`}
+            id={fieldId(other.flag)}
+            error={error(other.flag)}
+            checked={values[other.flag]}
+            onChange={(checked) => set(other.flag, checked)}
+          />
         </FormSection>
 
-        <FormSection title="Invoicing">
+        <FormSection title={values.is_client ? "Invoicing" : "Purchasing"}>
           <FieldRow>
             <CurrencySelect
               value={values.currency}
               defaultOption={`Default (${organization?.default_currency ?? "USD"})`}
               onValueChange={(value) => set("currency", value)}
             />
-            <TextField
-              label="Payment terms (days)"
-              id={fieldId("terms_days")}
-              error={error("terms_days")}
-              inputMode="numeric"
-              autoComplete="off"
-              placeholder={`Default (${terms ?? 30})`}
-              value={values.terms}
-              onValueChange={(value) => set("terms", value)}
-            />
-            <SelectField
-              label="Default tax"
-              value={values.tax}
-              onValueChange={(value) => set("tax", value)}
-              options={[
-                { value: "", label: "No default" },
-                ...(taxes ?? [])
-                  .filter((tax) => !tax.archived_at || tax.id === values.tax)
-                  .map((tax) => ({ value: tax.id, label: tax.name })),
-              ]}
-            />
+            {values.is_client && (
+              <>
+                <TextField
+                  label="Payment terms (days)"
+                  id={fieldId("terms_days")}
+                  error={error("terms_days")}
+                  inputMode="numeric"
+                  autoComplete="off"
+                  placeholder={`Default (${terms ?? 30})`}
+                  value={values.terms}
+                  onValueChange={(value) => set("terms", value)}
+                />
+                <SelectField
+                  label="Default tax"
+                  value={values.tax}
+                  onValueChange={(value) => set("tax", value)}
+                  options={[
+                    { value: "", label: "No default" },
+                    ...(taxes ?? [])
+                      .filter((tax) => !tax.archived_at || tax.id === values.tax)
+                      .map((tax) => ({ value: tax.id, label: tax.name })),
+                  ]}
+                />
+              </>
+            )}
           </FieldRow>
           <TextAreaField
             label="Notes"
@@ -200,6 +238,13 @@ function ClientForm({ party }: { party?: PartyDetails }) {
             value={values.notes}
             onValueChange={(value) => set("notes", value)}
           />
+          {values.is_supplier && (
+            <Choice
+              label="1099 contractor"
+              checked={values.contractor}
+              onChange={(checked) => set("contractor", checked)}
+            />
+          )}
         </FormSection>
 
         <FormSection title="Contacts">
@@ -278,87 +323,94 @@ function ClientForm({ party }: { party?: PartyDetails }) {
             value={values.billing}
             onChange={(value) => set("billing", value)}
           />
-          <Field className="nx-check">
-            <Checkbox
-              checked={values.sameAsBilling}
-              onCheckedChange={(checked) => set("sameAsBilling", checked === true)}
-            >
-              <CheckboxIndicator />
-            </Checkbox>
-            <FieldLabel>Ship to the billing address</FieldLabel>
-          </Field>
-          {!values.sameAsBilling && (
-            <AddressFields
-              legend="Ship-to address"
-              prefix="Ship-to"
-              idPrefix="shipping"
-              value={values.shipping}
-              onChange={(value) => set("shipping", value)}
-            />
+          {values.is_client && (
+            <>
+              <Choice
+                label="Ship to the billing address"
+                checked={values.sameAsBilling}
+                onChange={(checked) => set("sameAsBilling", checked)}
+              />
+              {!values.sameAsBilling && (
+                <AddressFields
+                  legend="Ship-to address"
+                  prefix="Ship-to"
+                  idPrefix="shipping"
+                  value={values.shipping}
+                  onChange={(value) => set("shipping", value)}
+                />
+              )}
+            </>
           )}
         </FormSection>
 
-        <FormSection
-          title="Tax exemptions"
-          description="For a client you don't charge sales tax, with the certificate they gave you."
-        >
-          {values.exemptions.map((exemption, i) => {
-            const n = i + 1
-            return (
-              <div className="nx-row-group" key={exemption.key}>
-                <FieldRow>
-                  <SelectField
-                    label={`Exemption ${n} state`}
-                    id={fieldId(`exemptions[${i}].state`)}
-                    error={error(`exemptions[${i}].state`)}
-                    value={exemption.state}
-                    options={exemptState(exemption.state)}
-                    onValueChange={(state) => setRow("exemptions", i, { state })}
-                  />
-                  <TextField
-                    label={`Exemption ${n} certificate number`}
-                    autoComplete="off"
-                    value={exemption.certificate_number}
-                    onValueChange={(certificate_number) =>
-                      setRow("exemptions", i, { certificate_number })
-                    }
-                  />
-                  <DateField
-                    label={`Exemption ${n} expiry date`}
-                    value={exemption.expires_on}
-                    onValueChange={(expires_on) => setRow("exemptions", i, { expires_on })}
-                  />
-                </FieldRow>
-                <Button id={`remove-exemptions-${i}`} onClick={() => remove("exemptions", i)}>
-                  Remove exemption {n}
-                </Button>
-              </div>
-            )
-          })}
-          <Button
-            id="add-exemptions"
-            className="nx-add"
-            onClick={() => add("exemptions", (i) => fieldId(`exemptions[${i}].state`))}
+        {values.is_client && (
+          <FormSection
+            title="Tax exemptions"
+            description="For a client you don't charge sales tax, with the certificate they gave you."
           >
-            Add exemption
-          </Button>
-        </FormSection>
+            {values.exemptions.map((exemption, i) => {
+              const n = i + 1
+              return (
+                <div className="nx-row-group" key={exemption.key}>
+                  <FieldRow>
+                    <SelectField
+                      label={`Exemption ${n} state`}
+                      id={fieldId(`exemptions[${i}].state`)}
+                      error={error(`exemptions[${i}].state`)}
+                      value={exemption.state}
+                      options={exemptState(exemption.state)}
+                      onValueChange={(state) => setRow("exemptions", i, { state })}
+                    />
+                    <TextField
+                      label={`Exemption ${n} certificate number`}
+                      autoComplete="off"
+                      value={exemption.certificate_number}
+                      onValueChange={(certificate_number) =>
+                        setRow("exemptions", i, { certificate_number })
+                      }
+                    />
+                    <DateField
+                      label={`Exemption ${n} expiry date`}
+                      value={exemption.expires_on}
+                      onValueChange={(expires_on) => setRow("exemptions", i, { expires_on })}
+                    />
+                  </FieldRow>
+                  <Button id={`remove-exemptions-${i}`} onClick={() => remove("exemptions", i)}>
+                    Remove exemption {n}
+                  </Button>
+                </div>
+              )
+            })}
+            <Button
+              id="add-exemptions"
+              className="nx-add"
+              onClick={() => add("exemptions", (i) => fieldId(`exemptions[${i}].state`))}
+            >
+              Add exemption
+            </Button>
+          </FormSection>
+        )}
       </FormPage>
       {guard.dialog}
     </>
   )
 }
 
-export function NewClientPage() {
-  return <ClientForm />
-}
+export const NewClientPage = () => <PartyForm key="client" role="client" />
 
-export function EditClientPage() {
+export const NewSupplierPage = () => <PartyForm key="supplier" role="supplier" />
+
+function EditParty({ role }: { role: Role }) {
+  const { title, list, path, flag } = ROLES[role]
   const { id = "" } = useParams()
   const party = useRead(partyQuery(id))
   if (party === undefined) return null
-  if (!party?.is_client) {
-    return <RecordNotFound title="Client not found" list="Clients" path="clients" />
+  if (!party?.[flag]) {
+    return <RecordNotFound title={`${title} not found`} list={list} path={path} />
   }
-  return <ClientForm key={party.id} party={party} />
+  return <PartyForm key={`${role} ${party.id}`} role={role} party={party} />
 }
+
+export const EditClientPage = () => <EditParty role="client" />
+
+export const EditSupplierPage = () => <EditParty role="supplier" />

@@ -288,6 +288,8 @@ test("a failure partway through issuing changes nothing, so numbers have no gaps
 test("each type has its own numbers and lifecycle", async () => {
   const set = await books()
   const { db } = set
+  // A purchase order goes to a supplier.
+  saveParty(db, { id: set.client, is_supplier: true })
   const issue = (type: DocumentDraft["type"]) => {
     const draft = draftOf(set, { type })
     saveDraft(db, draft)

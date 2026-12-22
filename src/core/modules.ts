@@ -6,9 +6,20 @@ export const basePath = "/next"
 export type ModuleId = "quotes" | "recurring" | "expenses" | "time" | "stock"
 
 export type NavItem = {
-  id: ModuleId | "home" | "invoices" | "payments" | "clients" | "items" | "reports" | "settings"
+  id:
+    | ModuleId
+    | "sales-receipts"
+    | "home"
+    | "invoices"
+    | "payments"
+    | "clients"
+    | "items"
+    | "reports"
+    | "settings"
   label: string
   path: string
+  /** Other pages under this entry, which mark it current too. */
+  also?: readonly string[]
 }
 
 export type AppModule = {
@@ -44,6 +55,7 @@ export const coreNav: readonly NavItem[] = [
 const sidebarOrder: readonly NavItem["id"][] = [
   "home",
   "invoices",
+  "sales-receipts",
   "payments",
   "quotes",
   "recurring",

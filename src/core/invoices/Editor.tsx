@@ -13,8 +13,10 @@ import {
   quoteAmounts,
   type DocumentDraft,
 } from "../../db/repos/documents"
+import { getItem } from "../../db/repos/items"
 import { applyCredit } from "../../db/repos/payments"
-import { formatNumber, listSequences, modulesQuery } from "../../db/repos/settings"
+import { issueReceipt, issueReturn } from "../../db/repos/sales"
+import { formatNumber, getSetting, listSequences, modulesQuery } from "../../db/repos/settings"
 import type { Query } from "../../db/store"
 import { DateField, TextField, useLeaveGuard } from "../fields"
 import { FieldRow } from "../FormPage"
@@ -27,7 +29,7 @@ import { clientDefaults, follow } from "./defaults"
 import { DOCUMENT_FIELDS } from "./draft"
 import { DraftForm, type FollowClient } from "./DraftForm"
 import { findField } from "./findField"
-import { IssueDialog, type Review } from "./IssueDialog"
+import { IssueDialog, type IssueChoices, type Review } from "./IssueDialog"
 import { kindOf } from "./kinds"
 import { createSaver, type SaveState } from "./saver"
 import { ordered, useDraft } from "./useDraft"
@@ -62,12 +64,14 @@ function SourceFacts({
   const modules = useRead(modulesQuery)
   if (!source || !modules) return null
   const isCredit = type === "credit_note"
-  const linked = isCredit || modules.includes("quotes")
+  // Sales receipts and quotes have pages only while their module is on.
+  const module = source.type === "quote" ? "quotes" : source.type === "sales_receipt" ? "stock" : null
+  const linked = !module || modules.includes(module)
   return (
     <dl className="nx-issue-facts">
       <div>
-        <dt>Client</dt>
-        <dd>{source.party_name}</dd>
+        <dt>{source.type === "sales_receipt" ? "Customer" : "Client"}</dt>
+        <dd>{source.party_name ?? "No customer"}</dd>
       </div>
       <div>
         <dt>Currency</dt>
@@ -133,7 +137,7 @@ const gone = (noun: string) => ({
 /** An invoice's due date follows its client's terms, unless it was set by hand. */
 const followDue: FollowClient = (db, draft, { from, to }, touched) => {
   const on = draft.issue_date || today()
-  const due = (client: string | null) => clientDefaults(db, client, on).due_date
+  const due = (client: string | null) => clientDefaults(db, draft.type, client, on).due_date
   return { due_date: follow(touched, "due_date", draft.due_date, due(from), due(to)) }
 }
 
@@ -155,6 +159,8 @@ export function Editor({
   const kind = kindOf(type)
   const isCredit = type === "credit_note"
   const isQuote = type === "quote"
+  const isReceipt = type === "sales_receipt"
+  const isOrder = type === "purchase_order"
   // Made from a credit note's invoice or an invoice's quote, whose client and currency it keeps.
   const source = sourceId && !isQuote ? sourceId : null
   const [saver] = useState(() => {
@@ -167,6 +173,9 @@ export function Editor({
   // The last whole issue date: retyping one passes through none.
   const lastIssued = useRef(initial.issue_date)
   const [review, setReview] = useState<Review | null>(null)
+  const issuing = useRef(false)
+  // A credit note's page is reached from what it credits, which can be a sales receipt.
+  const credited = useRead(documentQuery((isCredit && sourceId) || ""))
 
   useEffect(() => {
     saver.resume()
@@ -211,11 +220,11 @@ export function Editor({
       set({ expires_on: addDays(expires_on, moved) })
       return
     }
-    if (touched.has("due_date")) return
+    if (type !== "invoice" || touched.has("due_date")) return
     const party = latest().party_id ?? null
     const [was, next] = await ask((db) => [
-      clientDefaults(db, party, before).due_date,
-      clientDefaults(db, party, issue_date).due_date,
+      clientDefaults(db, type, party, before).due_date,
+      clientDefaults(db, type, party, issue_date).due_date,
     ])
     if (latest().due_date === was) set({ due_date: next })
   }
@@ -233,37 +242,64 @@ export function Editor({
         const sequence = listSequences(db).find((s) => s.document_type === type)!
         const { prefix, next_value, min_digits } = sequence
         const number = formatNumber(prefix, next_value, min_digits)
-        const invoice = isCredit && sourceId ? getDocument(db, sourceId) : null
-        const source = invoice && { number: invoice.number!, balance: invoice.balance }
-        return { document, problems: checkIssue(db, saver.id), number, source }
+        const from = isCredit && sourceId ? getDocument(db, sourceId) : null
+        const source = from && { type: from.type, number: from.number!, balance: from.balance }
+        const tracked =
+          isCredit &&
+          document.lines.some((line) => {
+            if (line.kind === "shipping" || !line.item_id || !Number(line.quantity)) return false
+            const item = getItem(db, line.item_id)
+            return item?.type === "product" && item.tracks_stock
+          })
+        const stockOn = getSetting(db, "modules").includes("stock")
+        const problems = checkIssue(db, saver.id)
+        return { document, problems, number, source, tracked, stockOn }
       }),
     )
   }
 
-  const issue = async (apply: boolean) => {
-    if (!(await saver.flush())) return
+  const issue = async ({ apply, restock, method, reference }: IssueChoices) => {
+    // One go at a time: a second click mustn't take the payment again.
+    if (issuing.current) return
+    issuing.current = true
+    if (!(await saver.flush())) {
+      issuing.current = false
+      return
+    }
     saver.stop()
     try {
-      // One write, so a note is never left issued when applying it fails.
-      const number = await store.write((db, actor) => {
-        const issued = issueDocument(db, saver.id, actor)
+      // One write, so nothing is left issued when the money that goes with it fails.
+      const { number, said } = await store.write((db, actor) => {
+        const { total, issue_date } = getDocument(db, saver.id)!
+        if (isReceipt) {
+          const number = issueReceipt(db, saver.id, { method, reference }, actor)
+          return { number, said: total > 0 ? "Took payment for" : "Issued" }
+        }
+        if (isCredit && sourceId && getDocument(db, sourceId)?.type === "sales_receipt") {
+          const refund = { method, reference, paid_on: issue_date! }
+          return { number: issueReturn(db, saver.id, { restock, refund }, actor), said: "Issued" }
+        }
+        const number = issueDocument(db, saver.id, actor, { restock })
         if (apply && sourceId) {
-          const { total } = getDocument(db, saver.id)!
-          const amount = Math.min(total, getDocument(db, sourceId)!.balance)
+          const issued = getDocument(db, saver.id)!
+          const amount = Math.min(issued.total, getDocument(db, sourceId)!.balance)
           if (amount > 0) {
             const source = { kind: "credit_note" as const, id: saver.id }
             applyCredit(db, source, [{ document_id: sourceId, amount }], actor)
           }
         }
-        return issued
+        return { number, said: isOrder ? "Ordered" : "Issued" }
       })
-      toast(`Issued ${number}`)
+      toast(`${said} ${number}`)
       void navigate(href(`${kind.path}/${saver.id}`))
     } catch (error) {
       saver.resume()
+      issuing.current = false
       console.error(error)
       toast(
-        error instanceof ValidationError ? "It can't be issued yet" : `Couldn't issue the ${kind.noun}`,
+        error instanceof ValidationError
+          ? "It can't be issued yet"
+          : `Couldn't issue the ${kind.noun}`,
       )
       if (error instanceof ValidationError) void openIssue()
     }
@@ -348,7 +384,7 @@ export function Editor({
                     ? `${kind.path}/${saver.id}`
                     : // A new credit note was started from its invoice.
                       sourceId && isCredit
-                      ? `invoices/${sourceId}`
+                      ? `${kindOf(credited?.type ?? "invoice").path}/${sourceId}`
                       : kind.path,
                 )}
               />
@@ -357,7 +393,7 @@ export function Editor({
             {saver.created || saver.dirty ? "Done" : "Cancel"}
           </Button>
           <Button id="nx-issue-button" data-variant="solid" onClick={() => void openIssue()}>
-            Issue…
+            {isReceipt ? "Take payment…" : isOrder ? "Order…" : "Issue…"}
           </Button>
         </div>
       </div>
@@ -382,21 +418,22 @@ export function Editor({
           ) : undefined
         }
         dates={
-          isCredit ? (
+          isCredit || isReceipt ? (
             issueDate
           ) : (
             <FieldRow>
               {issueDate}
               {isQuote
                 ? secondDate("expires_on", "Valid until")
-                : secondDate("due_date", "Due date")}
+                : secondDate("due_date", isOrder ? "Deliver by" : "Due date")}
             </FieldRow>
           )
         }
         reference={
-          type === "invoice" ? (
+          type === "invoice" || isOrder ? (
             <TextField
-              label="PO number"
+              // The paper calls it that on a purchase order.
+              label={isOrder ? "Reference" : "PO number"}
               autoComplete="off"
               value={draft.po_number ?? ""}
               onValueChange={(po_number) => set({ po_number })}
@@ -408,7 +445,7 @@ export function Editor({
       <IssueDialog
         review={review}
         onClose={() => setReview(null)}
-        onIssue={(apply) => void issue(apply)}
+        onIssue={(choices) => void issue(choices)}
       />
       {guard.dialog}
     </div>

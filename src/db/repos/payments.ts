@@ -54,8 +54,11 @@ export type DocumentPayment = Payment & {
 }
 
 export type PaymentListItem = Omit<Payment, "reverses_payment_id"> & {
-  party_id: string
-  party_name: string
+  /** Null on a sales receipt's payment or refund without a customer, as is the name. */
+  party_id: string | null
+  party_name: string | null
+  /** The sales receipt it paid for, and belongs to. */
+  receipt_id: string | null
   refunds_payment_id: string | null
   applied: number
   refunded: number
@@ -111,6 +114,20 @@ const balanceOf = (db: Database, documentId: unknown) =>
 
 const isReversed = (db: Database, id: string) =>
   Boolean(row(db, "SELECT 1 FROM payments WHERE reverses_payment_id = ?", [id]))
+
+const RECEIPT_OF = `SELECT a.document_id FROM payment_allocations a JOIN documents d ON d.id = a.document_id
+  WHERE d.type = 'sales_receipt' AND a.payment_id =`
+
+/** The SQL for a credit note, as `alias`, that gives back a sales receipt. */
+export const receiptNote = (alias: string) =>
+  `EXISTS (SELECT 1 FROM documents s WHERE s.id = ${alias}.source_document_id AND s.type = 'sales_receipt')`
+
+const isReceiptPayment = (db: Database, id: string) => Boolean(row(db, `${RECEIPT_OF} ?`, [id]))
+
+/** The SQL for money that came from, or went back for, a sales receipt, as `alias` in payments. */
+export const receiptMoney = (alias: string) =>
+  `EXISTS (SELECT 1 FROM payment_allocations a JOIN documents d ON d.id = a.document_id
+     WHERE a.payment_id = ${alias}.id AND (d.type = 'sales_receipt' OR ${receiptNote("d")}))`
 
 // An event on the client, for what touches no document.
 const clientOnly = (party_id: unknown) => ({ id: null, party_id }) as Row
@@ -177,7 +194,12 @@ function checkAllocations(
 }
 
 /** Writes a checked payment with its allocations and events. */
-function addPayment(db: Database, input: ReceiveInput, documents: Row[], actor: string) {
+function addPayment(
+  db: Database,
+  input: Omit<ReceiveInput, "party_id"> & { party_id: string | null },
+  documents: Row[],
+  actor: string
+) {
   const { allocations, party_id, currency, amount, paid_on, method, reference, notes } = input
   const values = { kind: "payment", party_id, currency, amount, paid_on, method, reference, notes }
   const id = insertPayment(db, values, actor)
@@ -240,6 +262,27 @@ export function recordPayment(db: Database, input: PaymentInput, actor = "local"
   })
 }
 
+/** A sales receipt's payment, for its whole total on the day of the sale. */
+export function payReceipt(
+  db: Database,
+  receipt_id: string,
+  { method, reference }: Pick<MoneyMoved, "method" | "reference">,
+  actor: string
+) {
+  const receipt = find(db, "documents", receipt_id)!
+  const amount = Number(receipt.total)
+  const input = {
+    party_id: receipt.party_id as string | null,
+    currency: String(receipt.currency),
+    amount,
+    paid_on: String(receipt.issue_date),
+    method,
+    reference,
+    allocations: [{ document_id: receipt_id, amount }],
+  }
+  return addPayment(db, input, [receipt], actor)
+}
+
 /** The source as stored, refused unless it can still be used. */
 function requireSource(db: Database, { kind, id }: CreditSource) {
   const refuse = (message: string): never => {
@@ -249,6 +292,7 @@ function requireSource(db: Database, { kind, id }: CreditSource) {
     const payment = find(db, "payments", id)
     if (payment?.kind !== "payment") return refuse("isn't a payment")
     if (isReversed(db, id)) refuse("is reversed")
+    if (isReceiptPayment(db, id)) refuse("is a sales receipt's payment: void the receipt instead")
     const found = row(db, "SELECT remaining FROM payment_balances WHERE payment_id = ?", [id])!
     const { party_id, currency } = payment
     const from = { payment_id: id }
@@ -286,6 +330,9 @@ export function applyCredit(
 ) {
   transaction(db, () => {
     const found = requireSource(db, source)
+    if (found.note && row(db, `SELECT 1 FROM documents n WHERE n.id = ? AND ${receiptNote("n")}`, [source.id])) {
+      check([{ field: "source", message: "is a sales receipt's credit note, which can only be refunded" }])
+    }
     const problems: ProblemInput[] = []
     if (!allocations.length) problems.push({ field: "allocations", message: "is empty" })
     const documents = checkAllocations(db, allocations, found, found.remaining, problems)
@@ -371,39 +418,56 @@ export function reversePayment(db: Database, id: string, actor = "local") {
       [id]
     )
     if (refund) refuse("has a refund, which must be reversed first")
-
-    const { party_id, amount, currency, method, reference, paid_on } = payment
-    const reversal = insertPayment(
-      db,
-      {
-        kind: "reversal",
-        party_id,
-        amount,
-        currency,
-        method,
-        reference,
-        paid_on,
-        reverses_payment_id: id,
-      },
-      actor
-    )
-    // The net: applications may have been taken off or added since it was recorded.
-    const nets = rows<Allocation>(
-      db,
-      `SELECT document_id, sum(amount) AS amount FROM payment_allocations WHERE payment_id = ?
-       GROUP BY document_id HAVING sum(amount) <> 0`,
-      [id]
-    )
-    const type = payment.kind === "refund" ? "refund_reversed" : "payment_reversed"
-    const event = (target: Row, part: number) =>
-      addEvent(db, target, type, { payment_id: id, amount: part, currency }, actor)
-    for (const net of nets) {
-      allocate(db, { payment_id: reversal }, net.document_id, -net.amount, actor)
-      event(find(db, "documents", net.document_id)!, Math.abs(net.amount))
-    }
-    if (!nets.length) event(clientOnly(party_id), Number(amount))
-    return reversal
+    if (isReceiptPayment(db, id)) refuse("is a sales receipt's payment: void the receipt instead")
+    return reverse(db, payment, actor)
   })
+}
+
+/** Takes back a sales receipt's payment, as part of voiding it. */
+export function reverseReceiptPayment(db: Database, receipt_id: string, actor: string) {
+  const paid = rows(
+    db,
+    `SELECT DISTINCT p.* FROM payment_allocations a JOIN payments p ON p.id = a.payment_id
+     WHERE a.document_id = ? AND p.kind = 'payment'
+       AND NOT EXISTS (SELECT 1 FROM payments r WHERE r.reverses_payment_id = p.id)`,
+    [receipt_id]
+  )
+  for (const payment of paid) reverse(db, payment, actor)
+}
+
+function reverse(db: Database, payment: Row, actor: string) {
+  const id = String(payment.id)
+  const { party_id, amount, currency, method, reference, paid_on } = payment
+  const reversal = insertPayment(
+    db,
+    {
+      kind: "reversal",
+      party_id,
+      amount,
+      currency,
+      method,
+      reference,
+      paid_on,
+      reverses_payment_id: id,
+    },
+    actor
+  )
+  // The net: applications may have been taken off or added since it was recorded.
+  const nets = rows<Allocation>(
+    db,
+    `SELECT document_id, sum(amount) AS amount FROM payment_allocations WHERE payment_id = ?
+     GROUP BY document_id HAVING sum(amount) <> 0`,
+    [id]
+  )
+  const type = payment.kind === "refund" ? "refund_reversed" : "payment_reversed"
+  const event = (target: Row, part: number) =>
+    addEvent(db, target, type, { payment_id: id, amount: part, currency }, actor)
+  for (const net of nets) {
+    allocate(db, { payment_id: reversal }, net.document_id, -net.amount, actor)
+    event(find(db, "documents", net.document_id)!, Math.abs(net.amount))
+  }
+  if (!nets.length) event(clientOnly(party_id), Number(amount))
+  return reversal
 }
 
 /** Splits an amount over open invoices, the oldest due first. */
@@ -457,9 +521,10 @@ function selectPayments(db: Database, where: string, params: string[]) {
     `SELECT p.id, p.kind, p.party_id, c.name AS party_name, p.amount, p.currency, p.method,
        p.reference, p.notes, p.paid_on, p.created_at, p.refunds_payment_id,
        ${reversedColumn} AS reversed, coalesce(b.applied, 0) AS applied,
-       coalesce(b.refunded, 0) AS refunded, coalesce(b.remaining, 0) AS remaining
+       coalesce(b.refunded, 0) AS refunded, coalesce(b.remaining, 0) AS remaining,
+       (${RECEIPT_OF} p.id LIMIT 1) AS receipt_id
      FROM payments p
-     JOIN parties c ON c.id = p.party_id
+     LEFT JOIN parties c ON c.id = p.party_id
      LEFT JOIN payment_balances b ON b.payment_id = p.id
      WHERE p.kind <> 'reversal' AND ${where}
      ORDER BY p.paid_on DESC, p.created_at DESC, p.id`,
@@ -539,17 +604,18 @@ export const listOpenInvoices = (db: Database, partyId: string) =>
     [partyId]
   )
 
-/** Every source with something left. */
+/** Every source of a client's credit with something left. A sales receipt's leaves none. */
 export const CREDIT_SOURCES = `
   SELECT 'payment' AS kind, p.id, p.party_id, NULL AS number, p.paid_on AS date, p.currency,
     p.amount, b.remaining, p.created_at
   FROM payments p JOIN payment_balances b ON b.payment_id = p.id
-  WHERE b.remaining > 0
+  WHERE b.remaining > 0 AND p.party_id IS NOT NULL
   UNION ALL
   SELECT 'credit_note', d.id, d.party_id, d.number, d.issue_date, d.currency, d.total, b.balance,
     d.created_at
   FROM documents d JOIN document_balances b ON b.document_id = d.id
-  WHERE d.type = 'credit_note' AND d.status = 'issued' AND b.balance > 0`
+  WHERE d.type = 'credit_note' AND d.status = 'issued' AND b.balance > 0 AND d.party_id IS NOT NULL
+    AND NOT ${receiptNote("d")}`
 
 export const listClientCredit = (db: Database, partyId: string): ClientCredit[] =>
   rows<Omit<ClientCredit, "source"> & CreditSource>(
