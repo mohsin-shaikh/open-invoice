@@ -3,6 +3,9 @@
   "private": true,
   "version": "0.0.1",
   "type": "module",
+  "workspaces": [
+    "packages/*"
+  ],
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
@@ -13,6 +16,7 @@
     "eval:e2e": "vitest run eval/e2e.test.tsx"
   },
   "dependencies": {
+    "@open-invoice/shared": "*",
     "@ui-sdk/core": "^0.1.0-beta.25",
     "@ui-sdk/react": "^0.1.0-beta.25",
     "react": "^19.3.1",

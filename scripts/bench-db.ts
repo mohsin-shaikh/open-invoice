@@ -1,0 +1,178 @@
+// How the database behaves at 5,000 documents. Run with `node scripts/bench-db.ts`.
+import { registerHooks } from "node:module"
+
+// The shared package imports without extensions, which Node doesn't resolve by itself.
+registerHooks({
+  resolve(specifier, context, next) {
+    try {
+      return next(specifier, context)
+    } catch (error) {
+      if (!specifier.startsWith(".")) throw error
+      return next(`${specifier}.ts`, context)
+    }
+  },
+})
+
+const { default: initSqlJs } = await import("sql.js")
+const { createDatabase, exportDatabase, openDatabase } = await import("../src/db/open.ts")
+const { row, rows, transaction } = await import("../src/db/query.ts")
+const documents = await import("../src/db/repos/documents.ts")
+const { saveItem } = await import("../src/db/repos/items.ts")
+const { saveParty } = await import("../src/db/repos/parties.ts")
+const { seed } = await import("../src/db/repos/settings.ts")
+const { saveTaxGroup, saveTaxRate } = await import("../src/db/repos/taxes.ts")
+
+const ISSUED = 5000
+const DRAFTS = 200
+const AUTOSAVES = 20
+
+const SQL = await initSqlJs()
+const started = performance.now()
+
+function time<T>(label: string, run: () => T, times = 1) {
+  const from = performance.now()
+  let result!: T
+  for (let i = 0; i < times; i++) result = run()
+  const each = (performance.now() - from) / times
+  console.log(`${label.padEnd(24)}${each.toFixed(1).padStart(9)} ms`)
+  return result
+}
+
+const db = createDatabase(SQL)
+const { clients, items, tax } = transaction(db, () => {
+  seed(db, { name: "Acme" })
+  const rates = [
+    saveTaxRate(db, { name: "State", rate: "6.25", jurisdiction: "state" }),
+    saveTaxRate(db, { name: "County", rate: "1.5", jurisdiction: "county" }),
+    saveTaxRate(db, { name: "City", rate: "1.125", jurisdiction: "city" }),
+  ]
+  return {
+    tax: saveTaxGroup(db, { name: "Austin", rate_ids: rates }),
+    clients: Array.from({ length: 300 }, (_, i) =>
+      saveParty(db, {
+        name: `Client ${i}`,
+        is_client: true,
+        email: `ap${i}@example.test`,
+        addresses: [{ kind: "billing", line1: `${i} Main St`, city: "Austin", state: "TX" }],
+      })
+    ),
+    items: Array.from({ length: 200 }, (_, i) =>
+      saveItem(db, {
+        type: "service",
+        name: `Item ${i}`,
+        prices: [{ currency: "USD", unit_price: `${i + 1}.50` }],
+      })
+    ),
+  }
+})
+
+let made = 0
+function newDraft() {
+  const n = made++
+  const day = String((n % 28) + 1).padStart(2, "0")
+  return {
+    id: crypto.randomUUID(),
+    type: "invoice" as const,
+    party_id: clients[n % clients.length],
+    issue_date: `2026-${String((n % 12) + 1).padStart(2, "0")}-${day}`,
+    due_date: "2026-12-31",
+    notes: "Thank you for your business.",
+    // 1 to 7 lines, 4 on average.
+    lines: Array.from({ length: (n % 7) + 1 }, (_, i) => ({
+      id: crypto.randomUUID(),
+      item_id: items[(n + i) % items.length],
+      name: `Item ${(n + i) % items.length}`,
+      quantity: String(i + 1),
+      unit_price: "19.99",
+      tax_group_id: tax,
+    })),
+  }
+}
+
+const mb = (size: number) => `${(size / 1024 / 1024).toFixed(1)} MB`
+const count = (table: string) => Number(row(db, `SELECT count(*) AS n FROM ${table}`)!.n)
+
+function measure() {
+  const bytes = exportDatabase(db)
+  // sql.js has no dbstat table, so the history's share is what the file loses without it.
+  const without = openDatabase(SQL, bytes)
+  without.exec("DROP TABLE changes; VACUUM")
+  const changes = bytes.length - without.export().length
+  without.close()
+  console.log(
+    `${count("documents")} documents, ${count("document_lines")} lines, ${count("changes")} changes`
+  )
+  const share = Math.round((changes / bytes.length) * 100)
+  console.log(`file ${mb(bytes.length)}, of which changes ${mb(changes)} (${share}%)`)
+  return bytes
+}
+
+// The usual sizes and then the stress test, each with drafts for 4% as many documents.
+const drafts: ReturnType<typeof newDraft>[] = []
+let issued = 0
+let bytes!: Uint8Array
+for (const size of [500, 1000, 5000]) {
+  // Committed in batches, as separate writes would be, without one enormous transaction.
+  while (issued < size) {
+    transaction(db, () => {
+      for (let i = 0; i < 500; i++, issued++) {
+        const draft = newDraft()
+        documents.saveDraft(db, draft)
+        documents.issueDocument(db, draft.id)
+      }
+    })
+  }
+  transaction(db, () => {
+    while (drafts.length < (size * DRAFTS) / ISSUED) {
+      const draft = newDraft()
+      drafts.push(draft)
+      for (let save = 1; save <= AUTOSAVES; save++) {
+        draft.lines[0].quantity = String(save)
+        documents.saveDraft(db, draft)
+      }
+    }
+  })
+  bytes = measure()
+  time("export", () => exportDatabase(db), 5)
+  console.log()
+}
+console.log(`built in ${((performance.now() - started) / 1000).toFixed(1)} s\n`)
+
+// The size of a row's values, without SQLite's own overhead or its index entries.
+const rowBytes = rows<{ name: string }>(db, "SELECT name FROM pragma_table_info('changes')")
+  .map(({ name }) => `coalesce(length(CAST(${name} AS BLOB)), 0)`)
+  .join(" + ")
+console.log(
+  `${"table".padEnd(20)}${"operation".padEnd(11)}${"changes".padStart(8)}${"data B".padStart(8)}${"row B".padStart(8)}`
+)
+for (const r of rows(
+  db,
+  `SELECT table_name, operation, count(*) AS n,
+     avg(coalesce(length(CAST(data AS BLOB)), 0)) AS data, avg(${rowBytes}) AS whole
+   FROM changes GROUP BY table_name, operation ORDER BY sum(${rowBytes}) DESC`
+)) {
+  console.log(
+    String(r.table_name).padEnd(20) +
+      String(r.operation).padEnd(11) +
+      String(r.n).padStart(8) +
+      Number(r.data).toFixed(0).padStart(8) +
+      Number(r.whole).toFixed(0).padStart(8)
+  )
+}
+console.log()
+
+time("open", () => openDatabase(SQL, bytes).close(), 5)
+time("list documents", () => documents.listDocuments(db))
+const draft = drafts[0]
+let quantity = AUTOSAVES
+time(
+  "save one draft",
+  () => {
+    draft.lines[0].quantity = String(++quantity)
+    documents.saveDraft(db, draft)
+  },
+  20
+)
+let next = 0
+time("issue one", () => documents.issueDocument(db, drafts[next++].id), 20)
+console.log(`\ntotal ${((performance.now() - started) / 1000).toFixed(1)} s`)

@@ -1,0 +1,188 @@
+import type { Database } from "sql.js"
+import { expect, test } from "vitest"
+import { createDatabase, exportDatabase } from "./open.ts"
+import { recordTables, row, rows, transaction, update } from "./query.ts"
+import { readChanges, replayChanges } from "./replay.ts"
+import { add, draft, issue, loadSql, newDatabase, pay } from "./testing.ts"
+
+function random(seed: number) {
+  return () => {
+    seed = (seed + 0x6d2b79f5) | 0
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+function busyHistory(db: Database, seed: number) {
+  const next = random(seed)
+  const int = (max: number) => Math.floor(next() * max)
+  const pick = <T>(values: T[]) => values[int(values.length)]
+  const ids = (sql: string) => rows<{ id: string }>(db, sql).map(({ id }) => id)
+  const any = (sql: string) => {
+    const id = pick(ids(sql))
+    if (!id) throw new Error("nothing to act on")
+    return id
+  }
+  const drafts = "SELECT id FROM documents WHERE status = 'draft'"
+  const lines = `SELECT l.id FROM document_lines l JOIN documents d ON d.id = l.document_id
+                 WHERE d.status = 'draft'`
+  const clear = (lineId: string) => {
+    db.run("DELETE FROM line_taxes WHERE document_line_id = ?", [lineId])
+    db.run("DELETE FROM document_lines WHERE id = ?", [lineId])
+  }
+  const text = () => pick(["plain", '{"json":true}', "[1,2]", "null", "quo'te \"d\"", "ünï ✓\n", ""])
+
+  const operations: Record<string, () => void> = {
+    party: () => add(db, "parties", { name: text(), is_client: 1, terms_days: pick([null, 30]) }),
+    editParty: () => update(db, "parties", any("SELECT id FROM parties"), { notes: text() }, "sam"),
+    item: () => add(db, "items", { type: "product", name: text(), tracks_stock: int(2) }),
+    setting: () => {
+      const value = JSON.stringify([text(), int(9)])
+      const found = row(db, "SELECT id FROM settings WHERE key = 'modules'")
+      if (found) update(db, "settings", String(found.id), { value })
+      else add(db, "settings", { key: "modules", value })
+    },
+    removeSetting: () => db.run("DELETE FROM settings"),
+    document: () =>
+      draft(db, pick(["invoice", "quote", "credit_note", "sales_receipt", "purchase_order"]), {
+        party_id: pick([null, ...ids("SELECT id FROM parties")]),
+        total: int(1e9),
+        notes: text(),
+      }),
+    line: () => {
+      const line = add(db, "document_lines", {
+        document_id: any(drafts),
+        item_id: pick([null, ...ids("SELECT id FROM items")]),
+        quantity: `${int(50)}.${int(100)}`,
+        name: text(),
+      })
+      add(db, "line_taxes", { document_line_id: line, name: "s", rate: "8.875", amount: int(100) })
+    },
+    editLine: () => update(db, "document_lines", any(lines), { sort_order: int(20) }),
+    moveLine: () => update(db, "document_lines", any(lines), { document_id: any(drafts) }),
+    removeLine: () => clear(any(lines)),
+    removeDraft: () => {
+      const id = any(drafts)
+      for (const line of rows<{ id: string }>(db, "SELECT id FROM document_lines WHERE document_id = ?", [id]))
+        clear(line.id)
+      db.run("DELETE FROM documents WHERE id = ?", [id])
+    },
+    issue: () => issue(db, any(drafts), { party_snapshot: JSON.stringify({ name: text() }) }),
+    finish: () => {
+      const id = any("SELECT id FROM documents WHERE status = 'issued'")
+      const { type } = row(db, "SELECT type FROM documents WHERE id = ?", [id])!
+      const status =
+        type === "quote" ? pick(["accepted", "declined", "void"]) : type === "purchase_order" ? "closed" : "void"
+      update(db, "documents", id, { status })
+    },
+    payment: () => pay(db, any("SELECT id FROM documents WHERE status <> 'draft'"), 1 + int(500)),
+    reversal: () => {
+      any("SELECT id FROM payments")
+      pay(db, any("SELECT id FROM documents WHERE status <> 'draft'"), -1 - int(500), "reversal")
+    },
+    movement: () =>
+      add(db, "stock_movements", {
+        item_id: any("SELECT id FROM items"),
+        quantity: `${pick(["", "-"])}${int(20)}.${int(1000)}`,
+        reason: "adjustment",
+      }),
+    event: () => add(db, "events", { document_id: any("SELECT id FROM documents"), type: text() }),
+    // Rolled back, so neither the row nor its history may survive.
+    abandoned: () => {
+      add(db, "parties", { name: "never", is_client: 1 })
+      throw new Error("abandoned")
+    },
+  }
+
+  const done = new Map<string, number>()
+  const names = Object.keys(operations)
+  for (let i = 0; i < 1200; i++) {
+    const name = pick(names)
+    try {
+      transaction(db, operations[name])
+      done.set(name, (done.get(name) ?? 0) + 1)
+    } catch (error) {
+      const expected = /nothing to act on|abandoned|issued document/
+      if (!expected.test(String(error))) throw error
+    }
+  }
+  expect([...done.keys()].sort()).toEqual(names.filter((name) => name !== "abandoned").sort())
+}
+
+const everything = (db: Database) =>
+  Object.fromEntries(
+    [...recordTables(db), "inbox"].map((table) => [table, rows(db, `SELECT * FROM ${table} ORDER BY 1`)])
+  )
+
+test.each([1, 2, 3])("replaying changes rebuilds the same data (seed %i)", async (seed) => {
+  const db = await newDatabase()
+  busyHistory(db, seed)
+  exportDatabase(db)
+
+  const copy = createDatabase(await loadSql())
+  replayChanges(copy, readChanges(db).reverse())
+  expect(everything(copy)).toEqual(everything(db))
+
+  // The copy's own history was written at other times, and must still say the same.
+  await new Promise((resolve) => setTimeout(resolve, 5))
+  const again = createDatabase(await loadSql())
+  replayChanges(again, readChanges(copy))
+  expect(everything(again)).toEqual(everything(db))
+})
+
+test("values survive being set, emptied and changed", async () => {
+  const db = await newDatabase()
+  const id = draft(db, "invoice", { notes: '{"a":1}', terms: "", total: 0, po_number: "null" })
+  update(db, "documents", id, { notes: null, terms: "[1,2]", total: Number.MAX_SAFE_INTEGER })
+  update(db, "documents", id, { notes: "", terms: null, total: 0, po_number: "0" }, "sam")
+  db.exec("UPDATE documents SET subtotal = 9223372036854775807, updated_at = '2000', revision = revision + 1")
+  db.exec("UPDATE documents SET is_exempt = 1, revision = revision + 1")
+
+  const copy = createDatabase(await loadSql())
+  replayChanges(copy, readChanges(db))
+  // As text, since the large integer doesn't fit a JavaScript number.
+  const exact = (of: Database) =>
+    rows(of, "SELECT *, CAST(subtotal AS TEXT) AS exact FROM documents")
+  expect(exact(copy)).toEqual(exact(db))
+  expect(exact(copy)[0].exact).toBe("9223372036854775807")
+})
+
+test("an update or delete applies only to the revision it was made from", async () => {
+  const db = await newDatabase()
+  const id = add(db, "parties", { name: "a", is_client: 1 })
+  const start = readChanges(db)
+  update(db, "parties", id, { name: "b" })
+  update(db, "parties", id, { name: "c" })
+  db.run("DELETE FROM parties WHERE id = ?", [id])
+  const [second, third, removed] = readChanges(db, start.at(-1)!.seq)
+
+  const copy = createDatabase(await loadSql())
+  replayChanges(copy, start)
+  const before = everything(copy)
+  expect(() => replayChanges(copy, [third])).toThrow(/doesn't follow/)
+  expect(() => replayChanges(copy, [removed])).toThrow(/doesn't follow/)
+  expect(() => replayChanges(copy, [second, { ...second, seq: second.seq + 1 }])).toThrow(/doesn't follow/)
+  expect(everything(copy)).toEqual(before)
+  replayChanges(copy, [second, third, removed])
+  expect(everything(copy)).toEqual(everything(db))
+})
+
+test("reads and applies changes after a point", async () => {
+  const db = await newDatabase()
+  const copy = createDatabase(await loadSql())
+  replayChanges(copy, readChanges(db))
+  const seq = readChanges(db).at(-1)!.seq
+  add(db, "parties", { name: "Globex", is_client: 1 })
+  expect(readChanges(db, seq)).toHaveLength(1)
+  replayChanges(copy, readChanges(db, seq))
+  expect(everything(copy)).toEqual(everything(db))
+})
+
+test("replay is all or nothing", async () => {
+  const db = await newDatabase()
+  const copy = createDatabase(await loadSql())
+  const [first] = readChanges(db)
+  expect(() => replayChanges(copy, [first, { ...first, seq: 2, table_name: "nope" }])).toThrow(/unknown/)
+  expect(rows(copy, "SELECT * FROM organizations")).toEqual([])
+})

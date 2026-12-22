@@ -1,0 +1,176 @@
+import { act, screen, waitFor, within } from "@testing-library/react"
+import { afterEach, expect, test, vi } from "vitest"
+import type { AppModule } from "../core/modules"
+import { saveParty } from "../db/repos/parties"
+import type { Store } from "../db/store"
+import { disk } from "../test/disk"
+import { createDatabase, renderNext } from "./testing"
+
+afterEach(() => vi.restoreAllMocks())
+
+const links = () =>
+  within(screen.getByRole("navigation", { name: "Main" }))
+    .getAllByRole("link")
+    .map((link) => link.textContent)
+
+const heading = (name: string) => screen.findByRole("heading", { level: 1, name })
+
+test("a module switch updates the nav at once and survives a close and reopen", async () => {
+  const { user } = renderNext()
+  await createDatabase(user, "Shop")
+  expect(links()).toEqual(["Home", "Invoices", "Clients", "Items", "Expenses", "Stock", "Reports", "Settings"])
+
+  await user.click(screen.getByRole("link", { name: "Settings" }))
+  await user.click(await screen.findByRole("switch", { name: "Stock" }))
+  await waitFor(() => expect(links()).not.toContain("Stock"))
+  await user.click(screen.getByRole("switch", { name: "Quotes" }))
+  await waitFor(() => expect(links()).toContain("Quotes"))
+
+  await user.click(screen.getByRole("button", { name: "Close file" }))
+  await user.click(await screen.findByRole("button", { name: "Reopen books.db" }))
+  await screen.findByRole("navigation", { name: "Main" })
+  await waitFor(() => expect(links()).toContain("Quotes"))
+  expect(links()).not.toContain("Stock")
+})
+
+test("a page whose module is off says so and links to Settings", async () => {
+  const { user, router } = renderNext("/next/time")
+  await createDatabase(user, "Shop")
+  await heading("Time is off")
+  await user.click(screen.getByRole("link", { name: "Go to Settings" }))
+  expect(router.state.location.pathname).toBe("/next/settings")
+  await user.click(await screen.findByRole("switch", { name: "Time" }))
+  await waitFor(() => expect(links()).toContain("Time"))
+  await user.click(screen.getByRole("link", { name: "Time" }))
+  await heading("No time entries yet")
+})
+
+test.each([
+  ["/next", "Home"],
+  ["/next/reports", "Reports"],
+  ["/next/nothing/here", "Page not found"],
+])("%s shows %s", async (path, title) => {
+  const { user } = renderNext(path)
+  await createDatabase(user)
+  await heading(title)
+})
+
+test("lists show what the repositories saved", async () => {
+  let store!: Store
+  const { user } = renderNext("/next/clients", { onStore: (next) => next && (store = next) })
+  await createDatabase(user)
+  await screen.findByRole("heading", { name: "No clients yet" })
+  await act(() => store.write((db) => saveParty(db, { name: "Globex", is_client: true })))
+  expect(await screen.findByRole("cell", { name: "Globex" })).toBeTruthy()
+})
+
+test("a failed save shows in the footer, keeps the file open, and can be retried", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {})
+  const { user } = renderNext("/next/settings")
+  await createDatabase(user)
+  const file = (await (await import("../storage/dbFile")).openFile("books"))!
+  const write = vi.spyOn(file, "write").mockRejectedValue(new Error("disk full"))
+
+  await user.click(await screen.findByRole("switch", { name: "Stock" }))
+  const footer = () => within(document.querySelector<HTMLElement>(".nx-file")!)
+  await waitFor(() => expect(footer().queryByRole("button", { name: "Retry save" })).toBeTruthy())
+  await user.click(screen.getByRole("button", { name: "Close file" }))
+  expect(await screen.findByText("Couldn't close books.db")).toBeTruthy()
+  expect(screen.getByText(/^Still open/)).toBeTruthy()
+  expect(screen.getByRole("navigation", { name: "Main" })).toBeTruthy()
+
+  write.mockRestore()
+  await user.click(footer().getByRole("button", { name: "Retry save" }))
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Retry save" })).toBeNull())
+  await user.click(screen.getByRole("button", { name: "Close file" }))
+  await screen.findByRole("button", { name: "Reopen books.db" })
+  expect(screen.queryByRole("navigation", { name: "Main" })).toBeNull()
+})
+
+test("a failed save raises one toast, however often it fails again, and retries from it", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {})
+  let store!: Store
+  const { user } = renderNext("/next", { onStore: (next) => next && (store = next) })
+  await createDatabase(user)
+  await act(() => store.flush())
+  const file = (await (await import("../storage/dbFile")).openFile("books"))!
+  const write = vi.spyOn(file, "write").mockRejectedValue(new Error("disk full"))
+  const add = (name: string) =>
+    act(async () => {
+      await store.write((db) => saveParty(db, { name, is_client: true }))
+      await store.flush()
+    })
+  const toasts = () => document.querySelectorAll('[data-slot="toast"]')
+
+  await add("A")
+  await screen.findByText("Couldn't save books.db")
+  await add("B")
+  await user.click(within(toasts()[0] as HTMLElement).getByRole("button", { name: "Retry save" }))
+  expect(toasts()).toHaveLength(1)
+
+  await user.click(screen.getByRole("button", { name: "Close file" }))
+  await screen.findByText("Couldn't close books.db")
+  expect(toasts()).toHaveLength(1)
+  expect(screen.queryByText("Couldn't save books.db")).toBeNull()
+
+  write.mockRestore()
+  await user.click(within(toasts()[0] as HTMLElement).getByRole("button", { name: "Retry save" }))
+  await waitFor(() => expect(toasts()).toHaveLength(0))
+})
+
+async function command(user: ReturnType<typeof renderNext>["user"], name: string) {
+  await user.keyboard("{Control>}k{/Control}")
+  const input = await screen.findByRole("combobox", { name: "Search commands" })
+  await waitFor(() => expect(document.activeElement).toBe(input))
+  await user.click(screen.getByRole("option", { name }))
+}
+
+test("commands go to each visible page and close the file", async () => {
+  const { user, router } = renderNext()
+  await createDatabase(user)
+  await waitFor(() => expect(links()).toContain("Time"))
+  for (const [name, path] of [
+    ["Invoices", "/next/invoices"],
+    ["Quotes", "/next/quotes"],
+    ["Clients", "/next/clients"],
+    ["Home", "/next"],
+  ]) {
+    await command(user, name)
+    await waitFor(() => expect(router.state.location.pathname).toBe(path))
+  }
+  await user.keyboard("{Control>}k{/Control}")
+  await screen.findByRole("combobox", { name: "Search commands" })
+  expect(screen.queryByRole("option", { name: "Stock" })).toBeNull()
+  await user.keyboard("{Escape}")
+
+  await command(user, "Close file")
+  await screen.findByRole("button", { name: "Reopen books.db" })
+  expect(disk.read("books")).toBeTruthy()
+})
+
+test("one broken page leaves the shell usable", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {})
+  const Broken = (): never => {
+    throw new Error("boom")
+  }
+  const broken: AppModule = {
+    id: "stock",
+    name: "Stock",
+    description: "Breaks.",
+    nav: [{ id: "stock", label: "Stock", path: "stock" }],
+    routes: [{ path: "stock", element: <Broken /> }],
+  }
+  const { user } = renderNext("/next/stock", { modules: [broken] })
+  await createDatabase(user, "Shop")
+  await heading("This page hit a problem")
+  await user.click(screen.getByRole("link", { name: "Reports" }))
+  await heading("Reports")
+})
+
+test("coming back to the route finds the file still open", async () => {
+  const first = renderNext()
+  await createDatabase(first.user)
+  first.unmount()
+  renderNext("/next", { books: first.books })
+  expect(screen.getByRole("navigation", { name: "Main" })).toBeTruthy()
+})
