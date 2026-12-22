@@ -1,6 +1,7 @@
 import { act, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, expect, test, vi } from "vitest"
 import type { AppModule } from "../core/modules"
+import { issueDocument, saveDraft } from "../db/repos/documents"
 import { saveParty } from "../db/repos/parties"
 import type { Store } from "../db/store"
 import { disk } from "../test/disk"
@@ -18,7 +19,7 @@ const heading = (name: string) => screen.findByRole("heading", { level: 1, name 
 test("a module switch updates the nav at once and survives a close and reopen", async () => {
   const { user, router } = renderNext()
   await createDatabase(user, "Shop", router)
-  expect(links()).toEqual(["Home", "Invoices", "Clients", "Items", "Expenses", "Stock", "Reports", "Settings"])
+  expect(links()).toEqual(["Home", "Invoices", "Payments", "Clients", "Items", "Expenses", "Stock", "Reports", "Settings"])
 
   await user.click(screen.getByRole("link", { name: "Settings" }))
   await user.click(await screen.findByRole("link", { name: "Modules" }))
@@ -174,4 +175,41 @@ test("coming back to the route finds the file still open", async () => {
   first.unmount()
   renderNext("/next", { books: first.books })
   expect(await screen.findByRole("navigation", { name: "Main" })).toBeTruthy()
+})
+
+test("commands start things and find clients and issued documents as they're typed", async () => {
+  let store: Store | null = null
+  const { user, router } = renderNext("/next", { onStore: (next) => (store = next) })
+  await createDatabase(user, "Services", router)
+  await act(async () => {
+    await store!.write((db) => {
+      const party_id = saveParty(db, { name: "Globex", is_client: true })
+      const lines = [{ id: "found-1", name: "Work", quantity: "1", unit_price: "5" }]
+      saveDraft(db, { id: "found", type: "invoice", party_id, issue_date: "2026-01-01", lines })
+      issueDocument(db, "found")
+    })
+  })
+
+  for (const [name, path] of [
+    ["New invoice", "/next/invoices/new"],
+    ["Record payment", "/next/payments/new"],
+    ["Credit notes", "/next/credit-notes"],
+  ]) {
+    await command(user, name)
+    await waitFor(() => expect(router.state.location.pathname).toBe(path))
+  }
+
+  const type = async (text: string) => {
+    await user.keyboard("{Control>}k{/Control}")
+    const input = await screen.findByRole("combobox", { name: "Search commands" })
+    await waitFor(() => expect(document.activeElement).toBe(input))
+    expect((input as HTMLInputElement).value).toBe("")
+    await user.type(input, text)
+  }
+  await type("inv-0001")
+  await user.click(await screen.findByRole("option", { name: /Invoice INV-0001/ }))
+  await waitFor(() => expect(router.state.location.pathname).toBe("/next/invoices/found"))
+  await type("glob")
+  await user.click(await screen.findByRole("option", { name: /^Globex/ }))
+  await waitFor(() => expect(router.state.location.pathname).toMatch(/^\/next\/clients\//))
 })

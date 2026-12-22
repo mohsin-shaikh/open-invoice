@@ -117,3 +117,29 @@
   align-items: flex-start;
   width: auto;
 }
+
+.nx-placeholders,
+.nx-placeholders dd,
+.nx-reminder-sample,
+.nx-reminder-sample p {
+  margin: 0;
+}
+
+.nx-placeholders div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.5rem;
+}
+
+.nx-reminder-sample {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  border: 1px solid var(--ui-border);
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.nx-reminder-sample p {
+  white-space: pre-wrap;
+}

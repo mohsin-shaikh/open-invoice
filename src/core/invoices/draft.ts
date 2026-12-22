@@ -1,3 +1,4 @@
+import type { DocumentType } from "@open-invoice/shared"
 import type { DocumentDraft, DraftLine } from "../../db/repos/documents"
 import { decimalProblem } from "../fields"
 
@@ -17,6 +18,17 @@ export const DOCUMENT_FIELDS: Record<string, { id: string; label: string }> = {
   "discount.value": { id: "f-discount", label: "Discount" },
   "organization.name": { id: "", label: "Business name" },
   number: { id: "", label: "Invoice number" },
+  currency: { id: "", label: "Currency" },
+  source_document_id: { id: "", label: "The invoice" },
+}
+
+/** Fields named after the document itself. */
+function documentLabel(type: DocumentType, field: string, message: string) {
+  if (type !== "credit_note") return DOCUMENT_FIELDS[field]?.label
+  if (field === "number") return "Credit note number"
+  // "Lines come to more than is left to credit"
+  if (field === "lines") return message.startsWith("come") ? "Lines" : "Credit note"
+  return DOCUMENT_FIELDS[field]?.label
 }
 
 const LINE_FIELDS: Record<string, [id: string, label: string]> = {
@@ -39,6 +51,7 @@ export function lineName(lines: readonly DraftLine[], line: DraftLine) {
 export function namedProblem(
   lines: readonly DraftLine[],
   { field, message }: { field: string; message: string },
+  type: DocumentType = "invoice",
 ): DraftProblem {
   const found = /^lines\[(\d+)\]\.(.+)$/.exec(field)
   const line = found && lines[Number(found[1])]
@@ -51,11 +64,10 @@ export function namedProblem(
       message: `${lineName(lines, line)} ${what} ${message}`,
     }
   }
-  const known = DOCUMENT_FIELDS[field]
   return {
     path: field,
-    fieldId: known?.id ?? "",
-    message: `${known?.label ?? field} ${message}`,
+    fieldId: DOCUMENT_FIELDS[field]?.id ?? "",
+    message: `${documentLabel(type, field, message) ?? field} ${message}`,
   }
 }
 
@@ -69,10 +81,10 @@ export function typingProblems(draft: DocumentDraft, incomplete: ReadonlySet<Dat
     const problem = decimalProblem(value ?? "")
     if (!problem) return
     const message = problem.startsWith("Enter") ? "isn't a number" : sentence(problem)
-    problems.push(namedProblem(draft.lines, { field, message }))
+    problems.push(namedProblem(draft.lines, { field, message }, draft.type))
   }
   for (const key of incomplete) {
-    problems.push(namedProblem(draft.lines, { field: key, message: "is only partly typed" }))
+    problems.push(namedProblem(draft.lines, { field: key, message: "is only partly typed" }, draft.type))
   }
   draft.lines.forEach((line, i) => {
     check(`lines[${i}].quantity`, line.quantity)

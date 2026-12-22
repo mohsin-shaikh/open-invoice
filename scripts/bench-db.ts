@@ -20,7 +20,8 @@ const documents = await import("../src/db/repos/documents.ts")
 const { saveItem } = await import("../src/db/repos/items.ts")
 const { getHome } = await import("../src/db/repos/home.ts")
 const { saveParty } = await import("../src/db/repos/parties.ts")
-const { recordPayment } = await import("../src/db/repos/payments.ts")
+const payments = await import("../src/db/repos/payments.ts")
+const { getStatement } = await import("../src/db/repos/statements.ts")
 const { seed } = await import("../src/db/repos/settings.ts")
 const { saveTaxGroup, saveTaxRate } = await import("../src/db/repos/taxes.ts")
 
@@ -183,8 +184,15 @@ transaction(db, () => {
   sent.forEach(({ id, total }, i) => {
     if (i % 3 === 0) return
     const amount = i % 3 === 1 ? total : Math.ceil(total / 2)
-    recordPayment(db, { document_id: id, amount, paid_on: "2026-12-01", method: "Check" })
+    payments.recordPayment(db, { document_id: id, amount, paid_on: "2026-12-01", method: "Check" })
   })
 })
-time("home", () => getHome(db, "2026-12-22"), 5)
+const today = "2026-12-22"
+time("home", () => getHome(db, today), 5)
+time("list payments", () => payments.listPayments(db), 5)
+const [party_id] = clients
+time("open invoices", () => payments.listOpenInvoices(db, party_id), 5)
+time("client credit", () => payments.listClientCredit(db, party_id), 5)
+const period = { party_id, currency: "USD", from: null, to: today, today }
+time("statement", () => getStatement(db, period), 5)
 console.log(`\ntotal ${((performance.now() - started) / 1000).toFixed(1)} s`)

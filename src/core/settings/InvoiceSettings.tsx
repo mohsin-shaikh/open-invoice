@@ -22,6 +22,7 @@ import { readableAccent } from "../paper"
 import { useRead } from "../read"
 import { InvoicePreview } from "./InvoicePreview"
 import { LogoSetting } from "./LogoSetting"
+import { ReminderSettings } from "./ReminderSettings"
 import { SettingsFrame } from "./SettingsFrame"
 import { useSettingsForm } from "./useSettingsForm"
 
@@ -32,6 +33,8 @@ const queries = {
   terms_days: settingQuery("terms_days"),
   notes: settingQuery("notes"),
   terms: settingQuery("terms"),
+  reminder_subject: settingQuery("reminder_subject"),
+  reminder_body: settingQuery("reminder_body"),
 }
 
 const swatches = [
@@ -56,13 +59,24 @@ function InvoiceForm({ stored, organization, logo }: FormProps) {
   const form = useSettingsForm(() => lookValues(stored), {
     what: "your invoicing settings",
     saved: "Invoicing settings saved",
-    labels: { terms_days: "Payment terms", accent_color: "Accent color" },
+    labels: {
+      terms_days: "Payment terms",
+      accent_color: "Accent color",
+      reminder_subject: "Reminder subject",
+      reminder_body: "Reminder message",
+    },
     save: async (values) => {
       const days = values.terms_days.trim()
       if (!/^\d{1,4}$/.test(days)) {
         throw new ValidationError([
           { field: "terms_days", message: "must be a whole number of days" },
         ])
+      }
+      const blank = (["reminder_subject", "reminder_body"] as const).filter(
+        (key) => !values[key].trim(),
+      )
+      if (blank.length) {
+        throw new ValidationError(blank.map((field) => ({ field, message: "is required" })))
       }
       const next: Stored = { ...values, terms_days: Number(days) }
       await store.write((db, actor) => {
@@ -159,6 +173,13 @@ function InvoiceForm({ stored, organization, logo }: FormProps) {
             onValueChange={(value) => set("terms", value)}
           />
         </FormSection>
+        <ReminderSettings
+          values={values}
+          set={set}
+          errors={form.errors}
+          business={organization.name}
+          currency={organization.default_currency}
+        />
         <FormSection title="Sample" description="How a new invoice will look.">
           <InvoicePreview
             business={organization}
@@ -185,6 +206,8 @@ function Loaded({ organization }: { organization: Organization }) {
   const terms_days = useRead(queries.terms_days)
   const notes = useRead(queries.notes)
   const terms = useRead(queries.terms)
+  const reminder_subject = useRead(queries.reminder_subject)
+  const reminder_body = useRead(queries.reminder_body)
   const logo = useRead(imageQuery(organization.logo_image_id ?? ""))
   if (
     accent_color === undefined ||
@@ -192,13 +215,24 @@ function Loaded({ organization }: { organization: Organization }) {
     paper_size === undefined ||
     terms_days === undefined ||
     notes === undefined ||
-    terms === undefined
+    terms === undefined ||
+    reminder_subject === undefined ||
+    reminder_body === undefined
   ) {
     return null
   }
   return (
     <InvoiceForm
-      stored={{ accent_color, layout, paper_size, terms_days, notes, terms }}
+      stored={{
+        accent_color,
+        layout,
+        paper_size,
+        terms_days,
+        notes,
+        terms,
+        reminder_subject,
+        reminder_body,
+      }}
       organization={organization}
       logo={logo ?? null}
     />

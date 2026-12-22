@@ -253,3 +253,23 @@ describe("layouts", () => {
     expect(pieces(modern.paper)).toEqual(expected)
   })
 })
+
+test.each(["classic", "modern"] as const)(
+  "a credit note names its invoice and asks for nothing, %s",
+  (layout) => {
+    const document = documentOf({
+      type: "credit_note",
+      number: "CN-0001",
+      credited: 500,
+      look: { layout },
+      lines: [{ name: "Design", price: "20" }],
+    })
+    show({ document, source: "INV-0001" })
+    expect(screen.getByRole("article", { name: "Credit note CN-0001" })).toBeTruthy()
+    expect(value("Credit for")).toBe("INV-0001")
+    expect(term("Due")).toBeNull()
+    expect(value("Credit total (USD)")).toBe("$20.00")
+    expect(value("Applied")).toBe("−$5.00")
+    expect(value("Credit remaining")).toBe("$15.00")
+  },
+)

@@ -72,7 +72,7 @@ export function createSaver({ store, id, initial, created: exists }: Options) {
           if (error instanceof GoneError) set({ kind: "gone", reason: error.reason })
           else if (error instanceof ValidationError) {
             const problems = error.problems.map((problem: Problem) =>
-              namedProblem(draft.lines, problem),
+              namedProblem(draft.lines, problem, draft.type),
             )
             set({ kind: "held", problems })
           } else {

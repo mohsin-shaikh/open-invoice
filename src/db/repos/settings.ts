@@ -26,6 +26,9 @@ export type Settings = {
   paper_size: "letter" | "a4"
   accent_color: string
   layout: "classic" | "modern"
+  /** Both take {client} {number} {balance} {due_date} {days_late} {business}. */
+  reminder_subject: string
+  reminder_body: string
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -37,6 +40,16 @@ export const DEFAULT_SETTINGS: Settings = {
   paper_size: "letter",
   accent_color: "#2563eb",
   layout: "classic",
+  reminder_subject: "Reminder: invoice {number} from {business}",
+  reminder_body: `Hi {client},
+
+Invoice {number} still has {balance} to pay.
+Due date: {due_date}
+
+If you've already sent it, please ignore this note.
+
+Thank you,
+{business}`,
 }
 
 export const MAX_LOGO_BYTES = 300 * 1024

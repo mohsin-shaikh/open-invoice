@@ -8,6 +8,7 @@ export const documentStates = {
   partly_paid: { label: "Partly paid", tone: "warning" },
   paid: { label: "Paid", tone: "good" },
   overdue: { label: "Overdue", tone: "bad" },
+  credited: { label: "Credited", tone: "good" },
   accepted: { label: "Accepted", tone: "good" },
   declined: { label: "Declined", tone: "bad" },
   expired: { label: "Expired", tone: "warning" },

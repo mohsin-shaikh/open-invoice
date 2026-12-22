@@ -36,6 +36,22 @@ export function createViews(db: Database) {
       FROM documents d
     );
 
+    -- What is left of each payment to apply or refund. A reversed one has nothing.
+    CREATE VIEW payment_balances AS
+    SELECT payment_id, amount, applied, refunded,
+      CASE WHEN reversed THEN 0 ELSE amount - applied - refunded END AS remaining
+    FROM (
+      SELECT p.id AS payment_id, p.amount, r.id IS NOT NULL AS reversed,
+        CASE WHEN r.id IS NOT NULL THEN 0 ELSE
+          (SELECT coalesce(sum(a.amount), 0) FROM payment_allocations a WHERE a.payment_id = p.id)
+        END AS applied,
+        (SELECT coalesce(sum(f.amount), 0) FROM payments f
+         WHERE f.refunds_payment_id = p.id
+           AND NOT EXISTS (SELECT 1 FROM payments x WHERE x.reverses_payment_id = f.id)) AS refunded
+      FROM payments p LEFT JOIN payments r ON r.reverses_payment_id = p.id
+      WHERE p.kind = 'payment'
+    );
+
     CREATE VIEW received_lines AS
     SELECT l.document_id, l.id AS document_line_id,
       coalesce(${micro("l.quantity")}, 0) AS ordered_micro,
@@ -50,7 +66,8 @@ export function createViews(db: Database) {
       CASE
         WHEN d.status IN ('draft', 'void', 'declined') THEN d.status
         WHEN d.type = 'invoice' THEN
-          CASE WHEN b.balance <= 0 THEN 'paid'
+          CASE WHEN b.balance <= 0 AND b.paid = 0 AND b.credited > 0 THEN 'credited'
+               WHEN b.balance <= 0 THEN 'paid'
                WHEN d.due_date < ${today} THEN 'overdue'
                WHEN b.paid + b.credited > 0 THEN 'partly_paid'
                ELSE 'sent' END

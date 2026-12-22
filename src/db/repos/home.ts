@@ -1,6 +1,7 @@
 import type { Database } from "sql.js"
 import { rows } from "../query.ts"
 import type { Query } from "../store.ts"
+import { CREDIT_SOURCES } from "./payments.ts"
 
 export type AgingKey = "current" | "days_1_30" | "days_31_60" | "days_61_90" | "over_90" | "undated"
 
@@ -13,6 +14,8 @@ export type HomeCurrency = {
   drafts: Figure
   /** Payments dated this month, less refunds and whatever was reversed. */
   received: number
+  /** Payments and credit notes with something left, and how much. */
+  credit: Figure
   aging: (Figure & { key: AgingKey })[]
   /** The last 12 months, oldest first, as "YYYY-MM". */
   months: (Figure & { month: string })[]
@@ -33,6 +36,17 @@ function lastMonths(today: string) {
   )
 }
 
+/** The overdue bucket of a document's `due_date`, with today as ?1. */
+export const agingKey = `CASE WHEN d.due_date IS NULL THEN 'undated'
+  WHEN d.due_date >= ?1 THEN 'current'
+  WHEN julianday(?1) - julianday(d.due_date) <= 30 THEN 'days_1_30'
+  WHEN julianday(?1) - julianday(d.due_date) <= 60 THEN 'days_31_60'
+  WHEN julianday(?1) - julianday(d.due_date) <= 90 THEN 'days_61_90'
+  ELSE 'over_90' END`
+
+export const agingFigures = (rows: (Figure & { key: AgingKey })[]) =>
+  AGING.map((key) => ({ key, ...add(rows.filter((found) => found.key === key)) }))
+
 const add = (figures: Figure[]) => ({
   count: figures.reduce((sum, { count }) => sum + count, 0),
   total: figures.reduce((sum, { total }) => sum + total, 0),
@@ -48,8 +62,15 @@ export function getHome(db: Database, today: string): HomeCurrency[] {
     `SELECT currency FROM documents WHERE type = 'invoice' AND status <> 'void'
      GROUP BY currency ORDER BY count(*) DESC, currency`
   )
+  const credit = rows<Figure & { currency: string }>(
+    db,
+    `SELECT currency, count(*) AS count, sum(remaining) AS total FROM (${CREDIT_SOURCES})
+     GROUP BY currency ORDER BY currency`
+  )
+  // Money received ahead of any invoice can be in a currency no invoice uses.
+  const currencies = new Set([...used, ...credit].map(({ currency }) => currency))
   const byCurrency = new Map<string, HomeCurrency>(
-    used.map(({ currency }) => [
+    [...currencies].map((currency) => [
       currency,
       {
         currency,
@@ -57,12 +78,17 @@ export function getHome(db: Database, today: string): HomeCurrency[] {
         overdue: { count: 0, total: 0 },
         drafts: { count: 0, total: 0 },
         received: 0,
+        credit: { count: 0, total: 0 },
         aging: AGING.map((key) => ({ key, count: 0, total: 0 })),
         months: months.map((month) => ({ month, count: 0, total: 0 })),
         top_clients: [],
       },
     ])
   )
+
+  for (const { currency, count, total } of credit) {
+    byCurrency.get(currency)!.credit = { count, total }
+  }
 
   for (const { currency, count, total } of rows<Figure & { currency: string }>(
     db,
@@ -74,13 +100,7 @@ export function getHome(db: Database, today: string): HomeCurrency[] {
 
   for (const { currency, key, count, total } of rows<Figure & { currency: string; key: AgingKey }>(
     db,
-    `SELECT d.currency,
-       CASE WHEN d.due_date IS NULL THEN 'undated'
-            WHEN d.due_date >= ?1 THEN 'current'
-            WHEN julianday(?1) - julianday(d.due_date) <= 30 THEN 'days_1_30'
-            WHEN julianday(?1) - julianday(d.due_date) <= 60 THEN 'days_31_60'
-            WHEN julianday(?1) - julianday(d.due_date) <= 90 THEN 'days_61_90'
-            ELSE 'over_90' END AS key,
+    `SELECT d.currency, ${agingKey} AS key,
        count(*) AS count, sum(b.balance) AS total
      FROM documents d JOIN document_balances b ON b.document_id = d.id
      WHERE d.type = 'invoice' AND d.status = 'issued' AND b.balance > 0

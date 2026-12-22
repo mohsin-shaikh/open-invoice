@@ -39,6 +39,7 @@ import {
 import {
   exemptionsFor,
   getTaxGroup,
+  groupRates,
   suggestTaxGroup,
   type Jurisdiction,
   type TaxGroup,
@@ -191,7 +192,13 @@ export type DocumentListItem = {
   balance: number
 }
 
-export type DocumentFilter = { type?: DocumentType; partyId?: string; status?: DocumentStatus }
+export type DocumentFilter = {
+  type?: DocumentType
+  partyId?: string
+  status?: DocumentStatus
+  /** Made from this document, such as an invoice's credit notes. */
+  sourceId?: string
+}
 
 export class StatusError extends Error {
   readonly from: DocumentStatus
@@ -209,6 +216,7 @@ export function listDocuments(db: Database, filter: DocumentFilter = {}) {
     ["d.type", filter.type],
     ["d.party_id", filter.partyId],
     ["d.status", filter.status],
+    ["d.source_document_id", filter.sourceId],
   ] as const) {
     if (value === undefined) continue
     where.push(`${column} = ?`)
@@ -279,6 +287,8 @@ type Calculable = {
 }
 
 type Header = {
+  type: string
+  source_document_id: string | null
   currency: string
   discount_type: string | null
   discount_value: string | null
@@ -288,9 +298,45 @@ type Header = {
 const discountOf = (type: string | null, value: string | null): Discount | null =>
   type && value ? { type: type as Discount["type"], value } : null
 
+/**
+ * The tax groups a credit note's invoice used, with the rates it was issued with, so the note gives
+ * back what was charged even if the rates have changed since. Empty for any other document.
+ */
+function invoiceTaxes(db: Database, { type, source_document_id }: Header) {
+  const groups = new Map<string, TaxGroup>()
+  if (type !== "credit_note" || !source_document_id) return groups
+  const taxes = rows<LineTax & { tax_group_id: string; tax_name: string; tax_rate_id: string }>(
+    db,
+    `SELECT l.tax_group_id, l.tax_name, t.tax_rate_id, t.name, t.jurisdiction, t.rate
+     FROM documents d
+     JOIN document_lines l ON l.document_id = d.id
+     JOIN line_taxes t ON t.document_line_id = l.id
+     WHERE d.id = ? AND d.type = 'invoice' AND d.status <> 'draft' AND l.tax_group_id IS NOT NULL`,
+    [source_document_id]
+  )
+  for (const [id, own] of groupBy(taxes, (tax) => tax.tax_group_id)) {
+    // Stored taxes keep no order, and it decides who gets an odd cent: the group's own, as at issue.
+    const order = groupRates(db, id).map((rate) => rate.id)
+    const place = (rate: string) => (order.includes(rate) ? order.indexOf(rate) : order.length)
+    const rates = new Map(
+      own.sort(byJurisdiction).map(({ tax_rate_id, name, jurisdiction, rate }) => [
+        tax_rate_id,
+        { id: tax_rate_id, name, jurisdiction, rate, archived_at: null },
+      ])
+    )
+    groups.set(id, {
+      id,
+      name: own[0].tax_name,
+      archived_at: null,
+      rates: [...rates.values()].sort((a, b) => place(a.id) - place(b.id)),
+    })
+  }
+  return groups
+}
+
 /** Totals of the lines under the current tax groups and rates, missing numbers counted as zero. */
 function calculate(db: Database, header: Header, lines: Calculable[]) {
-  const groups = new Map<string, TaxGroup>()
+  const groups = invoiceTaxes(db, header)
   const taxOf = (id: string | null): Tax | null => {
     if (!id) return null
     let group = groups.get(id)
@@ -434,7 +480,7 @@ function prepare(db: Database, draft: DocumentDraft) {
     discount_value: text(line.discount?.value),
     tax_group_id: line.tax_group_id || null,
   }))
-  const { totals } = calculate(db, header, lines)
+  const { totals } = calculate(db, { ...header, type: draft.type }, lines)
   return { current, header, lines, totals }
 }
 
@@ -488,7 +534,14 @@ export function deleteDraft(db: Database, id: string, actor = "local") {
 }
 
 export function addEvent(db: Database, document: Row, type: string, data: object | null, actor: string) {
+  // One write can add several within a millisecond, so their times alone don't order them.
+  const { before } = row(
+    db,
+    "SELECT count(*) AS before FROM events WHERE document_id IS ? AND party_id IS ?",
+    [document.id, document.party_id]
+  )!
   const event = {
+    sort_order: before,
     organization_id: organizationId(db),
     document_id: document.id,
     party_id: document.party_id,
@@ -569,12 +622,13 @@ function issueProblems(db: Database, document: Row) {
   required("party_id", document.party_id)
   required("issue_date", document.issue_date)
   if (!lines.length) problems.push({ field: "lines", message: "needs at least one line" })
+  const charged = invoiceTaxes(db, headerOf(document))
   lines.forEach((line, i) => {
     required(`lines[${i}].name`, lineLabels(db, line).name)
     required(`lines[${i}].quantity`, line.quantity)
     required(`lines[${i}].unit_price`, line.unit_price)
     const group = line.tax_group_id ? getTaxGroup(db, line.tax_group_id) : null
-    if (group && !group.rates.length) {
+    if (group && !group.rates.length && !charged.has(group.id)) {
       problems.push({ field: `lines[${i}].tax_group_id`, message: "has no rates" })
     }
   })
@@ -594,8 +648,31 @@ function issueProblems(db: Database, document: Row) {
     )
     if (taken) problems.push({ field: "number", message: `${number} is already used` })
   }
+  const source =
+    document.type === "credit_note" && document.source_document_id
+      ? find(db, "documents", String(document.source_document_id))
+      : undefined
+  const credited = source?.type === "invoice" ? source : undefined
+  if (credited) {
+    if (credited.status !== "issued") {
+      problems.push({ field: "source_document_id", message: `is ${credited.status}` })
+    }
+    if (document.party_id && document.party_id !== credited.party_id) {
+      problems.push({ field: "party_id", message: "isn't the invoice's client" })
+    }
+    if (document.currency !== credited.currency) {
+      problems.push({ field: "currency", message: `must be ${credited.currency}` })
+    }
+  }
   try {
-    calculate(db, headerOf(document), lines)
+    const { totals } = calculate(db, headerOf(document), lines)
+    if (
+      credited?.status === "issued" &&
+      totals.total > creditable(db, String(credited.id), String(document.id))
+    ) {
+      const message = `come to more than is left to credit on ${credited.number}`
+      problems.push({ field: "lines", message })
+    }
   } catch (error) {
     if (!(error instanceof ValidationError)) throw error
     for (const { field, message } of error.problems) {
@@ -700,6 +777,16 @@ function move(
           .filter((field) => paid[field] !== 0)
           .map((field) => ({ field, message: "must be nothing before the document is voided" }))
       )
+      const note = row(
+        db,
+        `SELECT number FROM documents
+         WHERE source_document_id = ? AND type = 'credit_note' AND status = 'issued'`,
+        [id]
+      )
+      if (document.type === "invoice" && note) {
+        const message = `${note.number} was made from this invoice and must be voided first`
+        check([{ field: "credit_notes", message }])
+      }
     }
     update(db, "documents", id, { status: to, [timestamp]: new Date().toISOString() }, actor)
     addEvent(db, document, event, null, actor)
@@ -886,6 +973,62 @@ export function newInvoice(
   }
 }
 
+/** A credit note for all of an issued invoice, to trim as needed. Not saved. */
+export function newCreditNote(
+  db: Database,
+  { invoice_id, today }: { invoice_id: string; today: string }
+): DocumentDraft {
+  const invoice = getDocument(db, invoice_id)
+  if (!invoice) throw new Error(`No document ${invoice_id}`)
+  if (invoice.type !== "invoice") {
+    throw new ValidationError([{ field: "invoice_id", message: "isn't an invoice" }])
+  }
+  if (invoice.status !== "issued") {
+    throw new ValidationError([{ field: "invoice_id", message: `is ${invoice.status}` }])
+  }
+  const { party_id, currency, exchange_rate, discount, is_exempt, lines } = draftOf(invoice)
+  return {
+    type: "credit_note",
+    party_id,
+    source_document_id: invoice_id,
+    issue_date: today,
+    currency,
+    exchange_rate,
+    discount,
+    is_exempt,
+    lines: newLines(lines),
+  }
+}
+
+/** How much of an invoice can still be credited: its total less its other issued credit notes. */
+export function creditable(db: Database, invoice_id: string, except?: string) {
+  const found = row<{ left: number }>(
+    db,
+    `SELECT total - (SELECT coalesce(sum(n.total), 0) FROM documents n
+       WHERE n.source_document_id = d.id AND n.type = 'credit_note' AND n.status = 'issued'
+         AND n.id IS NOT ?) AS left
+     FROM documents d WHERE d.id = ?`,
+    [except ?? null, invoice_id]
+  )
+  if (!found) throw new Error(`No document ${invoice_id}`)
+  return found.left
+}
+
+/** Notes that a reminder was opened. Whether it was then sent isn't known. */
+export function recordReminderOpened(db: Database, invoice_id: string, actor = "local") {
+  transaction(db, () => {
+    const invoice = requireDocument(db, invoice_id)
+    if (invoice.type !== "invoice" || invoice.status !== "issued") {
+      check([{ field: "invoice_id", message: "isn't an issued invoice" }])
+    }
+    const { balance } = row(db, "SELECT balance FROM document_balances WHERE document_id = ?", [
+      invoice_id,
+    ])!
+    const data = { amount: balance, currency: invoice.currency }
+    addEvent(db, invoice, "reminder_opened", data, actor)
+  })
+}
+
 const newLines = (lines: DraftLine[]) => lines.map((line) => ({ ...line, id: crypto.randomUUID() }))
 
 /** A new draft like this document, dated today. */
@@ -943,7 +1086,7 @@ export const documentEventsQuery = (id: string): Query<DocumentEvent[]> => ({
     rows<Row>(
       db,
       `SELECT id, type, actor, data, created_at FROM events WHERE document_id = ?
-       ORDER BY created_at, id`,
+       ORDER BY created_at, sort_order, id`,
       [id]
     ).map((event) => ({
       ...(event as unknown as DocumentEvent),
@@ -955,7 +1098,7 @@ export const documentEventsQuery = (id: string): Query<DocumentEvent[]> => ({
 const READS: Area[] = ["documents", "parties", "payments", "stock", "items"]
 
 export const documentsQuery = (filter: DocumentFilter = {}): Query<DocumentListItem[]> => ({
-  key: `documents:${filter.type ?? ""}:${filter.partyId ?? ""}:${filter.status ?? ""}`,
+  key: `documents:${filter.type ?? ""}:${filter.partyId ?? ""}:${filter.status ?? ""}:${filter.sourceId ?? ""}`,
   areas: READS,
   daily: true,
   read: (db) => listDocuments(db, filter),

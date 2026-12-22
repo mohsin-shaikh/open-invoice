@@ -6,6 +6,8 @@ import {
   AlertDialogDescription,
   AlertDialogTitle,
 } from "@ui-sdk/react/alert-dialog"
+import { Checkbox, CheckboxIndicator } from "@ui-sdk/react/checkbox"
+import { Field, FieldDescription, FieldLabel } from "@ui-sdk/react/field"
 import { useRef, useState } from "react"
 import { Link } from "react-router"
 import type { Problem } from "../../db/repos/common"
@@ -15,8 +17,15 @@ import { href } from "../modules"
 import { formatDate } from "../read"
 import { namedProblem, type DraftProblem } from "./draft"
 import { findField } from "./findField"
+import { kindOf } from "./kinds"
 
-export type Review = { document: DocumentDetails; problems: Problem[]; number: string }
+export type Review = {
+  document: DocumentDetails
+  problems: Problem[]
+  number: string
+  /** The invoice a credit note was made from. */
+  source?: { number: string; balance: number } | null
+}
 
 const where = (problem: Problem) =>
   problem.field === "organization.name"
@@ -32,17 +41,29 @@ export function IssueDialog({
 }: {
   review: Review | null
   onClose: () => void
-  onIssue: () => void
+  onIssue: (apply: boolean) => void
 }) {
   const goTo = useRef<string | null>(null)
   // Kept while the dialog closes, so it doesn't empty as it goes.
   const [last, setLast] = useState(review)
-  if (review && review !== last) setLast(review)
+  const [apply, setApply] = useState(true)
+  if (review && review !== last) {
+    setLast(review)
+    setApply(true)
+  }
   const shown = review ?? last
   const errors = shown?.problems.filter((problem) => problem.level === "error") ?? []
 
+  const type = shown?.document.type ?? "invoice"
+  const { noun } = kindOf(type)
+  const isCredit = type === "credit_note"
+  const total = shown?.document.total ?? 0
+  // What applying would settle. Nothing is offered when the invoice owes nothing.
+  const settles = errors.length ? 0 : Math.min(total, shown?.source?.balance ?? 0)
+  const applies = apply && settles > 0
+
   const item = (problem: Problem) => {
-    const named: DraftProblem = namedProblem(shown!.document.lines, problem)
+    const named: DraftProblem = namedProblem(shown!.document.lines, problem, type)
     const elsewhere = where(problem)
     return (
       <li key={`${problem.field} ${problem.message}`} data-level={problem.level}>
@@ -72,7 +93,7 @@ export function IssueDialog({
       open={Boolean(review)}
       onOpenChange={(open, details) => {
         if (open) return
-        if (details.returnValue === "issue") onIssue()
+        if (details.returnValue === "issue") onIssue(applies)
         onClose()
       }}
     >
@@ -86,7 +107,7 @@ export function IssueDialog({
         }}
       >
         <AlertDialogTitle>
-          {errors.length ? "Not ready to issue" : `Issue ${shown?.number ?? "invoice"}?`}
+          {errors.length ? "Not ready to issue" : `Issue ${shown?.number ?? noun}?`}
         </AlertDialogTitle>
         <AlertDialogDescription>
           {errors.length
@@ -109,10 +130,17 @@ export function IssueDialog({
               <dt>Issue date</dt>
               <dd>{formatDate(shown.document.issue_date)}</dd>
             </div>
-            <div>
-              <dt>Due date</dt>
-              <dd>{formatDate(shown.document.due_date)}</dd>
-            </div>
+            {isCredit ? (
+              <div>
+                <dt>Credit for</dt>
+                <dd>{shown.source?.number ?? "None"}</dd>
+              </div>
+            ) : (
+              <div>
+                <dt>Due date</dt>
+                <dd>{formatDate(shown.document.due_date)}</dd>
+              </div>
+            )}
             <div>
               <dt>Number</dt>
               <dd>{shown.number}</dd>
@@ -125,15 +153,40 @@ export function IssueDialog({
             {shown!.problems.filter((problem) => problem.level === "warning").map(item)}
           </ul>
         )}
+        {isCredit && !errors.length && shown && (
+          <>
+            {settles > 0 && (
+              <Field className="nx-check">
+                <Checkbox checked={apply} onCheckedChange={(checked) => setApply(checked === true)}>
+                  <CheckboxIndicator />
+                </Checkbox>
+                <FieldLabel>Apply to {shown.source!.number}</FieldLabel>
+                <FieldDescription>
+                  Settles <Money amount={settles} currency={shown.document.currency} /> of what's
+                  owed on it.
+                </FieldDescription>
+              </Field>
+            )}
+            <p>
+              <Money
+                amount={total - (applies ? settles : 0)}
+                currency={shown.document.currency}
+              />{" "}
+              will be left as the client's credit.
+            </p>
+          </>
+        )}
         <div className="nx-dialog-actions">
           <AlertDialogClose>{errors.length ? "Close" : "Not yet"}</AlertDialogClose>
           {!errors.length && (
             <AlertDialogClose
               value="issue"
               data-variant="solid"
-              data-agent-confirm={`Issues invoice ${shown?.number}, which can't be undone`}
+              data-agent-confirm={`Issues ${noun} ${shown?.number}${
+                applies ? ` and applies it to ${shown?.source?.number}` : ""
+              }, which can't be undone`}
             >
-              Issue invoice
+              Issue {noun}
             </AlertDialogClose>
           )}
         </div>

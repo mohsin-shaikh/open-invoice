@@ -181,7 +181,7 @@ const isMixed = ({ is_exempt, lines }: DocumentDetails) =>
   !is_exempt && lines.some((line) => line.taxes.length) && lines.some((line) => !line.taxes.length)
 
 /** Everything a document shows. Both layouts draw from this, and only from this. */
-export function paperContent({ document, logo, business, client, look }: PaperProps) {
+export function paperContent({ document, logo, business, client, look, source }: PaperProps) {
   const draft = document.status === "draft"
   // The snapshot also carries the look and the logo's ID.
   const snapshot = document.organization_snapshot as
@@ -242,8 +242,10 @@ export function paperContent({ document, logo, business, client, look }: PaperPr
   const fact = (label: string, value: string | null, format = (v: string) => v) => {
     if (value?.trim()) facts.push({ label, value: format(value) })
   }
+  if (type === "credit_note") fact("Credit for", source ?? null)
   fact(text.issued, document.issue_date, dateText)
-  fact(text.due, document.due_date, dateText)
+  // A credit note asks for nothing, so it falls due on no date.
+  if (type !== "credit_note") fact(text.due, document.due_date, dateText)
   fact("Valid until", document.expires_on, dateText)
   fact(text.po, document.po_number)
 

@@ -13,15 +13,18 @@ import type { CommandSection } from "../core/CommandMenu"
 import { ErrorBoundary } from "../core/ErrorBoundary"
 import { FileStatus } from "../core/FileStatus"
 import { routes as clientRoutes } from "../core/clients"
+import { routes as creditRoutes } from "../core/credits"
 import { routes as homeRoutes } from "../core/home"
 import { routes as invoiceRoutes } from "../core/invoices"
 import { routes as itemRoutes } from "../core/items"
 import { appRoutes, href, ModulesContext, navItems, type AppModule } from "../core/modules"
+import { routes as paymentRoutes } from "../core/payments"
 import { ConnectScreen } from "../core/screens/ConnectScreen"
 import { ModuleOffPage, NotFoundPage } from "../core/screens/pages"
 import { showSaveFailure, useSaveFailureToast } from "../core/saveFailure"
 import { routes as screenRoutes } from "../core/screens"
 import { routes as settingsRoutes } from "../core/settings"
+import { routes as statementRoutes } from "../core/statements"
 import { SetupPage } from "../core/settings/SetupPage"
 import { Shell } from "../core/Shell"
 import { books as pickedBooks, type Books } from "../db/connect"
@@ -31,10 +34,14 @@ import type { Store } from "../db/store"
 import { StoreProvider } from "../db/StoreProvider"
 import { modules as allModules } from "../modules"
 import "../styles/next.css"
+import { findRecords } from "./findRecords"
 
 const coreRoutes = [
   ...homeRoutes,
   ...invoiceRoutes,
+  ...paymentRoutes,
+  ...creditRoutes,
+  ...statementRoutes,
   ...clientRoutes,
   ...itemRoutes,
   ...settingsRoutes,
@@ -85,14 +92,33 @@ function Workspace({ modules, onClosed }: WorkspaceProps) {
     )
   }
 
+  const go = (id: string, label: string, path: string) => ({
+    id,
+    label,
+    run: () => void navigate(href(path)),
+  })
   const commands: CommandSection[] = [
     {
+      label: "Actions",
+      commands: [
+        go("new-invoice", "New invoice", "invoices/new"),
+        go("record-payment", "Record payment", "payments/new"),
+      ],
+    },
+    {
       label: "Go to",
-      commands: nav.map((item) => ({
-        id: `go:${item.id}`,
-        label: item.label,
-        run: () => void navigate(href(item.path)),
-      })),
+      commands: [
+        ...nav.map((item) => go(`go:${item.id}`, item.label, item.path)),
+        go("go:credit-notes", "Credit notes", "credit-notes"),
+      ],
+    },
+    {
+      label: "Clients and documents",
+      commands: [],
+      search: async (text) => {
+        const records = await store.query(findRecords(text))
+        return records.map(({ id, label, hint, path }) => ({ ...go(id, label, path), hint }))
+      },
     },
     {
       label: "File",

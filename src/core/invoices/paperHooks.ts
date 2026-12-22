@@ -1,6 +1,11 @@
 import { useEffect, useState } from "react"
 import { useStore } from "../../db/hooks"
-import { previewDraft, type DocumentDetails, type DocumentDraft } from "../../db/repos/documents"
+import {
+  documentQuery,
+  previewDraft,
+  type DocumentDetails,
+  type DocumentDraft,
+} from "../../db/repos/documents"
 import { imageQuery, organizationQuery } from "../../db/repos/settings"
 import type { PaperProps } from "../paper"
 import { useRead } from "../read"
@@ -13,6 +18,8 @@ export function usePaper(document: DocumentDetails): PaperProps & { ready: boole
   const draft = document.status === "draft"
   const logoId = draft ? organization?.logo_image_id : snapshot?.logo_image_id
   const logo = useRead(imageQuery(logoId ?? ""))
+  const sourceId = document.type === "credit_note" ? (document.source_document_id ?? "") : ""
+  const source = useRead(documentQuery(sourceId))
   return {
     document,
     logo: logoId ? logo : null,
@@ -20,7 +27,9 @@ export function usePaper(document: DocumentDetails): PaperProps & { ready: boole
     business: snapshot,
     client: document.party_snapshot,
     look: snapshot,
-    ready: Boolean(organization) && (!logoId || logo !== undefined),
+    source: source?.number,
+    ready:
+      Boolean(organization) && (!logoId || logo !== undefined) && (!sourceId || source !== undefined),
   }
 }
 

@@ -137,7 +137,8 @@ type FiguresProps = {
 }
 
 function Figures({ figures, invoices, clients, date }: FiguresProps) {
-  const { currency, owed, overdue, drafts, received, aging, months, top_clients } = figures
+  const { currency, owed, overdue, drafts, received, credit, aging, months, top_clients } =
+    figures
   const own = invoices.filter((invoice) => invoice.currency === currency)
   const invoiced = invoicedTotals(own, date)
   const list = href("invoices")
@@ -172,6 +173,15 @@ function Figures({ figures, invoices, clients, date }: FiguresProps) {
           currency={currency}
           detail="Payments less refunds"
         />
+        {/* No link: credit notes' credit isn't on the Payments page. */}
+        {credit.total > 0 && (
+          <Tile
+            label="Client credit"
+            amount={credit.total}
+            currency={currency}
+            detail="Unused, from payments and credit notes"
+          />
+        )}
       </div>
 
       <MonthlyChart months={months} currency={currency} />

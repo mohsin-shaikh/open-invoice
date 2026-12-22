@@ -1,3 +1,4 @@
+import { formatMoney } from "@open-invoice/shared"
 import {
   AlertDialog,
   AlertDialogBackdrop,
@@ -9,9 +10,15 @@ import {
 import { toast } from "@ui-sdk/react/toast"
 import { Link } from "react-router"
 import { useStore } from "../../db/hooks"
-import { documentQuery, voidDocument, type DocumentDetails } from "../../db/repos/documents"
+import {
+  documentQuery,
+  documentsQuery,
+  voidDocument,
+  type DocumentDetails,
+} from "../../db/repos/documents"
+import { documentCreditsQuery, documentPaymentsQuery } from "../../db/repos/payments"
 import { href } from "../modules"
-import { useRead } from "../read"
+import { formatDate, useRead } from "../read"
 
 function Question({
   document,
@@ -23,8 +30,18 @@ function Question({
   onClose: () => void
 }) {
   const store = useStore()
-  const paid = document.paid !== 0 || document.credited !== 0
+  const payments = useRead(documentPaymentsQuery(document.id))
+  const credits = useRead(documentCreditsQuery(document.id))
+  const notes = useRead(documentsQuery({ type: "credit_note", sourceId: document.id }))
+  if (!payments || !credits || !notes) return null
+
   const name = document.number ?? "this invoice"
+  const { currency } = document
+  const paid = payments.filter(
+    (payment) => payment.kind === "payment" && !payment.reversed && payment.applied > 0,
+  )
+  const issued = notes.filter((note) => note.status === "issued")
+  const blocked = paid.length + credits.length + issued.length > 0
 
   const confirm = () =>
     store
@@ -48,18 +65,58 @@ function Question({
     >
       <AlertDialogBackdrop />
       <AlertDialogContent>
-        <AlertDialogTitle>{paid ? `${name} has payments` : `Void ${name}?`}</AlertDialogTitle>
+        <AlertDialogTitle>
+          {blocked ? `${name} can't be voided yet` : `Void ${name}?`}
+        </AlertDialogTitle>
         <AlertDialogDescription>
-          {paid
-            ? "Reverse its payments first, then you can void it."
+          {blocked
+            ? "These are in the way:"
             : "It stays in your records marked void, and nothing more is owed on it. This can't be undone."}
         </AlertDialogDescription>
+        {blocked && (
+          <>
+            <ul className="nx-issue-problems">
+              {paid.map((payment) => (
+                <li key={payment.id}>
+                  {formatMoney(payment.applied, currency)} from the{" "}
+                  <Link to={href(`payments/${payment.id}`)} onClick={onClose}>
+                    payment of {formatDate(payment.paid_on)}
+                  </Link>
+                </li>
+              ))}
+              {credits.map((credit) => (
+                <li key={credit.document_id}>
+                  {formatMoney(credit.amount, currency)} of credit applied from{" "}
+                  <Link to={href(`credit-notes/${credit.document_id}`)} onClick={onClose}>
+                    {credit.number}
+                  </Link>
+                </li>
+              ))}
+              {issued.map((note) => (
+                <li key={note.id}>
+                  <Link to={href(`credit-notes/${note.id}`)} onClick={onClose}>
+                    Credit note {note.number}
+                  </Link>{" "}
+                  was issued from it
+                </li>
+              ))}
+            </ul>
+            {paid.length > 0 && (
+              <p>
+                Take a payment off to keep it as the client's credit, or reverse it if the money
+                never arrived.
+              </p>
+            )}
+            {credits.length > 0 && <p>Take applied credit off.</p>}
+            {issued.length > 0 && <p>Void the credit note too.</p>}
+          </>
+        )}
         <div className="nx-dialog-actions">
-          <AlertDialogClose>{paid ? "Close" : "Keep it"}</AlertDialogClose>
-          {paid && linkToPayments && (
+          <AlertDialogClose>{blocked ? "Close" : "Keep it"}</AlertDialogClose>
+          {paid.length + credits.length > 0 && linkToPayments && (
             <Link to={href(`invoices/${document.id}`)}>See payments</Link>
           )}
-          {!paid && (
+          {!blocked && (
             <AlertDialogClose value="void" data-agent-confirm={`Voids ${name} for good`}>
               Void invoice
             </AlertDialogClose>

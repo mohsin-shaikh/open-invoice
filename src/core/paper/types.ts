@@ -36,4 +36,6 @@ export type PaperProps = {
   business?: PaperBusiness | null
   client?: PaperClient | null
   look?: PaperLook | null
+  /** The number of the invoice a credit note was made from. */
+  source?: string | null
 }

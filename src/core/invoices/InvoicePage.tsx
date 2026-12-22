@@ -1,12 +1,18 @@
 import { Button } from "@ui-sdk/react/button"
 import { useEffect, useState } from "react"
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router"
-import { documentQuery, type DocumentDetails } from "../../db/repos/documents"
+import {
+  documentQuery,
+  documentsQuery,
+  type DocumentDetails,
+} from "../../db/repos/documents"
+import { documentCreditsQuery } from "../../db/repos/payments"
 import { documentState } from "../documentStates"
 import { Money } from "../Money"
 import { href } from "../modules"
 import { PaperSheet } from "../paper"
 import { useRead } from "../read"
+import { ReminderDialog } from "../reminders"
 import { RecordNotFound } from "../RecordNotFound"
 import { RecordPage } from "../RecordPage"
 import { StatusBadge } from "../StatusBadge"
@@ -24,9 +30,20 @@ function Invoice({ document }: { document: DocumentDetails }) {
   const actions = useInvoiceActions()
   const { ready, ...paper } = usePaper(document)
   const [voiding, setVoiding] = useState(false)
+  const [reminding, setReminding] = useState(false)
+  const notes = useRead(documentsQuery({ type: "credit_note", sourceId: document.id }))
+  const credits = useRead(documentCreditsQuery(document.id))
   const { id, status, number, state, balance, total, currency } = document
   const draft = status === "draft"
   const owed = status === "issued" && balance > 0
+  const credited = (notes ?? [])
+    .filter((note) => note.status === "issued")
+    .reduce((sum, note) => sum + note.total, 0)
+  const creditable = status === "issued" && notes && total > credited
+  // Those applied here are already listed with the payments.
+  const elsewhere = (notes ?? []).filter(
+    (note) => !credits?.some((credit) => credit.document_id === note.id),
+  )
 
   // Sent here to record a payment.
   const pay = params.has("pay")
@@ -60,7 +77,13 @@ function Invoice({ document }: { document: DocumentDetails }) {
                 Record payment
               </Button>
               <Button onClick={() => void actions.markPaid(id)}>Mark paid</Button>
+              <Button onClick={() => setReminding(true)}>Remind…</Button>
             </>
+          )}
+          {creditable && (
+            <Button render={<Link to={href(`credit-notes/new?invoice=${id}`)} />}>
+              Credit note
+            </Button>
           )}
           <Button render={<Link to={href(`invoices/${id}/print`)} />}>Print / Save PDF</Button>
           <Button onClick={() => void actions.copy(id)}>Copy</Button>
@@ -85,6 +108,22 @@ function Invoice({ document }: { document: DocumentDetails }) {
             </p>
           </section>
           {!draft && <Payments document={document} />}
+          {elsewhere.length > 0 && (
+            <section className="nx-credit-notes" aria-label="Credit notes">
+              <h2>Credit notes</h2>
+              <ul>
+                {elsewhere.map((note) => (
+                  <li key={note.id}>
+                    <Link to={href(`credit-notes/${note.id}`)}>
+                      {note.number ?? "Draft credit note"}
+                    </Link>
+                    <StatusBadge {...documentState(note.state)} />
+                    <Money amount={note.total} currency={note.currency} />
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
           <History id={id} />
         </>
       }
@@ -96,6 +135,7 @@ function Invoice({ document }: { document: DocumentDetails }) {
       )}
       <PaperSheet {...paper} />
       <VoidDialog id={voiding ? id : null} onClose={() => setVoiding(false)} />
+      <ReminderDialog invoiceId={reminding ? id : null} onClose={() => setReminding(false)} />
     </RecordPage>
   )
 }

@@ -9,21 +9,21 @@ const paths = (enabled: readonly ModuleId[]) => appRoutes(modules, enabled).map(
 
 describe("modules", () => {
   test("core screens only when nothing is on", () => {
-    expect(labels([])).toEqual(["Home", "Invoices", "Clients", "Items", "Reports", "Settings"])
+    expect(labels([])).toEqual(["Home", "Invoices", "Payments", "Clients", "Items", "Reports", "Settings"])
     expect(paths([])).toEqual([])
   })
 
   test.each([
-    ["services", ["Home", "Invoices", "Quotes", "Clients", "Items", "Time", "Expenses", "Reports", "Settings"]],
-    ["shop", ["Home", "Invoices", "Clients", "Items", "Expenses", "Stock", "Reports", "Settings"]],
-    ["both", ["Home", "Invoices", "Quotes", "Clients", "Items", "Time", "Expenses", "Stock", "Reports", "Settings"]],
+    ["services", ["Home", "Invoices", "Payments", "Quotes", "Clients", "Items", "Time", "Expenses", "Reports", "Settings"]],
+    ["shop", ["Home", "Invoices", "Payments", "Clients", "Items", "Expenses", "Stock", "Reports", "Settings"]],
+    ["both", ["Home", "Invoices", "Payments", "Quotes", "Clients", "Items", "Time", "Expenses", "Stock", "Reports", "Settings"]],
   ] as const)("%s preset", (preset, expected) => {
     expect(labels(presets[preset])).toEqual(expected)
     expect(paths(presets[preset]).sort()).toEqual([...presets[preset]].sort())
   })
 
   test("recurring follows quotes", () => {
-    expect(labels(["recurring", "quotes"]).slice(1, 4)).toEqual(["Invoices", "Quotes", "Recurring"])
+    expect(labels(["recurring", "quotes"]).slice(1, 5)).toEqual(["Invoices", "Payments", "Quotes", "Recurring"])
   })
 
   test("core routes come first and module paths are relative", () => {

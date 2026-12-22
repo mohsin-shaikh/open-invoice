@@ -1,3 +1,4 @@
+import type { DocumentType } from "@open-invoice/shared"
 import { Button } from "@ui-sdk/react/button"
 import { useEffect, useRef } from "react"
 import { Link, useParams } from "react-router"
@@ -7,15 +8,17 @@ import { PaperSheet } from "../paper"
 import { useRead } from "../read"
 import { RecordNotFound } from "../RecordNotFound"
 import { useHeadingFocus } from "../useHeadingFocus"
+import { kindOf } from "./kinds"
 import { usePaper } from "./paperHooks"
 
-function Print({ document: invoice }: { document: DocumentDetails }) {
-  const { ready, ...paper } = usePaper(invoice)
+function Print({ document: shown }: { document: DocumentDetails }) {
+  const { ready, ...paper } = usePaper(shown)
   const heading = useHeadingFocus()
   const sheet = useRef<HTMLDivElement>(null)
   const printed = useRef(false)
   // The browser names a saved PDF after the title.
-  const title = `Invoice ${invoice.number ?? "draft"}`
+  const { name, path } = kindOf(shown.type)
+  const title = `${name} ${shown.number ?? "draft"}`
 
   useEffect(() => {
     const before = window.document.title
@@ -49,7 +52,7 @@ function Print({ document: invoice }: { document: DocumentDetails }) {
           {title}
         </h1>
         <div className="nx-head-actions">
-          <Button render={<Link to={href(`invoices/${invoice.id}`)} />}>Back</Button>
+          <Button render={<Link to={href(`${path}/${shown.id}`)} />}>Back</Button>
           <Button data-variant="solid" onClick={() => window.print()}>
             Print / Save PDF
           </Button>
@@ -60,12 +63,13 @@ function Print({ document: invoice }: { document: DocumentDetails }) {
   )
 }
 
-export function PrintPage() {
+export function PrintPage({ type = "invoice" }: { type?: DocumentType }) {
   const { id = "" } = useParams()
   const document = useRead(documentQuery(id))
   if (document === undefined) return null
-  if (document?.type !== "invoice") {
-    return <RecordNotFound title="Invoice not found" list="Invoices" path="invoices" />
+  if (document?.type !== type) {
+    const { name, list, path } = kindOf(type)
+    return <RecordNotFound title={`${name} not found`} list={list} path={path} />
   }
   return <Print key={id} document={document} />
 }

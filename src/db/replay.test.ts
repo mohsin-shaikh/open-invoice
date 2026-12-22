@@ -85,6 +85,14 @@ function busyHistory(db: Database, seed: number) {
       any("SELECT id FROM payments")
       pay(db, any("SELECT id FROM documents WHERE status <> 'draft'"), -1 - int(500), "reversal")
     },
+    refund: () =>
+      add(db, "payments", {
+        kind: "refund",
+        amount: 1 + int(500),
+        currency: "USD",
+        paid_on: "2026-01-02",
+        refunds_payment_id: any("SELECT id FROM payments WHERE kind = 'payment'"),
+      }),
     movement: () =>
       add(db, "stock_movements", {
         item_id: any("SELECT id FROM items"),

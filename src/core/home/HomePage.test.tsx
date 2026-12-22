@@ -1,7 +1,7 @@
 import { act, screen, within } from "@testing-library/react"
 import { expect, test } from "vitest"
 import { issueDocument, saveDraft, voidDocument } from "../../db/repos/documents"
-import { recordPayment } from "../../db/repos/payments"
+import { receivePayment, recordPayment } from "../../db/repos/payments"
 import type { Store } from "../../db/store"
 import { today } from "../read"
 import { renderRoutes } from "../test-utils"
@@ -98,6 +98,27 @@ test("the chart reads as bars with names, or as a table", async () => {
   await user.click(chart.getByRole("button", { name: "Show table" }))
   expect(chart.getByRole("table", { name: "Invoiced by month in USD" })).toBeTruthy()
   expect(chart.getAllByRole("row")).toHaveLength(13)
+})
+
+test("unused credit shows once there is some, without a link", async () => {
+  const { store, client } = await renderRoutes(routes, "")
+  await invoice(store, client, { price: "100" })
+  await screen.findByRole("group", { name: "Owed to you" })
+  expect(screen.queryByRole("group", { name: "Client credit" })).toBeNull()
+  await act(() =>
+    store.write((db) =>
+      receivePayment(db, {
+        party_id: client,
+        currency: "USD",
+        amount: 1234,
+        paid_on: today(),
+        method: null,
+        allocations: [],
+      }),
+    ),
+  )
+  expect(tile("Client credit")).toContain("$12.34")
+  expect(screen.queryByRole("link", { name: "Client credit" })).toBeNull()
 })
 
 test("never adds currencies, and starts with the most used", async () => {

@@ -1,15 +1,28 @@
 import { Button } from "@ui-sdk/react/button"
 import { toast } from "@ui-sdk/react/toast"
 import type { ReactNode } from "react"
+import { useState } from "react"
 import { Link, useParams } from "react-router"
 import { useStore } from "../../db/hooks"
 import { documentsQuery, type DocumentListItem } from "../../db/repos/documents"
 import { archiveParty, partyQuery, type Address, type PartyDetails } from "../../db/repos/parties"
+import {
+  clientCreditQuery,
+  paymentsQuery,
+  type ClientCredit,
+  type PaymentListItem,
+} from "../../db/repos/payments"
 import { taxGroupsQuery } from "../../db/repos/taxes"
 import { documentState } from "../documentStates"
 import { countryName, undoToast, US_STATES } from "../fields"
 import { Money } from "../Money"
 import { href } from "../modules"
+import { money } from "../payments/amounts"
+import {
+  ApplyCreditDialog,
+  RefundDialog,
+  type SourceDialogProps,
+} from "../payments/dialogs"
 import { formatDate, today, useRead } from "../read"
 import { RecordNotFound } from "../RecordNotFound"
 import { RecordPage } from "../RecordPage"
@@ -101,9 +114,92 @@ function Invoices({ invoices }: { invoices: readonly DocumentListItem[] }) {
   )
 }
 
+function CreditNotes({ notes }: { notes: readonly DocumentListItem[] }) {
+  if (!notes.length) return <p className="nx-muted">No credit notes.</p>
+  return (
+    <ul className="nx-money-list">
+      {notes.map((note) => (
+        <li key={note.id}>
+          <span>
+            <Link to={href(`credit-notes/${note.id}`)}>{note.number ?? "Draft credit note"}</Link>{" "}
+            <StatusBadge {...documentState(note.state)} />
+            {note.issue_date && <span className="nx-muted"> {formatDate(note.issue_date)}</span>}
+          </span>
+          <Money amount={note.total} currency={note.currency} />
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function Payments({ payments }: { payments: readonly PaymentListItem[] }) {
+  if (!payments.length) return <p className="nx-muted">No payments yet.</p>
+  return (
+    <ul className="nx-money-list">
+      {payments.map((payment) => (
+        <li key={payment.id}>
+          <span>
+            <Link to={href(`payments/${payment.id}`)}>
+              {payment.kind === "refund" ? "Refund" : "Payment"} of {formatDate(payment.paid_on)}
+            </Link>{" "}
+            {payment.reversed && <StatusBadge label="Reversed" />}
+          </span>
+          <Money amount={payment.amount} currency={payment.currency} />
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/** Unused credit, source by source, each with what can be done with it. */
+function Credit({ party }: { party: PartyDetails }) {
+  const credit = useRead(clientCreditQuery(party.id))
+  const [applying, setApplying] = useState<SourceDialogProps["source"]>(null)
+  const [refunding, setRefunding] = useState<SourceDialogProps["source"]>(null)
+
+  const row = ({ source, number, date, currency, remaining }: ClientCredit) => {
+    const payment = source.kind === "payment"
+    const name = payment ? `Payment of ${formatDate(date)}` : `Credit note ${number}`
+    const label = payment ? `the payment of ${formatDate(date)}` : `credit note ${number}`
+    const chosen = { source, party_id: party.id, currency, remaining, label }
+    const spoken = `${money(remaining, currency)} from ${label}`
+    return (
+      <li key={source.id}>
+        <Link to={href(`${payment ? "payments" : "credit-notes"}/${source.id}`)}>{name}</Link>
+        <Money amount={remaining} currency={currency} />
+        <span className="nx-row-buttons">
+          <Button aria-label={`Apply ${spoken}`} onClick={() => setApplying(chosen)}>
+            Apply
+          </Button>
+          <Button aria-label={`Refund ${spoken}`} onClick={() => setRefunding(chosen)}>
+            Refund
+          </Button>
+        </span>
+      </li>
+    )
+  }
+
+  return (
+    <section className="nx-client-credit" aria-labelledby="client-credit">
+      <h2 id="client-credit" tabIndex={-1}>
+        Unused credit
+      </h2>
+      {credit?.length ? (
+        <ul className="nx-money-list">{credit.map(row)}</ul>
+      ) : (
+        <p className="nx-muted">None.</p>
+      )}
+      <ApplyCreditDialog source={applying} onClose={() => setApplying(null)} />
+      <RefundDialog source={refunding} onClose={() => setRefunding(null)} />
+    </section>
+  )
+}
+
 function Client({ party }: { party: PartyDetails }) {
   const store = useStore()
   const invoices = useRead(documentsQuery({ type: "invoice", partyId: party.id }))
+  const notes = useRead(documentsQuery({ type: "credit_note", partyId: party.id }))
+  const payments = useRead(paymentsQuery({ partyId: party.id }))
   const taxes = useRead(allTaxes)
   const owed = owedByCurrency(invoices ?? [])
   const archived = Boolean(party.archived_at)
@@ -136,6 +232,10 @@ function Client({ party }: { party: PartyDetails }) {
               New invoice
             </Button>
           )}
+          <Button render={<Link to={href(`payments/new?client=${party.id}`)} />}>
+            Record payment
+          </Button>
+          <Button render={<Link to={href(`clients/${party.id}/statement`)} />}>Statement</Button>
           <Button key="edit" render={<Link to={href(`clients/${party.id}/edit`)} />}>
             Edit
           </Button>
@@ -160,6 +260,7 @@ function Client({ party }: { party: PartyDetails }) {
           ) : (
             <p className="nx-muted">Nothing owed.</p>
           )}
+          <Credit party={party} />
         </>
       }
     >
@@ -233,6 +334,16 @@ function Client({ party }: { party: PartyDetails }) {
         <section aria-labelledby="client-invoices" className="nx-client-wide">
           <h2 id="client-invoices">Invoices</h2>
           {invoices && <Invoices invoices={invoices} />}
+        </section>
+
+        <section aria-labelledby="client-credit-notes" className="nx-client-wide">
+          <h2 id="client-credit-notes">Credit notes</h2>
+          {notes && <CreditNotes notes={notes} />}
+        </section>
+
+        <section aria-labelledby="client-payments" className="nx-client-wide">
+          <h2 id="client-payments">Payments</h2>
+          {payments && <Payments payments={payments} />}
         </section>
       </div>
     </RecordPage>

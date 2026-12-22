@@ -16,6 +16,11 @@
   grid-column: 1 / -1;
 }
 
+.nx-client-credit {
+  display: grid;
+  gap: 0.5rem;
+}
+
 .nx-facts,
 .nx-facts dd,
 .nx-people,

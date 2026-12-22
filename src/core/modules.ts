@@ -6,7 +6,7 @@ export const basePath = "/next"
 export type ModuleId = "quotes" | "recurring" | "expenses" | "time" | "stock"
 
 export type NavItem = {
-  id: ModuleId | "home" | "invoices" | "clients" | "items" | "reports" | "settings"
+  id: ModuleId | "home" | "invoices" | "payments" | "clients" | "items" | "reports" | "settings"
   label: string
   path: string
 }
@@ -34,6 +34,7 @@ export const presets: Record<Preset, readonly ModuleId[]> = {
 export const coreNav: readonly NavItem[] = [
   { id: "home", label: "Home", path: "" },
   { id: "invoices", label: "Invoices", path: "invoices" },
+  { id: "payments", label: "Payments", path: "payments" },
   { id: "clients", label: "Clients", path: "clients" },
   { id: "items", label: "Items", path: "items" },
   { id: "reports", label: "Reports", path: "reports" },
@@ -43,6 +44,7 @@ export const coreNav: readonly NavItem[] = [
 const sidebarOrder: readonly NavItem["id"][] = [
   "home",
   "invoices",
+  "payments",
   "quotes",
   "recurring",
   "clients",

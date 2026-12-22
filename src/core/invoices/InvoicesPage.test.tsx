@@ -114,6 +114,7 @@ test("row actions follow the state, and deleting a draft can be undone", async (
     "Open",
     "Record payment",
     "Mark paid",
+    "Remind…",
     "Print / Save PDF",
     "Copy",
     "Void…",

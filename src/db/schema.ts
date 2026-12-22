@@ -5,7 +5,7 @@ import { createTriggers } from "./triggers.ts"
 import { createViews } from "./views.ts"
 
 export const APPLICATION_ID = 0x4f494e56 // "OINV"
-export const SCHEMA_VERSION = 2
+export const SCHEMA_VERSION = 3
 
 export { DOCUMENT_STATUSES, DOCUMENT_TYPES }
 
@@ -225,9 +225,13 @@ const tables = [
   reference TEXT,
   paid_on TEXT NOT NULL,
   reverses_payment_id TEXT REFERENCES payments (id),
+  refunds_payment_id TEXT REFERENCES payments (id),
   ${money("fee")},
   notes TEXT`,
-    ["CHECK (kind <> 'reversal' OR reverses_payment_id IS NOT NULL)"]
+    [
+      "CHECK (kind <> 'reversal' OR reverses_payment_id IS NOT NULL)",
+      "CHECK (refunds_payment_id IS NULL OR kind = 'refund')",
+    ]
   ),
   table(
     "payment_allocations",
@@ -319,7 +323,8 @@ const tables = [
   party_id TEXT REFERENCES parties (id),
   type TEXT NOT NULL,
   actor TEXT NOT NULL DEFAULT 'local',
-  data TEXT CHECK (json_valid(data))`,
+  data TEXT CHECK (json_valid(data)),
+  sort_order INTEGER NOT NULL DEFAULT 0`,
     ["CHECK (document_id IS NOT NULL OR party_id IS NOT NULL)"]
   ),
   `CREATE TABLE changes (
@@ -353,6 +358,7 @@ const indexed: [table: string, ...columns: string[]][] = [
   ["line_taxes", "document_line_id"],
   ["payments", "party_id"],
   ["payments", "reverses_payment_id"],
+  ["payments", "refunds_payment_id"],
   ["payment_allocations", "payment_id"],
   ["payment_allocations", "credit_note_id"],
   ["payment_allocations", "document_id"],

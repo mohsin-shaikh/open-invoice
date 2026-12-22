@@ -10,6 +10,7 @@ import { Money } from "../Money"
 import { href } from "../modules"
 import { formatDate, today, useRead } from "../read"
 import { StatusBadge } from "../StatusBadge"
+import { ReminderDialog } from "../reminders"
 import { useInvoiceActions } from "./actions"
 import { download, invoicesCsv } from "./csv"
 import { VoidDialog } from "./VoidDialog"
@@ -82,7 +83,7 @@ const invoiceFilters: SavedFilter<DocumentListItem>[] = [
     matches: (row) => ["sent", "partly_paid", "overdue"].includes(row.state),
   },
   { id: "overdue", label: "Overdue", matches: (row) => row.state === "overdue" },
-  { id: "paid", label: "Paid", matches: (row) => row.state === "paid" },
+  { id: "paid", label: "Paid", matches: (row) => row.state === "paid" || row.state === "credited" },
 ]
 
 const rowId = (row: { id: string }) => row.id
@@ -92,6 +93,13 @@ const invoiceText = (row: DocumentListItem) =>
   `${row.number ?? "draft"} ${row.party_name ?? ""} ${documentState(row.state).label}`
 
 const newInvoiceButton = <Button render={<Link to={href("invoices/new")} />}>New invoice</Button>
+
+const headerActions = (
+  <>
+    <Button render={<Link to={href("credit-notes")} />}>Credit notes</Button>
+    {newInvoiceButton}
+  </>
+)
 
 const invoicesEmpty = {
   title: "No invoices yet",
@@ -105,6 +113,7 @@ export function InvoicesPage() {
   const actions = useInvoiceActions()
   const rows = useRead(invoicesQuery)
   const [voiding, setVoiding] = useState<string | null>(null)
+  const [reminding, setReminding] = useState<string | null>(null)
   if (!rows) return null
 
   const exportShown = async (shown: readonly DocumentListItem[]) => {
@@ -154,6 +163,7 @@ export function InvoicesPage() {
         ? [
             go("pay", "Record payment", `${page}?pay`),
             { id: "paid", label: "Mark paid", run: () => void actions.markPaid(row.id) },
+            { id: "remind", label: "Remind…", run: () => setReminding(row.id) },
           ]
         : []),
       print,
@@ -166,7 +176,7 @@ export function InvoicesPage() {
     <>
       <ListPage
         title="Invoices"
-        primaryAction={newInvoiceButton}
+        primaryAction={headerActions}
         shownActions={(shown) => (
           <Button disabled={!shown.length} onClick={() => void exportShown(shown)}>
             Export CSV
@@ -182,6 +192,7 @@ export function InvoicesPage() {
         empty={invoicesEmpty}
       />
       <VoidDialog id={voiding} linkToPayments onClose={() => setVoiding(null)} />
+      <ReminderDialog invoiceId={reminding} onClose={() => setReminding(null)} />
     </>
   )
 }

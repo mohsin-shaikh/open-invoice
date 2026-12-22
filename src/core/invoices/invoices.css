@@ -169,6 +169,33 @@
   font-size: 0.875rem;
 }
 
+.nx-row-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.nx-credit-notes {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.nx-credit-notes ul {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nx-credit-notes li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
 .nx-wrap {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -207,4 +234,13 @@
   .nx-notice {
     display: none;
   }
+}
+
+/* What applying would settle goes under the box it belongs to. */
+.nx-issue .nx-check[data-slot="field"] {
+  flex-wrap: wrap;
+}
+
+.nx-issue .nx-check [data-slot="field-description"] {
+  flex-basis: 100%;
 }
