@@ -1,3 +1,4 @@
+import { formatMoney } from "@open-invoice/shared"
 import { Button } from "@ui-sdk/react/button"
 import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from "@ui-sdk/react/segmented-control"
 import { useId, useState } from "react"
@@ -56,7 +57,15 @@ function Tile({
   )
 }
 
-type Ranked = { key: string; name: string; to?: string; detail: string; total: number }
+type Ranked = {
+  key: string
+  name: string
+  to?: string
+  /** Where the amount comes from. */
+  report?: string
+  detail: string
+  total: number
+}
 
 function Bars({ rows, currency }: { rows: Ranked[]; currency: string }) {
   const max = Math.max(...rows.map((row) => row.total), 1)
@@ -68,7 +77,16 @@ function Bars({ rows, currency }: { rows: Ranked[]; currency: string }) {
             {row.to ? <Link to={row.to}>{row.name}</Link> : row.name}{" "}
             <span className="nx-muted">{row.detail}</span>
           </span>
-          <Money amount={row.total} currency={currency} />
+          {row.report ? (
+            <Link
+              to={row.report}
+              aria-label={`Sales to ${row.name}, ${formatMoney(row.total, currency)}`}
+            >
+              <Money amount={row.total} currency={currency} />
+            </Link>
+          ) : (
+            <Money amount={row.total} currency={currency} />
+          )}
           <span className="nx-track" aria-hidden="true">
             <span style={{ width: `${(row.total / max) * 100}%` }} />
           </span>
@@ -192,6 +210,9 @@ function ReorderTile() {
 function Figures({ figures, invoices, clients, date, unbilled, stockOn }: FiguresProps) {
   const { currency, owed, overdue, drafts, received, credit, aging, months, top_clients } =
     figures
+  // Top clients count everything sold, so the report has to reach past today if a sale does.
+  const everything =
+    figures.latest > date ? `period=custom&to=${figures.latest}` : "period=all_time"
   const own = invoices.filter((invoice) => invoice.currency === currency)
   const invoiced = invoicedTotals(own, date)
   const list = href("invoices")
@@ -263,7 +284,7 @@ function Figures({ figures, invoices, clients, date, unbilled, stockOn }: Figure
         </section>
         <section className="nx-section" aria-label="Top clients">
           <h2>Top clients</h2>
-          <p className="nx-muted">By everything sold.</p>
+          <p className="nx-muted">By net sales, before tax.</p>
           {top_clients.length === 0 ? (
             <p>Nothing sold to a client yet.</p>
           ) : (
@@ -273,6 +294,7 @@ function Figures({ figures, invoices, clients, date, unbilled, stockOn }: Figure
                 key: client.party_id,
                 name: client.name,
                 to: href(`clients/${client.party_id}`),
+                report: href(`reports/clients?${everything}&currency=${currency}`),
                 detail: `${client.count} ${client.count === 1 ? "sale" : "sales"}`,
                 total: client.total,
               }))}

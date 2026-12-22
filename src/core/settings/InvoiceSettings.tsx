@@ -35,6 +35,7 @@ const queries = {
   terms: settingQuery("terms"),
   reminder_subject: settingQuery("reminder_subject"),
   reminder_body: settingQuery("reminder_body"),
+  report_basis: settingQuery("report_basis"),
 }
 
 const swatches = [
@@ -173,6 +174,18 @@ function InvoiceForm({ stored, organization, logo }: FormProps) {
             onValueChange={(value) => set("terms", value)}
           />
         </FormSection>
+        <FormSection title="Reports">
+          <SelectField
+            label="When income counts"
+            description="Reports start this way, and each one can be switched while you look at it."
+            value={values.report_basis}
+            onValueChange={(value) => set("report_basis", value === "cash" ? "cash" : "invoiced")}
+            options={[
+              { value: "invoiced", label: "When invoiced" },
+              { value: "cash", label: "When paid" },
+            ]}
+          />
+        </FormSection>
         <ReminderSettings
           values={values}
           set={set}
@@ -208,6 +221,7 @@ function Loaded({ organization }: { organization: Organization }) {
   const terms = useRead(queries.terms)
   const reminder_subject = useRead(queries.reminder_subject)
   const reminder_body = useRead(queries.reminder_body)
+  const report_basis = useRead(queries.report_basis)
   const logo = useRead(imageQuery(organization.logo_image_id ?? ""))
   if (
     accent_color === undefined ||
@@ -217,7 +231,8 @@ function Loaded({ organization }: { organization: Organization }) {
     notes === undefined ||
     terms === undefined ||
     reminder_subject === undefined ||
-    reminder_body === undefined
+    reminder_body === undefined ||
+    report_basis === undefined
   ) {
     return null
   }
@@ -232,6 +247,7 @@ function Loaded({ organization }: { organization: Organization }) {
         terms,
         reminder_subject,
         reminder_body,
+        report_basis,
       }}
       organization={organization}
       logo={logo ?? null}

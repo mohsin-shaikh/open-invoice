@@ -25,6 +25,7 @@ const { getHome } = await import("../src/db/repos/home.ts")
 const { saveParty } = await import("../src/db/repos/parties.ts")
 const payments = await import("../src/db/repos/payments.ts")
 const quotes = await import("../src/db/repos/quotes.ts")
+const reports = await import("../src/db/repos/reports.ts")
 const schedules = await import("../src/db/repos/schedules.ts")
 const { getStatement } = await import("../src/db/repos/statements.ts")
 const { seed, setModule } = await import("../src/db/repos/settings.ts")
@@ -358,5 +359,23 @@ time("its movements", () => stock.movementsQuery({ document_id: selling.id }).re
 time("void it", () => documents.voidDocument(db, selling.id))
 const counts = stock.stockQuery().read(db).map(({ id, on_hand }) => ({ item_id: id, counted: "10", expected: on_hand }))
 time("count all 2000", () => stock.countStock(db, counts))
+
+// One year's reports over all of the above.
+const year = { from: "2026-01-01", to: "2026-12-31", currency: "USD" }
+for (const basis of ["invoiced", "cash"] as const) {
+  const profit = { report: "profit" as const, basis, ...year }
+  const taxed = { report: "tax" as const, basis, ...year }
+  time(`profit, ${basis}`, () => reports.profitQuery(profit).read(db), 5)
+  time(`tax, ${basis}`, () => reports.taxQuery(taxed).read(db), 5)
+  time(`records, ${basis}`, () => reports.recordsQuery(profit, "income").read(db), 5)
+  time(`tax records, ${basis}`, () => reports.recordsQuery(taxed, "tax").read(db), 5)
+  time(`year end, ${basis}`, () => reports.yearQuery({ report: "year", year: 2026, basis }).read(db), 5)
+}
+time("sales by client", () => reports.clientSalesQuery({ report: "clients", ...year }).read(db), 5)
+time("sales by item", () => reports.itemSalesQuery({ report: "items", ...year }).read(db), 5)
+time("who owes what", () => reports.agingQuery({ report: "aging", currency: "USD", today }).read(db), 5)
+time("time by project", () => reports.timeQuery({ report: "time", ...year }).read(db), 5)
+time("stock value, 2000", () => reports.stockValueQuery({ report: "stock", on: today }).read(db), 5)
+time("export everything", () => reports.exportQuery(year, "cash", today).read(db))
 
 console.log(`\ntotal ${((performance.now() - started) / 1000).toFixed(1)} s`)

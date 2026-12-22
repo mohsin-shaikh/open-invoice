@@ -94,9 +94,9 @@ test("the chart reads as bars with names, or as a table", async () => {
   const { store, client, user } = await renderRoutes(routes, "")
   await invoice(store, client, { price: "1200" })
   const chart = within(await screen.findByRole("region", { name: "Sales by month" }))
-  const bars = chart.getAllByRole("img")
-  expect(bars).toHaveLength(12)
-  expect(bars[11].getAttribute("aria-label")).toMatch(/: \$1,200\.00, 1 sale$/)
+  // Months with sales link to their report; the others are only pictures.
+  expect(chart.getAllByRole("img")).toHaveLength(11)
+  expect(chart.getByRole("link").getAttribute("aria-label")).toMatch(/: \$1,200\.00, 1 sale$/)
   await user.click(chart.getByRole("button", { name: "Show table" }))
   expect(chart.getByRole("table", { name: "Sales by month in USD" })).toBeTruthy()
   expect(chart.getAllByRole("row")).toHaveLength(13)

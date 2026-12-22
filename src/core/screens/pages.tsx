@@ -3,12 +3,6 @@ import { Link } from "react-router"
 import { EmptyState } from "../EmptyState"
 import { href } from "../modules"
 
-export const ReportsPage = () => (
-  <div className="nx-page">
-    <EmptyState heading="h1" title="Reports" description="There are no reports yet." />
-  </div>
-)
-
 export const NotFoundPage = () => (
   <div className="nx-page">
     <EmptyState

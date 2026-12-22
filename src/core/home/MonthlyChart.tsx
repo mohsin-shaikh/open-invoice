@@ -1,9 +1,20 @@
-import { minorDigits } from "@open-invoice/shared"
+import { formatMoney, minorDigits } from "@open-invoice/shared"
 import { Toggle } from "@ui-sdk/react/toggle"
 import { useState } from "react"
+import { Link } from "react-router"
 import type { HomeCurrency } from "../../db/repos/home"
+import { href } from "../modules"
 import { Money } from "../Money"
 import { compactMoney, monthName, niceMax } from "./scale"
+
+/** Sales by client for one month, whose net is the month's figure. */
+function monthReport(month: string, currency: string) {
+  const [year, number] = month.split("-").map(Number)
+  const to = new Date(Date.UTC(year, number, 0)).toISOString().slice(0, 10)
+  return href(`reports/clients?period=custom&from=${month}-01&to=${to}&currency=${currency}`)
+}
+
+const sold = (month: HomeCurrency["months"][number]) => month.count > 0 || month.total !== 0
 
 type MonthlyChartProps = { months: HomeCurrency["months"]; currency: string }
 
@@ -25,7 +36,7 @@ export function MonthlyChart({ months, currency }: MonthlyChartProps) {
           Show table
         </Toggle>
       </div>
-      <p className="nx-muted">The last 12 months, by issue date.</p>
+      <p className="nx-muted">Net sales less credits over the last 12 months, by issue date.</p>
       {asTable ? (
         <table className="nx-mini">
           <caption className="nx-sr">Sales by month in {currency}</caption>
@@ -46,7 +57,16 @@ export function MonthlyChart({ months, currency }: MonthlyChartProps) {
                 <th scope="row">{monthName(month.month, "long")}</th>
                 <td className="nx-num">{month.count}</td>
                 <td className="nx-num">
-                  <Money amount={month.total} currency={currency} />
+                  {sold(month) ? (
+                    <Link
+                      to={monthReport(month.month, currency)}
+                      aria-label={`${monthName(month.month, "long")}, ${formatMoney(month.total, currency)}`}
+                    >
+                      <Money amount={month.total} currency={currency} />
+                    </Link>
+                  ) : (
+                    <Money amount={month.total} currency={currency} />
+                  )}
                 </td>
               </tr>
             ))}
@@ -60,24 +80,34 @@ export function MonthlyChart({ months, currency }: MonthlyChartProps) {
             <span>{compactMoney(0, currency)}</span>
           </div>
           <ul className="nx-columns-plot">
-            {months.map((month, index) => (
-              <li key={month.month}>
-                <span
-                  className="nx-column"
-                  role="img"
-                  tabIndex={0}
-                  aria-label={`${monthName(month.month, "long")}: ${compactMoney(month.total, currency, false)}, ${count(month.count)}`}
-                  onPointerEnter={() => setActive(index)}
-                  onFocus={() => setActive(index)}
-                  onBlur={() => setActive(null)}
-                >
-                  <span style={{ height: `${(month.total / max) * 100}%` }} />
-                </span>
-                <span className="nx-month" aria-hidden="true">
-                  {monthName(month.month, "short")}
-                </span>
-              </li>
-            ))}
+            {months.map((month, index) => {
+              const props = {
+                className: "nx-column",
+                "aria-label": `${monthName(month.month, "long")}: ${compactMoney(month.total, currency, false)}, ${count(month.count)}`,
+                onPointerEnter: () => setActive(index),
+                onFocus: () => setActive(index),
+                onBlur: () => setActive(null),
+              }
+              const bar = (
+                <span style={{ height: `${(Math.max(month.total, 0) / max) * 100}%` }} />
+              )
+              return (
+                <li key={month.month}>
+                  {sold(month) ? (
+                    <Link {...props} to={monthReport(month.month, currency)}>
+                      {bar}
+                    </Link>
+                  ) : (
+                    <span {...props} role="img" tabIndex={0}>
+                      {bar}
+                    </span>
+                  )}
+                  <span className="nx-month" aria-hidden="true">
+                    {monthName(month.month, "short")}
+                  </span>
+                </li>
+              )
+            })}
           </ul>
           {shown && (
             <p

@@ -18,6 +18,9 @@ test("months, quarters and years at their edges", () => {
   expect(range("last_12_months", "2027-02-28")).toBe("2026-03-01 2027-02-28")
   expect(range("last_12_months", "2028-02-28")).toBe("2027-03-01 2028-02-28")
   expect(range("last_12_months", "2028-02-29")).toBe("2027-03-01 2028-02-29")
+  expect(range("last_quarter", "2026-02-10")).toBe("2025-10-01 2025-12-31")
+  expect(range("last_quarter", "2026-12-31")).toBe("2026-07-01 2026-09-30")
+  expect(range("last_year", "2026-01-01")).toBe("2025-01-01 2025-12-31")
   expect(range("all_time", "2026-05-05")).toBe("null 2026-05-05")
 })
 

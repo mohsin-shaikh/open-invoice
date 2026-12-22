@@ -1,10 +1,9 @@
 import { screen } from "@testing-library/react"
 import { expect, test } from "vitest"
 import { renderAt } from "../test-utils"
-import { ModuleOffPage, NotFoundPage, ReportsPage } from "./pages"
+import { ModuleOffPage, NotFoundPage } from "./pages"
 
 test.each([
-  ["Reports", <ReportsPage key="p" />],
   ["Page not found", <NotFoundPage key="p" />],
   ["Time is off", <ModuleOffPage name="Time" key="p" />],
 ])("%s has a heading", (title, page) => {

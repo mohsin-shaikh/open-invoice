@@ -1,0 +1,163 @@
+.nx-report-facts {
+  overflow-wrap: anywhere;
+}
+
+.nx-print-only {
+  display: none;
+  font-weight: 600;
+}
+
+.nx-report-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+.nx-report-tools > .nx-field {
+  width: min(12rem, 100%);
+}
+
+/* Holds hidden labels inside, or they widen the page. */
+.nx-report-scroll {
+  position: relative;
+}
+
+.nx-report-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.nx-report-table :is(th, td) {
+  padding: 0.4rem 0.75rem;
+  border-bottom: 1px solid var(--ui-border);
+  text-align: start;
+  vertical-align: top;
+}
+
+.nx-report-table thead th {
+  color: var(--ui-muted-foreground);
+  font-size: 0.8125rem;
+}
+
+.nx-report-table tbody th {
+  min-width: 8rem;
+  font-weight: 400;
+}
+
+.nx-report-table .nx-num {
+  text-align: end;
+  white-space: nowrap;
+}
+
+.nx-report-table .nx-nowrap {
+  white-space: nowrap;
+}
+
+.nx-report-table[data-pinned] tr > :last-child {
+  position: sticky;
+  inset-inline-end: 0;
+  background: var(--ui-background);
+}
+
+.nx-report-table .nx-detail {
+  min-width: 10rem;
+  overflow-wrap: anywhere;
+}
+
+.nx-report-table a {
+  color: inherit;
+  text-underline-offset: 0.2em;
+}
+
+.nx-report-table tbody tr[data-row="heading"] th,
+.nx-report-table tr:is([data-row="subtotal"], [data-row="total"]) :is(th, td) {
+  font-weight: 650;
+}
+
+.nx-report-table tr[data-row="subtotal"] :is(th, td) {
+  border-top: 1px solid var(--ui-input);
+}
+
+.nx-report-table tr[data-row="total"] :is(th, td) {
+  border-top: 2px solid var(--ui-foreground);
+  border-bottom: 0;
+}
+
+.nx-sub {
+  display: block;
+  font-size: 0.8125rem;
+}
+
+.nx-report-notes {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nx-report-list {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nx-report-list li {
+  display: grid;
+  justify-items: start;
+}
+
+.nx-report-list a {
+  color: inherit;
+  font-weight: 600;
+  text-underline-offset: 0.2em;
+}
+
+.nx-report-table tr[data-row="category"] th {
+  padding-inline-start: 1.75rem;
+}
+
+/* So a wide table scrolls in its region and doesn't stretch the card. */
+.nx-report .nx-section {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.nx-report-download {
+  display: grid;
+  justify-items: start;
+  gap: 0.5rem;
+}
+
+@media print {
+  .nx-report-tools,
+  .nx-report-download {
+    display: none;
+  }
+
+  .nx-print-only {
+    display: block;
+  }
+
+  .nx-report-scroll {
+    overflow: visible;
+  }
+
+  .nx-report-table {
+    font-size: 0.75rem;
+  }
+
+  /* Or the total repeats at the foot of every sheet. */
+  .nx-report-table tfoot {
+    display: table-row-group;
+  }
+
+  .nx-report-table :is(th, .nx-num) {
+    min-width: 0;
+    white-space: normal;
+    padding-inline: 0.25rem;
+  }
+}

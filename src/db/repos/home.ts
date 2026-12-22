@@ -17,17 +17,22 @@ export type HomeCurrency = {
   /** Payments and credit notes with something left, and how much. */
   credit: Figure
   aging: (Figure & { key: AgingKey })[]
-  /** The last 12 months, oldest first, as "YYYY-MM". */
+  /** The last 12 months, oldest first, as "YYYY-MM": net sales less credits, which can be below zero. */
   months: (Figure & { month: string })[]
   top_clients: (Figure & { party_id: string; name: string })[]
+  /** The last issue date behind `top_clients`, which count everything sold, even if dated ahead. */
+  latest: string
 }
 
 const AGING: AgingKey[] = ["current", "days_1_30", "days_31_60", "days_61_90", "over_90", "undated"]
 const LATE: AgingKey[] = ["days_1_30", "days_31_60", "days_61_90", "over_90"]
 const TOP = 5
 
-// What was sold: a receipt counts as an invoice does, but is never owed.
-const sold = "type IN ('invoice', 'sales_receipt') AND status = 'issued'"
+// What was sold, as Sales by client has it: net of tax, less credits. A receipt counts as an
+// invoice does, but is never owed. `sales` counts no credit notes.
+const sold = "type IN ('invoice', 'sales_receipt', 'credit_note') AND status = 'issued'"
+const sales = "sum(type <> 'credit_note')"
+const net = "sum(CASE type WHEN 'credit_note' THEN tax_total - total ELSE total - tax_total END)"
 
 function lastMonths(today: string) {
   const year = Number(today.slice(0, 4))
@@ -60,8 +65,10 @@ export function getHome(db: Database, today: string): HomeCurrency[] {
 
   const used = rows<{ currency: string }>(
     db,
-    `SELECT currency FROM documents WHERE type IN ('invoice', 'sales_receipt') AND status <> 'void'
-     GROUP BY currency ORDER BY count(*) DESC, currency`
+    `SELECT currency FROM documents
+     WHERE (type IN ('invoice', 'sales_receipt') AND status <> 'void')
+       OR (type = 'credit_note' AND status = 'issued')
+     GROUP BY currency ORDER BY ${sales} DESC, currency`
   )
   const credit = rows<Figure & { currency: string }>(
     db,
@@ -83,6 +90,7 @@ export function getHome(db: Database, today: string): HomeCurrency[] {
         aging: AGING.map((key) => ({ key, count: 0, total: 0 })),
         months: months.map((month) => ({ month, count: 0, total: 0 })),
         top_clients: [],
+        latest: "",
       },
     ])
   )
@@ -115,7 +123,7 @@ export function getHome(db: Database, today: string): HomeCurrency[] {
     Figure & { currency: string; month: string }
   >(
     db,
-    `SELECT currency, substr(issue_date, 1, 7) AS month, count(*) AS count, sum(total) AS total
+    `SELECT currency, substr(issue_date, 1, 7) AS month, ${sales} AS count, ${net} AS total
      FROM documents WHERE ${sold} AND substr(issue_date, 1, 7) BETWEEN ? AND ?
      GROUP BY currency, month`,
     [months[0], thisMonth]
@@ -140,13 +148,21 @@ export function getHome(db: Database, today: string): HomeCurrency[] {
     db,
     `SELECT t.currency, t.party_id, p.name, t.count, t.total
      FROM (
-       SELECT currency, party_id, count(*) AS count, sum(total) AS total,
-         row_number() OVER (PARTITION BY currency ORDER BY sum(total) DESC, party_id) AS place
+       SELECT currency, party_id, ${sales} AS count, ${net} AS total,
+         row_number() OVER (PARTITION BY currency ORDER BY ${net} DESC, party_id) AS place
        FROM documents WHERE ${sold} AND party_id IS NOT NULL GROUP BY currency, party_id
+       HAVING ${net} > 0
      ) t JOIN parties p ON p.id = t.party_id
      WHERE t.place <= ${TOP} ORDER BY t.currency, t.place`
   )) {
     byCurrency.get(currency)!.top_clients.push(client)
+  }
+
+  for (const { currency, latest } of rows<{ currency: string; latest: string }>(
+    db,
+    `SELECT currency, max(issue_date) AS latest FROM documents WHERE ${sold} GROUP BY currency`
+  )) {
+    byCurrency.get(currency)!.latest = latest
   }
 
   for (const entry of byCurrency.values()) {

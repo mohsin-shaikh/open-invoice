@@ -96,8 +96,16 @@ function move(state: State, movement: Stored) {
   state.next = movement.sort_order + 1
 }
 
-/** Where each item stands, from all its movements, loaded at once. `each` sees them in order. */
-function fold(db: Database, itemIds: string[], each?: (movement: Stored, onHand: bigint) => void) {
+/**
+ * Where each item stands, from its movements, loaded at once: all of them, or those recorded up to
+ * the end of the day `until`, local time. `each` sees them in order.
+ */
+function fold(
+  db: Database,
+  itemIds: string[],
+  each?: (movement: Stored, state: State) => void,
+  until?: string
+) {
   const ids = JSON.stringify(itemIds)
   const states = new Map<string, State>()
   for (const { id, cost } of rows<{ id: string; cost: string | null }>(
@@ -113,10 +121,11 @@ function fold(db: Database, itemIds: string[], each?: (movement: Stored, onHand:
     `SELECT id, item_id, quantity, reason, unit_cost, reverses_movement_id, sort_order
        ${each ? ", document_line_id, note, created_at" : ""}
      FROM stock_movements WHERE item_id IN (SELECT value FROM json_each(?))
+       ${until === undefined ? "" : "AND date(created_at, 'localtime') <= ?"}
      ORDER BY item_id, sort_order, created_at, id`
   )
   try {
-    statement.bind([ids])
+    statement.bind(until === undefined ? [ids] : [ids, until])
     while (statement.step()) {
       const [id, item_id, quantity, reason, unit_cost, reverses_movement_id, sort_order, document_line_id, note, created_at] =
         statement.get()
@@ -125,7 +134,7 @@ function fold(db: Database, itemIds: string[], each?: (movement: Stored, onHand:
       } as Stored
       const state = states.get(movement.item_id)!
       move(state, movement)
-      each?.(movement, state.onHand)
+      each?.(movement, state)
     }
   } finally {
     statement.free()
@@ -320,7 +329,29 @@ function isLow(onHand: bigint, level: string | null) {
   return decimal !== null && onHand * pow10(decimal.scale) <= decimal.units * ONE
 }
 
-function listStock(db: Database, { includeArchived, id }: { includeArchived?: boolean; id?: string }): StockItem[] {
+// On hand × average in the currency's smallest unit, rounded once. Below zero on hand, nothing.
+const valueOf = ({ onHand, average }: State, digits: bigint) =>
+  onHand <= 0n ? 0 : average === null ? null : Number(divideRounded(onHand * average * digits, ONE * ONE))
+
+/** A movement and what it changed the item's value by. These add up to the value. */
+export type StockChange = {
+  id: string
+  item_id: string
+  quantity: string
+  reason: MovementReason
+  document_line_id: string | null
+  created_at: string
+  value: number
+}
+
+type Listing = {
+  includeArchived?: boolean
+  id?: string
+  until?: string
+  changed?: (change: StockChange) => void
+}
+
+function listStock(db: Database, { includeArchived, id, until, changed }: Listing): StockItem[] {
   type Found = Pick<StockItem, "id" | "name" | "sku" | "barcode" | "unit_label" | "archived_at" | "reorder_level">
   const items = rows<Found>(
     db,
@@ -329,23 +360,34 @@ function listStock(db: Database, { includeArchived, id }: { includeArchived?: bo
      ORDER BY name COLLATE NOCASE, id`,
     id === undefined ? [] : [id]
   )
-  const states = fold(db, items.map((item) => item.id))
-  const coming = onOrder(db, id)
   const digits = pow10(minorDigits(getOrganization(db).default_currency))
+  const values = new Map<string, number>()
+  const follow = (movement: Stored, state: State) => {
+    const { item_id, quantity, reason, document_line_id, created_at } = movement
+    const value = valueOf(state, digits) ?? 0
+    const change = value - (values.get(item_id) ?? 0)
+    values.set(item_id, value)
+    changed!({ id: movement.id, item_id, quantity, reason, document_line_id, created_at, value: change })
+  }
+  const states = fold(db, items.map((item) => item.id), changed && follow, until)
+  const coming = onOrder(db, id)
   return items.map((item) => {
-    const { onHand, average } = states.get(item.id)!
-    const value =
-      onHand <= 0n ? 0 : average === null ? null : Number(divideRounded(onHand * average * digits, ONE * ONE))
+    const state = states.get(item.id)!
+    const { onHand, average } = state
     return {
       ...item,
       on_hand: unitsText(onHand),
       on_order: unitsText(coming.get(item.id) ?? 0n),
       is_low: isLow(onHand, item.reorder_level),
       average_cost: average === null ? null : unitsText(average),
-      value,
+      value: valueOf(state, digits),
     }
   })
 }
+
+/** Tracked items, archived ones too, as they stood at the end of a day. `on_order` is today's. */
+export const stockAsOf = (db: Database, on: string, changed: (change: StockChange) => void) =>
+  listStock(db, { includeArchived: true, until: on, changed })
 
 export type StockMovement = {
   id: string
@@ -380,7 +422,7 @@ function listMovements(db: Database, filter: MovementFilter): StockMovement[] {
       ).map((found) => found.item_id)
     : [filter.item_id]
   const all: [Stored, bigint][] = []
-  fold(db, itemIds, (movement, onHand) => all.push([movement, onHand]))
+  fold(db, itemIds, (movement, { onHand }) => all.push([movement, onHand]))
   const reversed = new Set(all.map(([movement]) => movement.reverses_movement_id))
   const names = new Map(
     rows<{ id: string; name: string }>(

@@ -3,15 +3,6 @@ import { Field, FieldLabel } from "@ui-sdk/react/field"
 import { Input } from "@ui-sdk/react/input"
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/react/menu"
 import {
-  Pagination,
-  PaginationEllipsis,
-  PaginationItem,
-  PaginationLink,
-  PaginationList,
-  PaginationNext,
-  PaginationPrevious,
-} from "@ui-sdk/react/pagination"
-import {
   SegmentedControl,
   SegmentedControlIndicator,
   SegmentedControlItem,
@@ -20,6 +11,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { useSearchParams } from "react-router"
 import { EmptyState, type EmptyStateProps } from "./EmptyState"
 import { MoreIcon, SortIcon } from "./icons"
+import { Pager } from "./Pager"
 import { useHeadingFocus } from "./useHeadingFocus"
 
 export type Column<Row> = {
@@ -64,8 +56,6 @@ function compare(a: string | number, b: string | number) {
     ? a - b
     : String(a).localeCompare(String(b), undefined, { numeric: true })
 }
-
-const format = (count: number) => count.toLocaleString("en-US")
 
 export function ListPage<Row>({
   title,
@@ -322,48 +312,13 @@ export function ListPage<Row>({
                   </tbody>
                 </table>
               </div>
-              <div className="nx-pager">
-                <p className="nx-count nx-muted" aria-live="polite">
-                  {pageCount > 1
-                    ? `${format(from + 1)}–${format(Math.min(from + pageSize, shown.length))} of ${format(shown.length)}`
-                    : ""}
-                </p>
-                {pageCount > 1 && (
-                  <Pagination
-                    aria-label={`${title} pages`}
-                    total={shown.length}
-                    pageSize={pageSize}
-                    page={current}
-                    onPageChange={(next) => setPage(next)}
-                  >
-                    <PaginationList>
-                      {({ items }) => (
-                        <>
-                          <PaginationItem>
-                            <PaginationPrevious>
-                              <span className="nx-sr">Previous</span>
-                            </PaginationPrevious>
-                          </PaginationItem>
-                          {items.map((item) => (
-                            <PaginationItem key={item}>
-                              {typeof item === "number" ? (
-                                <PaginationLink page={item} />
-                              ) : (
-                                <PaginationEllipsis />
-                              )}
-                            </PaginationItem>
-                          ))}
-                          <PaginationItem>
-                            <PaginationNext>
-                              <span className="nx-sr">Next</span>
-                            </PaginationNext>
-                          </PaginationItem>
-                        </>
-                      )}
-                    </PaginationList>
-                  </Pagination>
-                )}
-              </div>
+              <Pager
+                label={`${title} pages`}
+                total={shown.length}
+                pageSize={pageSize}
+                page={current}
+                onPageChange={setPage}
+              />
             </>
           )}
         </>

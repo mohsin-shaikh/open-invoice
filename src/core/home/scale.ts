@@ -11,9 +11,10 @@ export function niceMax(value: number, unit: number) {
 /** An amount in minor units, short as "$1.2K" or, with `compact` off, in full. */
 export function compactMoney(amount: number, currency: string, compact = true) {
   const digits = minorDigits(currency)
-  const units = String(Math.round(amount)).padStart(digits + 1, "0")
+  const units = String(Math.abs(Math.round(amount))).padStart(digits + 1, "0")
   const point = units.length - digits
-  const decimal = `${units.slice(0, point)}.${units.slice(point)}`
+  const sign = Math.round(amount) < 0 ? "-" : ""
+  const decimal = `${sign}${units.slice(0, point)}.${units.slice(point)}`
   return new Intl.NumberFormat("en-US", {
     style: "currency",
     currency,

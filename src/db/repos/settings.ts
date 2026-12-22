@@ -35,7 +35,12 @@ export type Settings = {
   quote_terms: string
   /** What a mile is worth, as a decimal. Empty until the person enters it. */
   mileage_rate: string
+  /** Which basis reports start with. */
+  report_basis: Basis
 }
+
+/** Whether income counts when invoiced or when the money comes in. */
+export type Basis = "invoiced" | "cash"
 
 export const DEFAULT_SETTINGS: Settings = {
   modules: [],
@@ -60,6 +65,7 @@ Thank you,
   quote_notes: "",
   quote_terms: "",
   mileage_rate: "",
+  report_basis: "invoiced",
 }
 
 export const MAX_LOGO_BYTES = 300 * 1024
@@ -173,6 +179,9 @@ export function setSetting<K extends keyof Settings>(
   }
   if (key === "layout" && value !== "classic" && value !== "modern") {
     throw new ValidationError([{ field: key, message: "must be classic or modern" }])
+  }
+  if (key === "report_basis" && value !== "invoiced" && value !== "cash") {
+    throw new ValidationError([{ field: key, message: "must be invoiced or cash" }])
   }
   if (key === "mileage_rate" && value !== "") {
     try {

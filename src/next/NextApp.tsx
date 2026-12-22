@@ -22,8 +22,8 @@ import { appRoutes, href, ModulesContext, navItems, type AppModule } from "../co
 import { routes as paymentRoutes } from "../core/payments"
 import { ConnectScreen } from "../core/screens/ConnectScreen"
 import { ModuleOffPage, NotFoundPage } from "../core/screens/pages"
+import { routes as reportRoutes } from "../core/reports"
 import { showSaveFailure, useSaveFailureToast } from "../core/saveFailure"
-import { routes as screenRoutes } from "../core/screens"
 import { routes as settingsRoutes } from "../core/settings"
 import { routes as statementRoutes } from "../core/statements"
 import { SetupPage } from "../core/settings/SetupPage"
@@ -49,7 +49,7 @@ const coreRoutes = [
   ...clientRoutes,
   ...itemRoutes,
   ...settingsRoutes,
-  ...screenRoutes,
+  ...reportRoutes,
 ]
 
 type WorkspaceProps = { modules: readonly AppModule[]; onClosed: () => void }
