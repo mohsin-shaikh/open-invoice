@@ -2,6 +2,7 @@ import { Button } from "@ui-sdk/react/button"
 import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from "@ui-sdk/react/segmented-control"
 import { useId, useState } from "react"
 import { Link } from "react-router"
+import { unbilledTotalsQuery, type UnbilledTotal } from "../../db/repos/billing"
 import { documentsQuery, type DocumentListItem } from "../../db/repos/documents"
 import { homeQuery, type AgingKey, type HomeCurrency } from "../../db/repos/home"
 import { partiesQuery } from "../../db/repos/parties"
@@ -129,14 +130,43 @@ function InvoiceRows({
   )
 }
 
+type Unbilled = { currency: string; amount: number; clients: number }
+
+function unbilledByCurrency(totals: readonly UnbilledTotal[]) {
+  const currencies = new Map<string, Unbilled>()
+  for (const { currency, amount } of totals.flatMap((client) => client.totals)) {
+    const found = currencies.get(currency) ?? { currency, amount: 0, clients: 0 }
+    currencies.set(currency, {
+      currency,
+      amount: found.amount + amount,
+      clients: found.clients + 1,
+    })
+  }
+  return [...currencies.values()].sort((a, b) => a.currency.localeCompare(b.currency))
+}
+
+function UnbilledTiles({ unbilled, named }: { unbilled: Unbilled[]; named?: string }) {
+  return unbilled.map(({ currency, amount, clients }) => (
+    <Tile
+      key={currency}
+      label={currency === named ? "Unbilled work" : `Unbilled work (${currency})`}
+      amount={amount}
+      currency={currency}
+      detail={`${clients} ${clients === 1 ? "client" : "clients"}`}
+      to={href("bill")}
+    />
+  ))
+}
+
 type FiguresProps = {
   figures: HomeCurrency
   invoices: DocumentListItem[]
   clients: number
   date: string
+  unbilled: Unbilled[]
 }
 
-function Figures({ figures, invoices, clients, date }: FiguresProps) {
+function Figures({ figures, invoices, clients, date, unbilled }: FiguresProps) {
   const { currency, owed, overdue, drafts, received, credit, aging, months, top_clients } =
     figures
   const own = invoices.filter((invoice) => invoice.currency === currency)
@@ -167,6 +197,7 @@ function Figures({ figures, invoices, clients, date }: FiguresProps) {
           detail={invoiceCount(drafts.count)}
           to={`${list}?show=draft`}
         />
+        <UnbilledTiles unbilled={unbilled} named={currency} />
         <Tile
           label="Received this month"
           amount={received}
@@ -288,10 +319,16 @@ export function HomePage() {
   const figures = useRead(homeQuery(date))
   const invoices = useRead(invoicesQuery)
   const clients = useRead(clientsQuery)
+  const totals = useRead(unbilledTotalsQuery)
   const [picked, setPicked] = useState<string>()
   const heading = useHeadingFocus()
-  if (!figures || !invoices || !clients) return null
+  if (!figures || !invoices || !clients || !totals) return null
   const shown = figures.find(({ currency }) => currency === picked) ?? figures[0]
+  const unbilled = unbilledByCurrency(totals)
+  // A currency with no invoices yet has no figures to sit beside, so its tile always shows.
+  const uninvoiced = unbilled.filter(
+    ({ currency }) => !figures.some((other) => other.currency === currency),
+  )
   const newInvoice = (
     <Button data-variant="solid" render={<Link to={href("invoices/new")} />}>
       New invoice
@@ -312,11 +349,18 @@ export function HomePage() {
         )}
       </div>
       {!shown ? (
-        <EmptyState
-          title="No invoices yet"
-          description="What you're owed and what you've been paid shows here."
-          action={newInvoice}
-        />
+        <>
+          {unbilled.length > 0 && (
+            <div className="nx-tiles">
+              <UnbilledTiles unbilled={unbilled} />
+            </div>
+          )}
+          <EmptyState
+            title="No invoices yet"
+            description="What you're owed and what you've been paid shows here."
+            action={newInvoice}
+          />
+        </>
       ) : (
         <>
           {figures.length > 1 && (
@@ -344,6 +388,10 @@ export function HomePage() {
             invoices={invoices}
             clients={clients.length}
             date={date}
+            unbilled={[
+              ...unbilled.filter(({ currency }) => currency === shown.currency),
+              ...uninvoiced,
+            ]}
           />
         </>
       )}

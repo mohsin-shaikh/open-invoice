@@ -34,7 +34,7 @@ describe("modules", () => {
   })
 })
 
-const placeholders = modules.filter((module) => ["expenses", "time", "stock"].includes(module.id))
+const placeholders = modules.filter((module) => module.id === "stock")
 
 test.each(placeholders)("the $name placeholder route shows the empty state", (module) => {
   const router = createMemoryRouter(module.routes, { initialEntries: [`/${module.id}`] })

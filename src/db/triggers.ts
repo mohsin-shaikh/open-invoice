@@ -178,6 +178,85 @@ function issuedDocuments(db: Database) {
   }
 }
 
+// What an invoice charged for, so it's fixed once the invoice is issued.
+const billed = {
+  time_entries: ["project_id", "entry_date", "minutes", "hourly_rate", "is_billable"],
+  expenses: ["client_id", "project_id", "expense_date", "amount", "currency", "miles", "mileage_rate", "is_billable"],
+}
+
+const onLine = (id: string, document: string) =>
+  `EXISTS (SELECT 1 FROM document_lines l JOIN documents d ON d.id = l.document_id
+   WHERE l.id = ${id} AND ${document})`
+
+function billedWork(db: Database) {
+  // A void invoice isn't "issued": its work is freed just after its status changes.
+  const issued = onLine("OLD.document_line_id", "d.status NOT IN ('draft', 'void')")
+  const draft = onLine("NEW.document_line_id", "d.type = 'invoice' AND d.status = 'draft'")
+  const linked = `NEW.document_line_id IS NOT NULL AND NOT ${draft}`
+  for (const [table, columns] of Object.entries(billed)) {
+    const message = `${table}: only a draft invoice's line can bill work`
+    refuse(db, `${table}_link_insert`, "INSERT", table, message, linked)
+    refuse(
+      db,
+      `${table}_link_update`,
+      "UPDATE",
+      table,
+      message,
+      `NEW.document_line_id IS NOT OLD.document_line_id AND ${linked}`
+    )
+    refuse(
+      db,
+      `${table}_link_move`,
+      "UPDATE",
+      table,
+      `${table}: work is on one invoice line at most`,
+      `NEW.document_line_id <> OLD.document_line_id`
+    )
+    const changed = [...columns, "document_line_id"].map((c) => `NEW."${c}" IS NOT OLD."${c}"`)
+    refuse(
+      db,
+      `${table}_update_issued`,
+      "UPDATE",
+      table,
+      `${table}: work on an issued invoice can't change`,
+      `(${changed.join(" OR ")}) AND ${issued}`
+    )
+    refuse(
+      db,
+      `${table}_delete_issued`,
+      "DELETE",
+      table,
+      `${table}: work on an issued invoice can't be deleted`,
+      issued
+    )
+  }
+}
+
+const isRunning = (row: string) => `${row}started_at IS NOT NULL AND ${row}ended_at IS NULL`
+
+// Not a unique index: noReplace would read its columns and ignore which rows it covers.
+function timers(db: Database) {
+  for (const event of ["INSERT", "UPDATE"]) {
+    refuse(
+      db,
+      `time_entries_one_timer_${event.toLowerCase()}`,
+      event,
+      "time_entries",
+      "time_entries: a timer is already running",
+      `${isRunning("NEW.")} AND EXISTS (SELECT 1 FROM time_entries WHERE ${isRunning("")} AND id <> NEW.id)`
+    )
+    // Issuing its invoice would leave a timer that can't be stopped.
+    refuse(
+      db,
+      `time_entries_running_unbilled_${event.toLowerCase()}`,
+      event,
+      "time_entries",
+      "time_entries: a running timer can't be billed",
+      `${isRunning("NEW.")} AND NEW.document_line_id IS NOT NULL`
+    )
+  }
+}
+
 export function createTriggers(db: Database) {
   for (const table of recordTables(db)) {
     history(db, table)
@@ -197,4 +276,6 @@ export function createTriggers(db: Database) {
     }
   }
   issuedDocuments(db)
+  billedWork(db)
+  timers(db)
 }

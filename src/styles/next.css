@@ -647,3 +647,56 @@
 .nx-shell [data-slot="button"]:is(a) {
   text-decoration: none;
 }
+
+/* The timer, in the sidebar and the top bar. */
+.nx-timer {
+  flex-shrink: 0;
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+  padding: 0.5rem;
+  border: 1px solid var(--ui-input);
+  overflow-wrap: anywhere;
+}
+
+.nx-timer-project {
+  color: inherit;
+  font-weight: 600;
+}
+
+.nx-elapsed {
+  font-variant-numeric: tabular-nums;
+}
+
+.nx-timer .nx-elapsed {
+  font-size: 1.25rem;
+}
+
+.nx-timer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.nx-timer-start[data-slot="button"] {
+  flex-shrink: 0;
+}
+
+.nx-topbar-timer {
+  margin-inline-start: auto;
+  padding: 0.25rem 0.5rem;
+  border: 1px solid var(--ui-input);
+  color: inherit;
+  text-decoration: none;
+}
+
+.nx-topbar-timer + .nx-command-trigger[data-slot="dialog-trigger"] {
+  margin-inline-start: 0;
+}
+
+.nx-topbar .nx-brand {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}

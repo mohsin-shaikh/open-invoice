@@ -10,6 +10,7 @@ import {
 import { toast } from "@ui-sdk/react/toast"
 import { Link } from "react-router"
 import { useStore } from "../../db/hooks"
+import { billedWorkQuery } from "../../db/repos/billing"
 import {
   documentQuery,
   documentsQuery,
@@ -19,6 +20,7 @@ import {
 import { documentCreditsQuery, documentPaymentsQuery } from "../../db/repos/payments"
 import { href } from "../modules"
 import { formatDate, useRead } from "../read"
+import { countsText, workOf } from "./billedText"
 
 function Question({
   document,
@@ -33,7 +35,9 @@ function Question({
   const payments = useRead(documentPaymentsQuery(document.id))
   const credits = useRead(documentCreditsQuery(document.id))
   const notes = useRead(documentsQuery({ type: "credit_note", sourceId: document.id }))
-  if (!payments || !credits || !notes) return null
+  const work = useRead(billedWorkQuery(workOf(document.lines)))
+  if (!payments || !credits || !notes || !work) return null
+  const freed = countsText(work)
 
   const name = document.number ?? "this invoice"
   const { currency } = document
@@ -47,7 +51,7 @@ function Question({
     store
       .write((db, actor) => voidDocument(db, document.id, actor))
       .then(
-        () => toast(`Voided ${name}`),
+        () => toast(freed ? `Voided ${name}. Its work is unbilled again` : `Voided ${name}`),
         (error: unknown) => {
           console.error(error)
           toast(`Couldn't void ${name}`)
@@ -71,7 +75,9 @@ function Question({
         <AlertDialogDescription>
           {blocked
             ? "These are in the way:"
-            : "It stays in your records marked void, and nothing more is owed on it. This can't be undone."}
+            : `It stays in your records marked void, and nothing more is owed on it.${
+                freed ? ` What it bills becomes unbilled again: ${freed}.` : ""
+              } This can't be undone.`}
         </AlertDialogDescription>
         {blocked && (
           <>

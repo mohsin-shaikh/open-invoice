@@ -10,6 +10,7 @@ import {
 import { loadSql } from "../storage/sqlite.ts"
 import { createDatabase, exportDatabase, openDatabase } from "./open.ts"
 import { transaction } from "./query.ts"
+import { receiptsIn } from "./receipts.ts"
 import { seed, type Setup } from "./repos/settings.ts"
 import { createStore, type Store } from "./store.ts"
 
@@ -61,7 +62,8 @@ async function connect(pick: () => Promise<DbFile | null>, setup?: Setup): Promi
     }
     // Not being able to reopen it later is no reason to refuse it now.
     await file.remember?.().catch((error: unknown) => console.warn(error))
-    return createStore({ db, file, release })
+    const receipts = file.receipts && receiptsIn(file.receipts)
+    return createStore({ db, file, release, receipts })
   } catch (error) {
     db?.close()
     await release()

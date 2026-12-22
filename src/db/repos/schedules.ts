@@ -7,6 +7,7 @@ import {
   check,
   find,
   isDate,
+  localDay,
   setArchived,
   syncChildren,
   upsert,
@@ -343,18 +344,12 @@ export function pauseSchedule(db: Database, id: string, actor = "local") {
   })
 }
 
-function localDay(timestamp: unknown) {
-  const at = new Date(String(timestamp))
-  const two = (n: number) => String(n).padStart(2, "0")
-  return `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}`
-}
-
 /** Its next date from today on: the ones that passed while it was stopped are skipped. */
 function dateAfterStop(schedule: Row, stoppedAt: unknown, today: string) {
   if (!isDate(today)) check([{ field: "today", message: "must be a date" }])
   const waiting = schedule.next_date as string | null
   // Nothing passed if it was stopped today, so undoing that keeps what was already waiting.
-  if (localDay(stoppedAt) === today) return waiting
+  if (localDay(new Date(String(stoppedAt))) === today) return waiting
   return waiting && dateFrom(ruleOf(schedule), waiting > today ? waiting : today)
 }
 

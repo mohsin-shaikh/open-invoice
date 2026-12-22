@@ -10,6 +10,7 @@ import {
   TextField,
   type SelectOption,
 } from "../fields"
+import { BilledNote } from "./billed"
 import { lineField, lineName, type DraftProblem } from "./draft"
 import { DiscountFields } from "./DiscountFields"
 
@@ -89,11 +90,22 @@ export function LineFields({
             </Button>
           </>
         )}
-        <Button id={field("remove")} aria-label={`Remove ${lower}`} onClick={onRemove}>
+        <Button
+          id={field("remove")}
+          aria-label={`Remove ${lower}`}
+          aria-describedby={line.billed ? field("billed") : undefined}
+          onClick={onRemove}
+        >
           Remove
         </Button>
       </div>
 
+      {line.billed && (
+        <p className="nx-line-billed" id={field("billed")}>
+          <BilledNote work={line.billed} />
+          {error("remove") && <strong>{error("remove")}.</strong>}
+        </p>
+      )}
       {!shipping && (
         <ItemPicker
           id={field("item")}

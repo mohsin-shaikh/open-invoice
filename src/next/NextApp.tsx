@@ -12,6 +12,7 @@ import { AgentApproval } from "../agent/AgentApproval"
 import type { CommandSection } from "../core/CommandMenu"
 import { ErrorBoundary } from "../core/ErrorBoundary"
 import { FileStatus } from "../core/FileStatus"
+import { routes as billingRoutes } from "../core/billing"
 import { routes as clientRoutes } from "../core/clients"
 import { routes as creditRoutes } from "../core/credits"
 import { routes as homeRoutes } from "../core/home"
@@ -33,6 +34,7 @@ import { modulesQuery, organizationQuery } from "../db/repos/settings"
 import type { Store } from "../db/store"
 import { StoreProvider } from "../db/StoreProvider"
 import { modules as allModules } from "../modules"
+import { SidebarTimer, StartTimerDialog, TopbarTimer } from "../modules/time/Timer"
 import "../styles/next.css"
 import { DueDraftsCreator } from "./DueDrafts"
 import { findRecords } from "./findRecords"
@@ -40,6 +42,7 @@ import { findRecords } from "./findRecords"
 const coreRoutes = [
   ...homeRoutes,
   ...invoiceRoutes,
+  ...billingRoutes,
   ...paymentRoutes,
   ...creditRoutes,
   ...statementRoutes,
@@ -59,6 +62,8 @@ function Workspace({ modules, onClosed }: WorkspaceProps) {
   const { data, error } = useQuery(modulesQuery)
   const enabled = data ?? (error ? [] : undefined)
   const nav = navItems(modules, enabled ?? [])
+  const timeOn = enabled?.includes("time")
+  const [starting, setStarting] = useState(false)
   useSaveFailureToast()
 
   const organization = useQuery(organizationQuery)
@@ -108,6 +113,13 @@ function Workspace({ modules, onClosed }: WorkspaceProps) {
         ...(enabled?.includes("recurring")
           ? [go("new-recurring", "New recurring invoice", "recurring/new")]
           : []),
+        ...(timeOn
+          ? [{ id: "start-timer", label: "Start timer", run: () => setStarting(true) }]
+          : []),
+        ...(enabled?.includes("expenses")
+          ? [go("new-expense", "New expense", "expenses/new")]
+          : []),
+        ...(timeOn || enabled?.includes("expenses") ? [go("bill-work", "Bill work", "bill")] : []),
       ],
     },
     {
@@ -145,10 +157,24 @@ function Workspace({ modules, onClosed }: WorkspaceProps) {
       nav={nav}
       commands={commands}
       footer={<FileStatus closeFailed={closeFailed} onClose={() => void close()} />}
+      timer={
+        timeOn
+          ? (closeMenu) => (
+              <SidebarTimer
+                onStart={() => {
+                  closeMenu()
+                  setStarting(true)
+                }}
+              />
+            )
+          : undefined
+      }
+      topbar={timeOn && <TopbarTimer />}
     >
       <ModulesContext value={modules}>
         <ErrorBoundary key={pathname}>{enabled && page}</ErrorBoundary>
         <DueDraftsCreator />
+        {timeOn && <StartTimerDialog open={starting} onClose={() => setStarting(false)} />}
       </ModulesContext>
     </Shell>
   )

@@ -92,6 +92,38 @@
   margin-block-start: 1.5rem;
 }
 
+.nx-line-billed {
+  margin: 0;
+  color: var(--ui-muted-foreground);
+  font-size: 0.8125rem;
+}
+
+.nx-line-billed strong {
+  display: block;
+  color: var(--ui-destructive);
+}
+
+.nx-billed {
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.nx-billed ul {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0.5rem 0;
+  list-style: none;
+}
+
+.nx-billed-counts {
+  display: block;
+  font-size: 0.8125rem;
+  font-weight: 400;
+}
+
 .nx-line-add {
   display: flex;
   flex-wrap: wrap;

@@ -10,8 +10,8 @@ export type FoundRecord = { id: string; label: string; hint: string; path: strin
 const LIMIT = 6
 
 /**
- * Clients by name, and issued invoices and credit notes by number or client. Also issued quotes and
- * unarchived schedules by name, while their modules are on.
+ * Clients by name, and issued invoices and credit notes by number or client. Also issued quotes,
+ * unarchived schedules by name and projects by name, while their modules are on.
  */
 export const findRecords = (text: string): Query<FoundRecord[]> => ({
   key: `find:${text}`,
@@ -46,6 +46,15 @@ export const findRecords = (text: string): Query<FoundRecord[]> => ({
           [wanted],
         )
       : []
+    const projects = modules.includes("time")
+      ? rows<{ id: string; name: string; client: string }>(
+          db,
+          `SELECT pr.id, pr.name, c.name AS client FROM projects pr
+           JOIN parties c ON c.id = pr.party_id WHERE instr(lower(pr.name), lower(?)) > 0
+           ORDER BY pr.archived_at IS NOT NULL, pr.name COLLATE NOCASE LIMIT ${LIMIT}`,
+          [wanted],
+        )
+      : []
     return [
       ...clients.map(({ id, name }) => ({
         id: `client:${id}`,
@@ -64,6 +73,12 @@ export const findRecords = (text: string): Query<FoundRecord[]> => ({
         label: name,
         hint: "Recurring invoice",
         path: `recurring/${id}`,
+      })),
+      ...projects.map(({ id, name, client }) => ({
+        id: `project:${id}`,
+        label: name,
+        hint: `Project for ${client}`,
+        path: `time/projects/${id}`,
       })),
     ]
   },

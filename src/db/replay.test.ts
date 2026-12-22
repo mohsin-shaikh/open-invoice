@@ -1,5 +1,5 @@
 import type { Database } from "sql.js"
-import { expect, test } from "vitest"
+import { afterEach, expect, test, vi } from "vitest"
 import { createDatabase, exportDatabase } from "./open.ts"
 import { recordTables, row, rows, transaction, update } from "./query.ts"
 import { readChanges, replayChanges } from "./replay.ts"
@@ -14,8 +14,15 @@ function random(seed: number) {
   }
 }
 
+afterEach(() => vi.restoreAllMocks())
+
 function busyHistory(db: Database, seed: number) {
   const next = random(seed)
+  // Rows come back in ID order, so random IDs would make each run of a seed different.
+  let made = 0
+  vi.spyOn(crypto, "randomUUID").mockImplementation(
+    () => `00000000-0000-4000-8000-${String(++made).padStart(12, "0")}`
+  )
   const int = (max: number) => Math.floor(next() * max)
   const pick = <T>(values: T[]) => values[int(values.length)]
   const ids = (sql: string) => rows<{ id: string }>(db, sql).map(({ id }) => id)
@@ -27,7 +34,19 @@ function busyHistory(db: Database, seed: number) {
   const drafts = "SELECT id FROM documents WHERE status = 'draft'"
   const lines = `SELECT l.id FROM document_lines l JOIN documents d ON d.id = l.document_id
                  WHERE d.status = 'draft'`
+  const free = (lineId: string) => {
+    for (const table of ["time_entries", "expenses"]) {
+      db.run(`UPDATE ${table} SET document_line_id = NULL, revision = revision + 1 WHERE document_line_id = ?`, [lineId])
+    }
+  }
+  const linesOf = (documentId: string) =>
+    rows<{ id: string }>(db, "SELECT id FROM document_lines WHERE document_id = ?", [documentId])
+  const running = "SELECT id FROM time_entries WHERE started_at IS NOT NULL AND ended_at IS NULL"
+  const invoiceLines = `SELECT l.id FROM document_lines l JOIN documents d ON d.id = l.document_id
+                        WHERE d.status = 'draft' AND d.type = 'invoice'`
+  const unbilled = (table: string) => `SELECT id FROM ${table} WHERE document_line_id IS NULL`
   const clear = (lineId: string) => {
+    free(lineId)
     db.run("DELETE FROM line_taxes WHERE document_line_id = ?", [lineId])
     db.run("DELETE FROM document_lines WHERE id = ?", [lineId])
   }
@@ -68,8 +87,7 @@ function busyHistory(db: Database, seed: number) {
     removeLine: () => clear(any(lines)),
     removeDraft: () => {
       const id = any(drafts)
-      for (const line of rows<{ id: string }>(db, "SELECT id FROM document_lines WHERE document_id = ?", [id]))
-        clear(line.id)
+      for (const line of linesOf(id)) clear(line.id)
       db.run("DELETE FROM documents WHERE id = ?", [id])
     },
     issue: () => issue(db, any(drafts), { party_snapshot: JSON.stringify({ name: text() }) }),
@@ -79,10 +97,48 @@ function busyHistory(db: Database, seed: number) {
       const status =
         type === "quote" ? pick(["accepted", "declined", "void"]) : type === "purchase_order" ? "closed" : "void"
       update(db, "documents", id, { status })
+      if (status === "void") for (const line of linesOf(id)) free(line.id)
     },
     payment: () => pay(db, any("SELECT id FROM documents WHERE status <> 'draft'"), 1 + int(500)),
-    voidAccepted: () =>
-      update(db, "documents", any("SELECT id FROM documents WHERE status = 'accepted'"), { status: "void" }),
+    voidAccepted: () => {
+      const id = any("SELECT id FROM documents WHERE status = 'accepted'")
+      update(db, "documents", id, { status: "void" })
+      for (const line of linesOf(id)) free(line.id)
+    },
+    project: () =>
+      add(db, "projects", { party_id: any("SELECT id FROM parties"), name: text(), hourly_rate: "100" }),
+    time: () =>
+      add(db, "time_entries", { project_id: any("SELECT id FROM projects"), entry_date: "2026-01-02", minutes: 1 + int(90) }),
+    expense: () => add(db, "expenses", { expense_date: "2026-01-02", amount: 1 + int(500), description: text() }),
+    bill: () => {
+      const table = pick(["time_entries", "expenses"])
+      const stopped = table === "time_entries" ? ` AND id NOT IN (${running})` : ""
+      const id = any(unbilled(table) + stopped)
+      if (!ids(invoiceLines).length) {
+        const invoice = pick(ids("SELECT id FROM documents WHERE status = 'draft' AND type = 'invoice'"))
+        add(db, "document_lines", { document_id: invoice ?? draft(db), name: text() })
+      }
+      update(db, table, id, { document_line_id: any(invoiceLines) })
+    },
+    unbill: () => {
+      const table = pick(["time_entries", "expenses"])
+      const id = any(`SELECT w.id FROM ${table} w WHERE w.document_line_id IN (${invoiceLines})`)
+      update(db, table, id, { document_line_id: null })
+    },
+    deleteWork: () => {
+      const table = pick(["time_entries", "expenses"])
+      db.run(`DELETE FROM ${table} WHERE id = ?`, [any(unbilled(table))])
+    },
+    timer: () => {
+      const on = ids(running)[0]
+      if (on) update(db, "time_entries", on, { ended_at: "2026-01-02T01:00:00Z", minutes: 60 })
+      else
+        add(db, "time_entries", {
+          project_id: any("SELECT id FROM projects"),
+          entry_date: "2026-01-02",
+          started_at: "2026-01-02T00:00:00Z",
+        })
+    },
     reversal: () => {
       any("SELECT id FROM payments")
       pay(db, any("SELECT id FROM documents WHERE status <> 'draft'"), -1 - int(500), "reversal")
@@ -129,7 +185,7 @@ function busyHistory(db: Database, seed: number) {
 
   const done = new Map<string, number>()
   const names = Object.keys(operations)
-  for (let i = 0; i < 1200; i++) {
+  for (let i = 0; i < 1800; i++) {
     const name = pick(names)
     try {
       transaction(db, operations[name])

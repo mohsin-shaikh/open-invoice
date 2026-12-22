@@ -1,4 +1,7 @@
 import type { DbFile, FileSlot, RememberedFile } from "../storage/dbFile"
+import { memoryFolder } from "./folder"
+
+const receipts = memoryFolder()
 
 type Disk = { bytes: Uint8Array | null; remembered: boolean; file: DbFile }
 
@@ -13,6 +16,7 @@ function create(name: string, slot?: FileSlot) {
         entry.bytes = bytes.slice()
       },
       ...(slot && {
+        receipts: receipts.folder,
         remember: async () => {
           entry.remembered = true
         },
@@ -27,12 +31,15 @@ const books = create("books.db", "books")
 const at = (slot?: FileSlot) => (slot ? books : main)
 
 export const disk = {
+  /** The books file's folder. */
+  receipts,
   get bytes() {
     return main.bytes
   },
   put(bytes: Uint8Array | null, slot?: FileSlot) {
     at(slot).bytes = bytes
     if (!bytes) at(slot).remembered = false
+    if (!bytes && slot) receipts.reset()
   },
   read: (slot: FileSlot) => at(slot).bytes,
 }

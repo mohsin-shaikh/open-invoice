@@ -44,7 +44,7 @@ test("a page whose module is off says so and links to Settings", async () => {
   await user.click(await screen.findByRole("switch", { name: "Time" }))
   await waitFor(() => expect(links()).toContain("Time"))
   await user.click(screen.getByRole("link", { name: "Time" }))
-  await heading("No time entries yet")
+  await heading("Time")
 })
 
 test.each([

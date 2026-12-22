@@ -1,23 +1,12 @@
-/** jsdom has no origin private file system: enough of it for one directory of files. */
+import { memoryFolder } from "../test/folder.ts"
+
+/** jsdom has no origin private file system: an in-memory folder stands in for it. */
 export function fakeStorage() {
-  const stored = new Map<string, Uint8Array<ArrayBuffer>>()
-  const getFileHandle = async (name: string, { create }: { create: boolean }) => {
-    if (!stored.has(name)) {
-      if (!create) throw new DOMException("NotFoundError", "NotFoundError")
-      stored.set(name, new Uint8Array())
-    }
-    return {
-      getFile: async () => ({ arrayBuffer: async () => stored.get(name)!.slice().buffer }),
-      createWritable: async () => ({
-        write: async (bytes: Uint8Array) => void stored.set(name, new Uint8Array(bytes)),
-        close: async () => {},
-        abort: async () => {},
-      }),
-    }
-  }
+  const memory = memoryFolder()
+  memory.access = "ready"
   Object.defineProperty(navigator, "storage", {
-    value: { getDirectory: async () => ({ getFileHandle }) },
+    value: { getDirectory: () => memory.folder.directory() },
     configurable: true,
   })
-  return stored
+  return memory.root as Map<string, Uint8Array<ArrayBuffer>>
 }

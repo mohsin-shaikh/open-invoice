@@ -5,7 +5,7 @@ import { createTriggers } from "./triggers.ts"
 import { createViews } from "./views.ts"
 
 export const APPLICATION_ID = 0x4f494e56 // "OINV"
-export const SCHEMA_VERSION = 4
+export const SCHEMA_VERSION = 5
 
 export { DOCUMENT_STATUSES, DOCUMENT_TYPES }
 
@@ -370,7 +370,11 @@ const indexed: [table: string, ...columns: string[]][] = [
   ["projects", "party_id"],
   ["time_entries", "project_id"],
   ["time_entries", "document_line_id"],
+  ["time_entries", "entry_date"],
   ["expenses", "document_line_id"],
+  ["expenses", "expense_date"],
+  ["expenses", "client_id"],
+  ["expenses", "project_id"],
   ["stock_movements", "item_id"],
   ["stock_movements", "document_line_id"],
   ["schedule_lines", "schedule_id"],
@@ -390,6 +394,11 @@ export function createSchema(db: Database) {
   db.exec(
     `CREATE UNIQUE INDEX documents_schedule ON documents (schedule_id, schedule_date)
      WHERE schedule_id IS NOT NULL`
+  )
+  // Every write of a time entry looks for a running timer.
+  db.exec(
+    `CREATE INDEX time_entries_running ON time_entries (started_at)
+     WHERE started_at IS NOT NULL AND ended_at IS NULL`
   )
   createTriggers(db)
   createViews(db)

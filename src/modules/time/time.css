@@ -1,0 +1,122 @@
+.nx-time-sections [data-slot="navigation-menu-list"] {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nx-time-sections [data-slot="navigation-menu-link"] {
+  display: block;
+  padding: 0.35rem 0.75rem;
+  border: 1px solid var(--ui-border);
+  background: var(--ui-background);
+  color: inherit;
+  text-decoration: none;
+}
+
+.nx-time-sections [data-slot="navigation-menu-link"][aria-current="page"] {
+  border-color: var(--ui-primary);
+  background: var(--ui-primary);
+  box-shadow: none;
+  color: var(--ui-primary-foreground);
+  font-weight: 600;
+}
+
+.nx-time-form {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.nx-time-dialog[data-slot="dialog-content"] {
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+}
+
+.nx-time-problem {
+  color: var(--ui-destructive);
+}
+
+.nx-quick-end {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.nx-time-period {
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+
+.nx-time-filter {
+  width: min(18rem, 100%);
+}
+
+.nx-days {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  min-width: 0;
+}
+
+.nx-day {
+  border: 1px solid var(--ui-border);
+  background: var(--ui-background);
+}
+
+.nx-day-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid var(--ui-border);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.nx-day ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nx-entry {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.4rem 0.75rem;
+  border-bottom: 1px solid var(--ui-border);
+}
+
+.nx-entry:last-child {
+  border-bottom: 0;
+}
+
+.nx-entry-text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.nx-entry-notes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.75rem;
+}
+
+.nx-entry-figures {
+  display: grid;
+  justify-items: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.nx-project-notes {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

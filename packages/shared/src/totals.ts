@@ -99,6 +99,16 @@ function discountOn(base: bigint, discount: Discount | null, currency: string, f
   return divideRounded(base * percent.units, 100n * pow10(percent.scale))
 }
 
+/** Quantity × price in the currency's smallest unit, rounded once: a line's amount before discounts. */
+export function lineAmount(quantity: string, unitPrice: string, currency: string, field = "line"): number {
+  const exact = multiplyDecimals(
+    parseDecimal(quantity, `${field}.quantity`),
+    parseDecimal(unitPrice, `${field}.unitPrice`)
+  )
+  const amount = divideRounded(exact.units * pow10(minorDigits(currency)), pow10(exact.scale))
+  return toSafeNumber(amount, `${field}.amount`)
+}
+
 function parseTax(tax: Tax, field: string): ParsedTax {
   if (tax.parts.length === 0) throw new MoneyError(`${field}.parts`, "is empty")
   if (new Set(tax.parts.map((part) => part.id)).size !== tax.parts.length) {
@@ -123,7 +133,8 @@ function sameTax(a: ParsedTax, b: ParsedTax): boolean {
 
 export function calculateTotals(input: DocumentInput): DocumentTotals {
   const { currency } = input
-  const scaleUp = pow10(minorDigits(currency))
+  // Refused even with no lines to add up.
+  minorDigits(currency)
 
   const taxes = new Map<string, ParsedTax>()
   const lines = input.lines.map((line, index) => {
@@ -131,12 +142,7 @@ export function calculateTotals(input: DocumentInput): DocumentTotals {
     if (line.kind !== "item" && line.kind !== "shipping") {
       throw new MoneyError(`${field}.kind`, "must be item or shipping")
     }
-    const exact = multiplyDecimals(
-      parseDecimal(line.quantity, `${field}.quantity`),
-      parseDecimal(line.unitPrice, `${field}.unitPrice`)
-    )
-    const amount = divideRounded(exact.units * scaleUp, pow10(exact.scale))
-    toSafeNumber(amount, `${field}.amount`)
+    const amount = BigInt(lineAmount(line.quantity, line.unitPrice, currency, field))
     const discount = discountOn(amount, line.discount, currency, `${field}.discount`)
     if (line.tax !== null) {
       const parsed = parseTax(line.tax, `${field}.tax`)

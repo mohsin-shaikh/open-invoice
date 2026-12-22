@@ -23,3 +23,17 @@ test("creates, reopens and opens a file in the browser's storage", async () => {
   await (await books.open())!.close()
   expect(files.current()!.name).toBe("books-dev.db")
 })
+
+test("receipts need no folder picked", async () => {
+  fakeStorage()
+  const store = (await booksFrom(browserFiles().source).create())!
+  expect(store.receipts.supported).toBe(true)
+  expect(await store.receipts.status()).toBe("ready")
+  expect(await store.receipts.connect()).toBe("ready")
+  const path = await store.receipts.save(new File(["%PDF-1.7"], "a.pdf"), {
+    date: "2026-12-22",
+    name: "staples",
+  })
+  expect((await store.receipts.open(path)).type).toBe("application/pdf")
+  await store.close()
+})

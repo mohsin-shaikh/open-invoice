@@ -1,4 +1,4 @@
-import { DOCUMENT_TYPES, minorDigits, type DocumentType } from "@open-invoice/shared"
+import { DOCUMENT_TYPES, minorDigits, parseDecimal, type DocumentType } from "@open-invoice/shared"
 import type { Database } from "sql.js"
 import { insert, row, rows, transaction } from "../query.ts"
 import type { Query } from "../store.ts"
@@ -12,6 +12,7 @@ import {
   ValidationError,
   type ProblemInput,
 } from "./common.ts"
+import { stopTimer } from "./work.ts"
 
 export type ModuleId = "quotes" | "recurring" | "expenses" | "time" | "stock"
 
@@ -32,6 +33,8 @@ export type Settings = {
   quote_valid_days: number
   quote_notes: string
   quote_terms: string
+  /** What a mile is worth, as a decimal. Empty until the person enters it. */
+  mileage_rate: string
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -56,6 +59,7 @@ Thank you,
   quote_valid_days: 30,
   quote_notes: "",
   quote_terms: "",
+  mileage_rate: "",
 }
 
 export const MAX_LOGO_BYTES = 300 * 1024
@@ -88,6 +92,32 @@ const PREFIXES: Record<DocumentType, string> = {
   purchase_order: "PO-",
 }
 
+// The expense lines of Schedule C's Part II, 2025.
+const CATEGORIES: [name: string, line: string][] = [
+  ["Advertising", "8"],
+  ["Car and truck", "9"],
+  ["Commissions and fees", "10"],
+  ["Contract labor", "11"],
+  ["Depreciation", "13"],
+  ["Employee benefits", "14"],
+  ["Insurance (not health)", "15"],
+  ["Mortgage interest", "16a"],
+  ["Other interest", "16b"],
+  ["Legal and professional services", "17"],
+  ["Office expense", "18"],
+  ["Pension and profit-sharing", "19"],
+  ["Vehicle and equipment rental", "20a"],
+  ["Property rental", "20b"],
+  ["Repairs and maintenance", "21"],
+  ["Supplies", "22"],
+  ["Taxes and licenses", "23"],
+  ["Travel", "24a"],
+  ["Meals", "24b"],
+  ["Utilities", "25"],
+  ["Wages", "26"],
+  ["Other expenses", "27b"],
+]
+
 export type Setup = { name?: string; currency?: string; modules?: ModuleId[] }
 
 /** What a new database starts with. */
@@ -98,6 +128,10 @@ export function seed(db: Database, setup: Setup = {}, actor = "local") {
   for (const type of DOCUMENT_TYPES) {
     const sequence = { organization_id, document_type: type, prefix: PREFIXES[type], min_digits: 4 }
     insert(db, "number_sequences", sequence, actor)
+  }
+  for (const [category, schedule_c_line] of CATEGORIES) {
+    const values = { organization_id, name: category, schedule_c_line }
+    insert(db, "expense_categories", values, actor)
   }
   setSetting(db, "modules", modules, actor)
 }
@@ -140,12 +174,27 @@ export function setSetting<K extends keyof Settings>(
   if (key === "layout" && value !== "classic" && value !== "modern") {
     throw new ValidationError([{ field: key, message: "must be classic or modern" }])
   }
+  if (key === "mileage_rate" && value !== "") {
+    try {
+      parseDecimal(String(value), key)
+    } catch {
+      throw new ValidationError([{ field: key, message: "must be a number such as 0.70" }])
+    }
+  }
   const id = settingRow(db, key)?.id as string | undefined
   upsert(db, "settings", id, { key, value: JSON.stringify(value) }, actor)
 }
 
 /** Turns one module on or off in the stored list, keeping ids this version doesn't know. */
 export function setModule(db: Database, id: ModuleId, on: boolean, actor = "local") {
+  transaction(db, () => {
+    // Nothing would be left to stop it with.
+    if (id === "time" && !on) stopTimer(db, new Date(), actor)
+    storeModule(db, id, on, actor)
+  })
+}
+
+function storeModule(db: Database, id: ModuleId, on: boolean, actor: string) {
   const enabled = new Set(getSetting(db, "modules"))
   if (on) enabled.add(id)
   else enabled.delete(id)

@@ -4,6 +4,7 @@ import type { ReactNode } from "react"
 import { useState } from "react"
 import { Link, useParams } from "react-router"
 import { useStore } from "../../db/hooks"
+import { unbilledQuery } from "../../db/repos/billing"
 import { documentsQuery, type DocumentListItem } from "../../db/repos/documents"
 import { archiveParty, partyQuery, type Address, type PartyDetails } from "../../db/repos/parties"
 import {
@@ -205,6 +206,28 @@ function Payments({ payments }: { payments: readonly PaymentListItem[] }) {
   )
 }
 
+/** Time and expenses not yet on an invoice, only while there's some. */
+function UnbilledWork({ partyId }: { partyId: string }) {
+  // Empty while neither Time nor Expenses is on.
+  const unbilled = useRead(unbilledQuery({ party_id: partyId }))
+  if (!unbilled?.length) return null
+  return (
+    <section className="nx-client-credit" aria-labelledby="client-unbilled">
+      <h2 id="client-unbilled">Unbilled work</h2>
+      <ul className="nx-owed">
+        {unbilled.map(({ currency, amount }) => (
+          <li key={currency}>
+            <Money amount={amount} currency={currency} />
+          </li>
+        ))}
+      </ul>
+      <Button className="nx-add" render={<Link to={href(`bill?client=${partyId}`)} />}>
+        Bill work
+      </Button>
+    </section>
+  )
+}
+
 /** Unused credit, source by source, each with what can be done with it. */
 function Credit({ party }: { party: PartyDetails }) {
   const credit = useRead(clientCreditQuery(party.id))
@@ -329,6 +352,7 @@ function Client({ party }: { party: PartyDetails }) {
           ) : (
             <p className="nx-muted">Nothing owed.</p>
           )}
+          <UnbilledWork partyId={party.id} />
           <Credit party={party} />
         </>
       }

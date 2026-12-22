@@ -22,6 +22,7 @@ import { Money } from "../Money"
 import { href } from "../modules"
 import { today, useRead } from "../read"
 import { useHeadingFocus } from "../useHeadingFocus"
+import { BilledFacts } from "./billed"
 import { clientDefaults, follow } from "./defaults"
 import { DOCUMENT_FIELDS } from "./draft"
 import { DraftForm, type FollowClient } from "./DraftForm"
@@ -276,6 +277,15 @@ export function Editor({
     void openIssue()
   })
 
+  // Billed work settles the client and currency. A save refused over either frees the choice,
+  // so it can be put back.
+  const billed = draft.lines.some((line) => line.billed)
+  const mismatch =
+    state.kind === "held" &&
+    state.problems.some(({ path }) => path === "party_id" || path === "currency")
+  const [unlocked, setUnlocked] = useState(false)
+  if (billed && mismatch && !unlocked) setUnlocked(true)
+
   if (state.kind === "gone") {
     return (
       <div className="nx-page">
@@ -367,6 +377,8 @@ export function Editor({
           ) : isCredit ? (
             // Restored after its invoice was deleted, it has nothing to show here.
             <></>
+          ) : billed && !unlocked && draft.party_id ? (
+            <BilledFacts partyId={draft.party_id} currency={draft.currency!} />
           ) : undefined
         }
         dates={

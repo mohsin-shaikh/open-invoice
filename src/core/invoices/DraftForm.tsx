@@ -149,10 +149,13 @@ export function DraftForm({
     flushSync(() =>
       edit((draft) => ({ ...draft, lines: draft.lines.filter((other) => other.id !== line.id) })),
     )
-    setAnnouncement(`${name} removed`)
+    setAnnouncement(
+      line.billed ? `${name} removed. Its work is unbilled again` : `${name} removed`,
+    )
     const next = latest().lines[Math.min(index, latest().lines.length - 1)]
     findField(next ? lineField(next.id, "remove") : "f-add-line")?.focus()
-    undoToast(`Removed ${name.toLowerCase()}`, () => {
+    const removed = `Removed ${name.toLowerCase()}`
+    undoToast(line.billed ? `${removed}. Its work is unbilled again` : removed, () => {
       flushSync(() =>
         edit((draft) => {
           const restored = [...draft.lines]
@@ -160,7 +163,9 @@ export function DraftForm({
           return { ...draft, lines: ordered(restored) }
         }),
       )
-      setAnnouncement(`${name} restored`)
+      setAnnouncement(
+        line.billed ? `${name} restored, billing its work again` : `${name} restored`,
+      )
       findField(lineField(line.id, "remove"))?.focus()
     })
   }

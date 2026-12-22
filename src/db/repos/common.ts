@@ -26,6 +26,15 @@ export function isDate(value: string) {
 export const addDays = (date: string, days: number) =>
   new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10)
 
+/** The computer's own day, as an ISO date. */
+export function localDay(at: Date) {
+  const two = (n: number) => String(n).padStart(2, "0")
+  return `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}`
+}
+
+/** Trimmed, or null if there's nothing left. */
+export const text = (value: string | null | undefined) => value?.trim() || null
+
 export function check(problems: ProblemInput[]) {
   if (problems.length) throw new ValidationError(problems)
 }

@@ -3,6 +3,12 @@ import type { DbFile } from "../storage/dbFile.ts"
 
 const NAME = "books-dev.db"
 
+// The browser's storage is one folder that's always allowed.
+const receipts: DbFile["receipts"] = {
+  directory: () => navigator.storage.getDirectory(),
+  connect: async () => "ready",
+}
+
 /** A file in the browser's own storage, in place of one picked by a person. */
 export function browserFiles() {
   let last: DbFile | null = null
@@ -12,6 +18,7 @@ export function browserFiles() {
     const handle = await root.getFileHandle(NAME, { create })
     last = {
       name: NAME,
+      receipts,
       read: async () => new Uint8Array(await (await handle.getFile()).arrayBuffer()),
       async write(bytes) {
         const writable = await handle.createWritable()

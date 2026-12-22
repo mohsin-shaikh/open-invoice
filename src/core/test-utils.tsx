@@ -8,6 +8,8 @@ import { books } from "../db/repos/testing"
 import { createStore } from "../db/store"
 import { StoreProvider } from "../db/StoreProvider"
 import type { AppModule, ModuleId } from "./modules"
+import { receiptsIn } from "../db/receipts"
+import { memoryFolder } from "../test/folder"
 
 const ids: ModuleId[] = ["quotes", "recurring", "expenses", "time", "stock"]
 
@@ -41,14 +43,19 @@ export async function renderWithStore(
   { write = async () => {} }: { write?: (bytes: Uint8Array) => Promise<void> } = {},
 ) {
   const seeded = await books()
-  const store = createStore({ db: seeded.db, file: { name: "books.db", write } })
-  return { ...seeded, store, ...renderAt(<StoreProvider store={store}>{element}</StoreProvider>) }
+  const folder = memoryFolder()
+  const receipts = receiptsIn(folder.folder)
+  const store = createStore({ db: seeded.db, file: { name: "books.db", write }, receipts })
+  return { ...seeded, store, folder, ...renderAt(<StoreProvider store={store}>{element}</StoreProvider>) }
 }
 
 /** An area's routes under /next, opened at `path`, over a seeded database. */
 export async function renderRoutes(routes: RouteObject[], path: string) {
   const seeded = await books()
-  const store = createStore({ db: seeded.db, file: { name: "books.db", write: async () => {} } })
+  const folder = memoryFolder()
+  const receipts = receiptsIn(folder.folder)
+  const file = { name: "books.db", write: async () => {} }
+  const store = createStore({ db: seeded.db, file, receipts })
   const router = createMemoryRouter([{ path: "next", children: routes }], {
     initialEntries: [`/next/${path}`],
   })
@@ -65,5 +72,5 @@ export async function renderRoutes(routes: RouteObject[], path: string) {
       </ToastRegion>
     </StoreProvider>,
   )
-  return { ...seeded, store, router, user: userEvent.setup(), ...view }
+  return { ...seeded, store, folder, router, user: userEvent.setup(), ...view }
 }

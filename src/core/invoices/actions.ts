@@ -2,6 +2,7 @@ import type { DocumentType } from "@open-invoice/shared"
 import { toast } from "@ui-sdk/react/toast"
 import { useNavigate } from "react-router"
 import { useStore } from "../../db/hooks"
+import { ValidationError } from "../../db/repos/common"
 import {
   copyDocument,
   deleteDraft,
@@ -43,8 +44,21 @@ export function useInvoiceActions() {
           return draft
         })
         .then((draft) => {
-          undoToast("Deleted the draft", () =>
-            store.write((db, actor) => restoreDraft(db, draft, actor)),
+          const billed = draft.lines.some((line) => line.billed)
+          const deleted = "Deleted the draft"
+          undoToast(billed ? `${deleted}. Its work is unbilled again` : deleted, () =>
+            store
+              .write((db, actor) => restoreDraft(db, draft, actor))
+              .catch((error: unknown) => {
+                const taken =
+                  billed &&
+                  error instanceof ValidationError &&
+                  error.problems.some(({ field }) => field === "lines")
+                if (!taken) throw error
+                toast(
+                  "The draft can't be brought back: some of its time or expenses has been billed or changed since",
+                )
+              }),
           )
           return true
         }, failed("delete the draft")),

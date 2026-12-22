@@ -1,6 +1,7 @@
 import type { Database } from "sql.js"
 import { exportDatabase } from "./open.ts"
 import { row, rows, transaction } from "./query.ts"
+import { noReceipts, type Receipts } from "./receipts.ts"
 import { createWriter, type SaveStatus } from "./writer.ts"
 
 export type { SaveStatus }
@@ -58,6 +59,7 @@ export type Query<T> = {
 
 export type Store = {
   fileName: string
+  receipts: Receipts
   query<T>(query: Query<T>): Promise<T>
   /** Resolves once committed in memory; `flush` waits for the file. */
   write<T>(run: (db: Database, actor: string) => T): Promise<T>
@@ -73,11 +75,13 @@ type Options = {
   file: { name: string; write(bytes: Uint8Array): Promise<void> }
   release?: () => void | Promise<void>
   actor?: string
+  receipts?: Receipts
 }
 
 const count = (db: Database, sql: string) => Number(row(db, sql)!.n)
 
-export function createStore({ db, file, release, actor = "local" }: Options): Store {
+export function createStore(options: Options): Store {
+  const { db, file, release, actor = "local", receipts = noReceipts } = options
   const writer = createWriter(
     (bytes) => file.write(bytes),
     () => exportDatabase(db)
@@ -147,6 +151,7 @@ export function createStore({ db, file, release, actor = "local" }: Options): St
 
   return {
     fileName: file.name,
+    receipts,
     query: (query) =>
       new Promise((resolve) => {
         open()

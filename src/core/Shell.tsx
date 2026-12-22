@@ -26,6 +26,10 @@ export type ShellProps = {
   nav: readonly NavItem[]
   commands?: readonly CommandSection[]
   footer?: ReactNode
+  /** Above the navigation. `closeMenu` closes the drawer a narrow screen shows it in. */
+  timer?: (closeMenu: () => void) => ReactNode
+  /** Beside the brand on a narrow screen. */
+  topbar?: ReactNode
   children: ReactNode
 }
 
@@ -52,7 +56,8 @@ function MainNav({ nav }: { nav: readonly NavItem[] }) {
   )
 }
 
-export function Shell({ appName = "Open Invoice", nav, commands = [], footer, children }: ShellProps) {
+export function Shell(props: ShellProps) {
+  const { appName = "Open Invoice", nav, commands = [], footer, timer, topbar, children } = props
   const narrow = useNarrow()
   const { key } = useLocation()
   // Holds the location the drawer was opened on, so that any navigation closes it.
@@ -64,6 +69,7 @@ export function Shell({ appName = "Open Invoice", nav, commands = [], footer, ch
       {appName}
     </>
   )
+  const slot = timer?.(() => setOpenAt(null))
   const end = (
     <div className="nx-sidebar-end">
       {footer && <div className="nx-footer">{footer}</div>}
@@ -101,17 +107,20 @@ export function Shell({ appName = "Open Invoice", nav, commands = [], footer, ch
                   <CloseIcon />
                 </DrawerClose>
               </div>
+              {slot}
               <MainNav nav={nav} />
               {end}
             </DrawerContent>
           </Drawer>
           <span className="nx-brand">{brand}</span>
+          {topbar}
           <CommandMenu groups={commands} />
         </header>
       ) : (
         <div className="nx-sidebar">
           <span className="nx-brand">{brand}</span>
           <CommandMenu groups={commands} />
+          {slot}
           <MainNav nav={nav} />
           {end}
         </div>

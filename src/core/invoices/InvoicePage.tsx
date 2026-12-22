@@ -18,6 +18,7 @@ import { RecordNotFound } from "../RecordNotFound"
 import { RecordPage } from "../RecordPage"
 import { StatusBadge } from "../StatusBadge"
 import { useInvoiceActions } from "./actions"
+import { BilledWork } from "./billed"
 import { History } from "./History"
 import { findField } from "./findField"
 import { Origin } from "./Origin"
@@ -133,6 +134,7 @@ function Invoice({ document }: { document: DocumentDetails }) {
               </ul>
             </section>
           )}
+          <BilledWork document={document} />
           <History id={id} />
         </>
       }

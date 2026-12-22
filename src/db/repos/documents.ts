@@ -24,6 +24,7 @@ import {
   organizationId,
   record,
   syncChildren,
+  text,
   updateChanged,
   ValidationError,
   type Problem,
@@ -45,6 +46,9 @@ import {
   type Jurisdiction,
   type TaxGroup,
 } from "./taxes.ts"
+import { findWork, freeWork, linkedWork, workKinds, type WorkIds } from "./work.ts"
+
+export type { WorkIds }
 
 export type LineKind = "item" | "shipping"
 
@@ -60,6 +64,8 @@ export type DraftLine = {
   unit_price?: string | null
   discount?: Discount | null
   tax_group_id?: string | null
+  /** The time and expenses it bills. Saving links what's named here and never unlinks. */
+  billed?: WorkIds
 }
 
 /** The whole draft: anything left out is cleared or goes back to its default. */
@@ -127,6 +133,8 @@ export type DocumentLine = {
   net_amount: number
   tax_amount: number
   taxes: LineTax[]
+  /** Only on a line that bills work. */
+  billed?: WorkIds
 }
 
 type Totals = {
@@ -243,8 +251,6 @@ export function listDocuments(db: Database, filter: DocumentFilter = {}) {
     params
   )
 }
-
-const text = (value: string | null | undefined) => value?.trim() || null
 
 /** What is filled in but can't be read. Missing values are fine in a draft. */
 export function malformed(draft: DocumentDraft) {
@@ -437,10 +443,62 @@ const deleteLineTaxes = (db: Database, lineId: string) =>
 // Before a draft line is deleted: its taxes go, and whatever it billed is free to bill again.
 function releaseLine(db: Database, lineId: string, actor: string) {
   deleteLineTaxes(db, lineId)
-  for (const table of ["time_entries", "expenses"]) {
-    const billed = rows(db, `SELECT id FROM ${table} WHERE document_line_id = ?`, [lineId])
-    for (const { id } of billed) update(db, table, String(id), { document_line_id: null }, actor)
+  freeWork(db, lineId, actor)
+}
+
+/**
+ * What stops the draft holding the work it would hold once saved: what its remaining lines bill
+ * already, and what its lines name in `billed`.
+ */
+function billedProblems(db: Database, draft: DocumentDraft, header: { party_id: string | null; currency: string }) {
+  const current = draft.id ? find(db, "documents", draft.id) : undefined
+  const stored = current ? linkedWork(db, String(current.id)) : new Map<string, WorkIds>()
+  const kept = new Set(draft.lines.map((line) => line.id))
+  const problems = new Map<string, string>()
+  // The draft's own links: the client and currency they were made for can't move from under them.
+  if ([...stored.keys()].some((id) => kept.has(id))) {
+    if (header.party_id !== current!.party_id) {
+      problems.set("party_id", "can't change while the invoice has billed work")
+    }
+    if (header.currency !== current!.currency) {
+      problems.set("currency", "can't change while the invoice has billed work")
+    }
   }
+  const claimed = new Set<string>()
+  draft.lines.forEach((line, i) => {
+    for (const [kind] of workKinds) {
+      for (const id of new Set(line.billed?.[kind])) {
+        const problem = (message: string) => problems.set(`lines[${i}].billed`, message)
+        if (draft.type !== "invoice") {
+          problem("work can only go on an invoice")
+          continue
+        }
+        const work = findWork(db, kind, id)
+        if (!work) {
+          problem("work has been deleted since")
+          continue
+        }
+        // A line removed by this same save gives its work up first.
+        const elsewhere = work.document_line_id !== line.id && kept.has(work.document_line_id ?? "")
+        const taken = work.document_line_id !== null && !stored.has(work.document_line_id)
+        if (claimed.has(id) || elsewhere || taken) {
+          problem("work is already on another invoice line")
+          continue
+        }
+        claimed.add(id)
+        if (work.document_line_id === line.id) continue
+        if (!work.is_billable) problem("work isn't billable")
+        if (work.running) problem("work is a timer that's still running")
+        if (work.client_id !== header.party_id && !problems.has("party_id")) {
+          problems.set("party_id", "isn't the billed work's client")
+        }
+        if (work.currency !== header.currency && !problems.has("currency")) {
+          problems.set("currency", `must be ${work.currency}, as the billed work is`)
+        }
+      }
+    }
+  })
+  return [...problems].map(([field, message]) => ({ field, message }))
 }
 
 function requireDocument(db: Database, id: string) {
@@ -498,6 +556,7 @@ function prepare(db: Database, draft: DocumentDraft) {
 export function saveDraft(db: Database, draft: DocumentDraft, actor = "local") {
   return transaction(db, () => {
     const { current, header, lines, totals } = prepare(db, draft)
+    check(billedProblems(db, draft, header))
     const values = { ...header, ...columns(totals) }
     let id: string
     if (current) {
@@ -524,6 +583,14 @@ export function saveDraft(db: Database, draft: DocumentDraft, actor = "local") {
         tax_amount: 0,
       })),
     })
+    for (const line of draft.lines) {
+      for (const [kind, table] of workKinds) {
+        for (const workId of new Set(line.billed?.[kind])) {
+          if (findWork(db, kind, workId)!.document_line_id === line.id) continue
+          update(db, table, workId, { document_line_id: line.id }, actor)
+        }
+      }
+    }
     return id
   })
 }
@@ -852,6 +919,10 @@ function move(
       }
     }
     update(db, "documents", id, { status: to, [timestamp]: new Date().toISOString() }, actor)
+    // After the status, which is what lets an issued invoice's work go.
+    if (to === "void") {
+      for (const line of storedLines(db, id)) freeWork(db, String(line.id), actor)
+    }
     addEvent(db, document, event, null, actor)
   })
 }
@@ -897,12 +968,14 @@ export function getDocument(db: Database, id: string): DocumentDetails | null {
     ),
     (tax) => String(tax.document_line_id)
   )
+  const billed = linkedWork(db, id)
   const lines = storedLines(db, id).map((line) => {
     const own = (taxes.get(String(line.id)) ?? []).map(
       (tax) => omit(record<Row>(tax), "id", "document_line_id") as unknown as LineTax
     )
     const fields = omit(record<Row>(line), "document_id") as unknown as DocumentLine
-    return { ...fields, taxes: own.sort(byJurisdiction) }
+    const work = billed.get(fields.id)
+    return { ...fields, taxes: own.sort(byJurisdiction), ...(work && { billed: work }) }
   })
 
   if (document.status !== "draft") return { ...document, ...view, lines }
@@ -957,8 +1030,9 @@ export function previewDraft(db: Database, draft: DocumentDraft): DocumentDetail
     ...unset,
     voided_at: null,
   }
-  const stored = lines.map((line) => ({
+  const stored = lines.map((line, i) => ({
     ...line,
+    ...(draft.lines[i].billed && { billed: draft.lines[i].billed }),
     tax_name: null,
     amount: 0,
     discount_amount: 0,
@@ -1005,6 +1079,7 @@ export function draftOf(details: DocumentDetails): DocumentDraft {
       unit_price: line.unit_price,
       discount: discount(line.discount_type, line.discount_value),
       tax_group_id: line.tax_group_id,
+      ...(line.billed && { billed: line.billed }),
     })),
   }
 }
@@ -1105,7 +1180,9 @@ export function recordReminderOpened(db: Database, invoice_id: string, actor = "
   })
 }
 
-export const newLines = (lines: DraftLine[]) => lines.map((line) => ({ ...line, id: crypto.randomUUID() }))
+/** The same lines for another document, which bills none of their work. */
+export const newLines = (lines: DraftLine[]) =>
+  lines.map((line) => ({ ...omit(line, "billed"), id: crypto.randomUUID() }) as DraftLine)
 
 /** A new draft like this document, dated today. */
 export function copyDocument(db: Database, id: string, today: string, actor = "local") {
@@ -1134,7 +1211,7 @@ export function copyDocument(db: Database, id: string, today: string, actor = "l
   )
 }
 
-/** Brings back a deleted draft under new IDs. */
+/** Brings back a deleted draft under new IDs, with all the work it billed or not at all. */
 export function restoreDraft(db: Database, draft: DocumentDraft, actor = "local") {
   const source = draft.source_document_id
   const { schedule_id, schedule_date } = draft
@@ -1143,17 +1220,22 @@ export function restoreDraft(db: Database, draft: DocumentDraft, actor = "local"
     schedule_id ?? null,
     schedule_date ?? null,
   ])
-  return saveDraft(
-    db,
-    {
-      ...draft,
-      ...(taken && { schedule_id: null, schedule_date: null }),
-      id: undefined,
-      source_document_id: source && find(db, "documents", source) ? source : null,
-      lines: newLines(draft.lines),
-    },
-    actor
-  )
+  const restored: DocumentDraft = {
+    ...draft,
+    ...(taken && { schedule_id: null, schedule_date: null }),
+    id: undefined,
+    source_document_id: source && find(db, "documents", source) ? source : null,
+    lines: draft.lines.map((line) => ({ ...line, id: crypto.randomUUID() })),
+  }
+  const header = {
+    party_id: draft.party_id || null,
+    currency: draft.currency ?? getOrganization(db).default_currency,
+  }
+  if (billedProblems(db, restored, header).length) {
+    const message = "can't be brought back: some of the time or expenses on them have been billed or changed since"
+    check([{ field: "lines", message }])
+  }
+  return saveDraft(db, restored, actor)
 }
 
 export type DocumentEvent = {
@@ -1191,7 +1273,7 @@ export const documentsQuery = (filter: DocumentFilter = {}): Query<DocumentListI
 
 export const documentQuery = (id: string): Query<DocumentDetails | null> => ({
   key: `document:${id}`,
-  areas: [...READS, "taxes", "settings"],
+  areas: [...READS, "taxes", "settings", "work", "expenses"],
   daily: true,
   read: (db) => getDocument(db, id),
 })

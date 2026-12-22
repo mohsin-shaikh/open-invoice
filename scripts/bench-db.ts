@@ -16,8 +16,11 @@ registerHooks({
 const { default: initSqlJs } = await import("sql.js")
 const { createDatabase, exportDatabase, openDatabase } = await import("../src/db/open.ts")
 const { row, rows, transaction } = await import("../src/db/query.ts")
+const billing = await import("../src/db/repos/billing.ts")
 const documents = await import("../src/db/repos/documents.ts")
+const expenses = await import("../src/db/repos/expenses.ts")
 const { saveItem } = await import("../src/db/repos/items.ts")
+const projects = await import("../src/db/repos/projects.ts")
 const { getHome } = await import("../src/db/repos/home.ts")
 const { saveParty } = await import("../src/db/repos/parties.ts")
 const payments = await import("../src/db/repos/payments.ts")
@@ -26,6 +29,7 @@ const schedules = await import("../src/db/repos/schedules.ts")
 const { getStatement } = await import("../src/db/repos/statements.ts")
 const { seed, setModule } = await import("../src/db/repos/settings.ts")
 const { saveTaxGroup, saveTaxRate } = await import("../src/db/repos/taxes.ts")
+const timeRepo = await import("../src/db/repos/time.ts")
 
 const ISSUED = 5000
 const DRAFTS = 200
@@ -222,5 +226,86 @@ const due = time("create 300 due drafts", () => schedules.createDueDrafts(db, to
 if (due.created.length !== 300 || due.failed.length) throw new Error("expected 300 drafts")
 time("has due, none", () => schedules.hasDue(db, today), 20)
 time("schedules list, after", () => schedules.listSchedules(db), 5)
+
+// Time and expenses over 100 projects, half of it already on invoices, and one client with plenty left.
+setModule(db, "time", true)
+setModule(db, "expenses", true)
+const category = expenses.categoriesQuery().read(db)[0].id
+const worked = transaction(db, () =>
+  Array.from({ length: 100 }, (_, i) =>
+    projects.saveProject(db, {
+      party_id: clients[i],
+      name: `Project ${i}`,
+      hourly_rate: "120",
+      currency: "USD",
+      notes: null,
+    })
+  )
+)
+const work = { time: [] as string[][], expenses: [] as string[][] }
+for (let i = 0; i < 100; i++) {
+  work.time.push([])
+  work.expenses.push([])
+}
+const dayOf = (n: number) =>
+  `2026-${String((n % 12) + 1).padStart(2, "0")}-${String((n % 28) + 1).padStart(2, "0")}`
+transaction(db, () => {
+  // Client 0 has 400 entries of its own, to bill 200 of.
+  for (let i = 0; i < 5000; i++) {
+    const n = i < 400 ? 0 : 1 + (i % 99)
+    work.time[n].push(
+      timeRepo.saveTime(db, {
+        project_id: worked[n],
+        entry_date: dayOf(i),
+        minutes: 15 + (i % 200),
+        description: `Task ${i}`,
+        hourly_rate: null,
+        is_billable: true,
+      })
+    )
+  }
+  for (let i = 0; i < 2000; i++) {
+    const n = i % 100
+    work.expenses[n].push(
+      expenses.saveExpense(db, {
+        expense_date: dayOf(i),
+        amount: 100 + i,
+        currency: "USD",
+        miles: null,
+        mileage_rate: null,
+        category_id: category,
+        supplier_id: null,
+        client_id: null,
+        project_id: worked[n],
+        description: `Expense ${i}`,
+        payment_method: null,
+        receipt_path: null,
+        is_billable: true,
+      })
+    )
+  }
+  for (let n = 50; n < 100; n++) {
+    const chosen = { time: work.time[n], expenses: work.expenses[n] }
+    billing.billWork(db, { party_id: clients[n], currency: "USD", work: chosen, time_lines: "entry" }, today)
+  }
+})
+time("time list", () => timeRepo.timeQuery().read(db), 5)
+time("time list, a week", () => timeRepo.timeQuery({ from: "2026-03-01", to: "2026-03-07" }).read(db), 5)
+time("running timer", () => timeRepo.runningTimerQuery.read(db), 20)
+time("projects", () => projects.projectsQuery().read(db), 5)
+time("expenses list", () => expenses.expensesQuery().read(db), 5)
+time("unbilled, one client", () => billing.unbilledQuery({ party_id: clients[0] }).read(db), 5)
+time("unbilled totals", () => billing.unbilledTotalsQuery.read(db), 5)
+const chosen = { time: work.time[0].slice(0, 200), expenses: [] }
+const input = { party_id: clients[0], currency: "USD", work: chosen, time_lines: "entry" as const }
+time("bill lines, 200", () => billing.billLines(db, input), 5)
+const billedDraft = time("bill work, 200", () => billing.billWork(db, input, today))
+time("read that draft", () => documents.getDocument(db, billedDraft), 5)
+const again = documents.draftOf(documents.getDocument(db, billedDraft)!)
+time("save it, one change", () => {
+  again.notes = `${++quantity}`
+  documents.saveDraft(db, again)
+}, 5)
+time("start timer", () => timeRepo.startTimer(db, { project_id: worked[0] }, new Date()), 20)
 
 console.log(`\ntotal ${((performance.now() - started) / 1000).toFixed(1)} s`)

@@ -58,6 +58,14 @@ export function namedProblem(
 ): DraftProblem {
   const found = /^lines\[(\d+)\]\.(.+)$/.exec(field)
   const line = found && lines[Number(found[1])]
+  if (line && found[2] === "billed") {
+    const name = lineName(lines, line)
+    return {
+      path: field,
+      fieldId: lineField(line.id, "remove"),
+      message: `${name}: ${message}. Remove ${name.toLowerCase()} to save`,
+    }
+  }
   if (line) {
     const [id, label] = LINE_FIELDS[found[2]] ?? [found[2], found[2]]
     const what = line.kind === "shipping" && id === "price" ? "amount" : label
