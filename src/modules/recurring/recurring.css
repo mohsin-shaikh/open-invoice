@@ -1,0 +1,50 @@
+.nx-failure {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  overflow-wrap: anywhere;
+}
+
+.nx-coming {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.nx-coming p,
+.nx-field-problem p,
+.nx-schedule-failure p {
+  margin: 0;
+}
+
+.nx-schedule-note {
+  margin: 0 0 1rem;
+}
+
+.nx-field-problem {
+  margin: 0;
+  color: var(--ui-destructive);
+  font-weight: 600;
+}
+
+.nx-schedule-failure {
+  margin-block-end: 1rem;
+  display: grid;
+  justify-items: start;
+  gap: 0.5rem;
+  overflow-wrap: anywhere;
+}
+
+.nx-schedule-list {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.nx-schedule-list p {
+  margin: 0;
+}
+
+.nx-schedule-list ul:not(.nx-money-list) {
+  margin: 0;
+  padding-inline-start: 1.25rem;
+}

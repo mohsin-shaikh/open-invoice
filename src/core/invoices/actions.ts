@@ -1,3 +1,4 @@
+import type { DocumentType } from "@open-invoice/shared"
 import { toast } from "@ui-sdk/react/toast"
 import { useNavigate } from "react-router"
 import { useStore } from "../../db/hooks"
@@ -12,8 +13,9 @@ import { recordPayment } from "../../db/repos/payments"
 import { undoToast } from "../fields"
 import { href } from "../modules"
 import { today } from "../read"
+import { kindOf } from "./kinds"
 
-/** What the list and an invoice's page both do. Each says so itself when it can't. */
+/** What a list and a document's page both do. Each says so itself when it can't. */
 export function useInvoiceActions() {
   const store = useStore()
   const navigate = useNavigate()
@@ -24,14 +26,14 @@ export function useInvoiceActions() {
   }
 
   return {
-    copy: (id: string) =>
+    copy: (id: string, type: DocumentType = "invoice") =>
       store
         .write((db, actor) => copyDocument(db, id, today(), actor))
         .then((copy) => {
           toast("Copied to a new draft")
-          void navigate(href(`invoices/${copy}/edit`))
+          void navigate(href(`${kindOf(type).path}/${copy}/edit`))
           return true
-        }, failed("copy the invoice")),
+        }, failed(`copy the ${kindOf(type).noun}`)),
 
     remove: (id: string) =>
       store

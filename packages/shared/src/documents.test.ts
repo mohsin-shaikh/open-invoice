@@ -17,6 +17,7 @@ describe("lifecycles", () => {
       "quote: issued > accepted",
       "quote: issued > declined",
       "quote: issued > void",
+      "quote: accepted > void",
       "credit_note: draft > issued",
       "credit_note: issued > void",
       "sales_receipt: draft > issued",

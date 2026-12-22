@@ -5,7 +5,7 @@ import { createTriggers } from "./triggers.ts"
 import { createViews } from "./views.ts"
 
 export const APPLICATION_ID = 0x4f494e56 // "OINV"
-export const SCHEMA_VERSION = 3
+export const SCHEMA_VERSION = 4
 
 export { DOCUMENT_STATUSES, DOCUMENT_TYPES }
 
@@ -186,11 +186,15 @@ const tables = [
   accepted_at TEXT,
   declined_at TEXT,
   closed_at TEXT,
-  voided_at TEXT`,
+  voided_at TEXT,
+  schedule_id TEXT REFERENCES schedules (id),
+  schedule_date TEXT`,
     [
       "CHECK ((status = 'draft') = (number IS NULL))",
       "CHECK (status NOT IN ('accepted', 'declined') OR type = 'quote')",
       "CHECK (status <> 'closed' OR type = 'purchase_order')",
+      "CHECK ((schedule_id IS NULL) = (schedule_date IS NULL))",
+      "CHECK (schedule_id IS NULL OR type = 'invoice')",
     ]
   ),
   table(
@@ -313,6 +317,7 @@ const tables = [
   ${flag("is_exempt")},
   notes TEXT,
   terms TEXT,
+  paused_at TEXT,
   archived_at TEXT`
   ),
   table("schedule_lines", `schedule_id TEXT NOT NULL REFERENCES schedules (id),${lineColumns}`),
@@ -380,6 +385,11 @@ export function createSchema(db: Database) {
   db.exec(
     `CREATE UNIQUE INDEX documents_number ON documents (organization_id, type, number)
      WHERE number IS NOT NULL`
+  )
+  // A schedule makes at most one invoice for each of its dates.
+  db.exec(
+    `CREATE UNIQUE INDEX documents_schedule ON documents (schedule_id, schedule_date)
+     WHERE schedule_id IS NOT NULL`
   )
   createTriggers(db)
   createViews(db)

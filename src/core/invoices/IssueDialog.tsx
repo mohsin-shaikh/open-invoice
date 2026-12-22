@@ -135,6 +135,11 @@ export function IssueDialog({
                 <dt>Credit for</dt>
                 <dd>{shown.source?.number ?? "None"}</dd>
               </div>
+            ) : type === "quote" ? (
+              <div>
+                <dt>Valid until</dt>
+                <dd>{formatDate(shown.document.expires_on)}</dd>
+              </div>
             ) : (
               <div>
                 <dt>Due date</dt>

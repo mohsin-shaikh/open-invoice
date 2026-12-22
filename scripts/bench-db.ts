@@ -21,8 +21,10 @@ const { saveItem } = await import("../src/db/repos/items.ts")
 const { getHome } = await import("../src/db/repos/home.ts")
 const { saveParty } = await import("../src/db/repos/parties.ts")
 const payments = await import("../src/db/repos/payments.ts")
+const quotes = await import("../src/db/repos/quotes.ts")
+const schedules = await import("../src/db/repos/schedules.ts")
 const { getStatement } = await import("../src/db/repos/statements.ts")
-const { seed } = await import("../src/db/repos/settings.ts")
+const { seed, setModule } = await import("../src/db/repos/settings.ts")
 const { saveTaxGroup, saveTaxRate } = await import("../src/db/repos/taxes.ts")
 
 const ISSUED = 5000
@@ -195,4 +197,30 @@ time("open invoices", () => payments.listOpenInvoices(db, party_id), 5)
 time("client credit", () => payments.listClientCredit(db, party_id), 5)
 const period = { party_id, currency: "USD", from: null, to: today, today }
 time("statement", () => getStatement(db, period), 5)
+
+// A quote invoiced in ten parts, read back among everything above.
+const quote = quotes.newQuote(db, { party_id, today })
+quote.lines = drafts[0].lines.map((line) => ({ ...line, id: crypto.randomUUID() }))
+const quote_id = documents.saveDraft(db, quote)
+documents.issueDocument(db, quote_id)
+for (let i = 0; i < 10; i++) {
+  quotes.invoiceQuote(db, quote_id, { type: "percent", value: "10" }, today)
+}
+time("quote progress", () => quotes.getQuoteProgress(db, quote_id), 5)
+
+setModule(db, "recurring", true)
+transaction(db, () => {
+  for (let i = 0; i < 300; i++) {
+    const input = schedules.newSchedule(db, { party_id: clients[i], today })
+    input.lines = drafts[i % drafts.length].lines.map((line) => ({ ...line, id: crypto.randomUUID() }))
+    schedules.saveSchedule(db, input, today)
+  }
+})
+time("schedules list", () => schedules.listSchedules(db), 5)
+time("has due", () => schedules.hasDue(db, today), 20)
+const due = time("create 300 due drafts", () => schedules.createDueDrafts(db, today))
+if (due.created.length !== 300 || due.failed.length) throw new Error("expected 300 drafts")
+time("has due, none", () => schedules.hasDue(db, today), 20)
+time("schedules list, after", () => schedules.listSchedules(db), 5)
+
 console.log(`\ntotal ${((performance.now() - started) / 1000).toFixed(1)} s`)

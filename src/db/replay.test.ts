@@ -81,6 +81,8 @@ function busyHistory(db: Database, seed: number) {
       update(db, "documents", id, { status })
     },
     payment: () => pay(db, any("SELECT id FROM documents WHERE status <> 'draft'"), 1 + int(500)),
+    voidAccepted: () =>
+      update(db, "documents", any("SELECT id FROM documents WHERE status = 'accepted'"), { status: "void" }),
     reversal: () => {
       any("SELECT id FROM payments")
       pay(db, any("SELECT id FROM documents WHERE status <> 'draft'"), -1 - int(500), "reversal")
@@ -100,6 +102,24 @@ function busyHistory(db: Database, seed: number) {
         reason: "adjustment",
       }),
     event: () => add(db, "events", { document_id: any("SELECT id FROM documents"), type: text() }),
+    schedule: () => {
+      const id = add(db, "schedules", {
+        party_id: any("SELECT id FROM parties"),
+        frequency: "monthly",
+        start_date: "2026-01-31",
+        next_date: pick([null, "2026-02-28"]),
+      })
+      add(db, "schedule_lines", { schedule_id: id, name: text(), quantity: "1" })
+    },
+    pause: () => {
+      const id = any("SELECT id FROM schedules")
+      update(db, "schedules", id, { paused_at: pick([null, "2026-02-01"]), next_date: "2026-03-31" })
+    },
+    scheduled: () =>
+      draft(db, "invoice", {
+        schedule_id: any("SELECT id FROM schedules"),
+        schedule_date: `2026-01-${10 + int(20)}`,
+      }),
     // Rolled back, so neither the row nor its history may survive.
     abandoned: () => {
       add(db, "parties", { name: "never", is_client: 1 })
@@ -115,7 +135,7 @@ function busyHistory(db: Database, seed: number) {
       transaction(db, operations[name])
       done.set(name, (done.get(name) ?? 0) + 1)
     } catch (error) {
-      const expected = /nothing to act on|abandoned|issued document/
+      const expected = /nothing to act on|abandoned|issued document|UNIQUE constraint failed: documents/
       if (!expected.test(String(error))) throw error
     }
   }

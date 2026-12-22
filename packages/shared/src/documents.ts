@@ -27,7 +27,7 @@ export const LIFECYCLES: Record<DocumentType, Lifecycle> = {
   quote: {
     draft: ["issued"],
     issued: ["accepted", "declined", "void"],
-    accepted: [],
+    accepted: ["void"],
     declined: [],
     void: [],
   },

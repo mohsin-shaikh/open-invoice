@@ -1,8 +1,56 @@
 import { formatMoney } from "@open-invoice/shared"
-import { documentEventsQuery, type DocumentEvent } from "../../db/repos/documents"
-import { useRead } from "../read"
+import type { ReactNode } from "react"
+import { Link } from "react-router"
+import {
+  documentEventsQuery,
+  documentsQuery,
+  type DocumentEvent,
+  type DocumentListItem,
+} from "../../db/repos/documents"
+import { modulesQuery, type ModuleId } from "../../db/repos/settings"
+import { href } from "../modules"
+import { formatDate, useRead } from "../read"
 
 const when = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short" })
+
+type Context = {
+  modules: readonly ModuleId[]
+  /** The invoices made from this document. */
+  made: readonly DocumentListItem[]
+}
+
+/** A record of a module's, linked only while that module is on. */
+function named(context: Context, module: ModuleId, path: string, name: string) {
+  return context.modules.includes(module) ? <Link to={href(path)}>{name}</Link> : name
+}
+
+// Events that tie this document to another.
+function links({ type, data }: DocumentEvent, context: Context): ReactNode {
+  if (type === "invoiced") {
+    const invoice = context.made.find((made) => made.id === data?.invoice_id)
+    if (!invoice) return "An invoice was drafted, then deleted"
+    return (
+      <>
+        Invoice made:{" "}
+        <Link to={href(`invoices/${invoice.id}`)}>{invoice.number ?? "draft"}</Link>
+      </>
+    )
+  }
+  if (type === "created_from_quote") {
+    const quote = String(data?.number)
+    return <>Made from {named(context, "quotes", `quotes/${data?.quote_id}`, quote)}</>
+  }
+  if (type === "created_by_schedule") {
+    const name = String(data?.name ?? "")
+    return (
+      <>
+        Made from {name && "recurring invoice "}
+        {named(context, "recurring", `recurring/${data?.schedule_id}`, name || "a recurring invoice")} for{" "}
+        {formatDate(String(data?.date))}
+      </>
+    )
+  }
+}
 
 // `id` is the document whose history this is: a credit note sees its own credit from the other end.
 function words({ type, data }: DocumentEvent, id: string) {
@@ -31,6 +79,9 @@ function words({ type, data }: DocumentEvent, id: string) {
 
 export function History({ id }: { id: string }) {
   const events = useRead(documentEventsQuery(id))
+  const made = useRead(documentsQuery({ type: "invoice", sourceId: id }))
+  const modules = useRead(modulesQuery)
+  if (!made || !modules) return null
   return (
     <section aria-labelledby="nx-history-title">
       <h2 id="nx-history-title">History</h2>
@@ -40,7 +91,7 @@ export function History({ id }: { id: string }) {
         <ol className="nx-history">
           {events.map((event) => (
             <li key={event.id}>
-              {words(event, id)}
+              {links(event, { modules, made }) ?? words(event, id)}
               <div className="nx-muted">{when.format(new Date(event.created_at))}</div>
             </li>
           ))}

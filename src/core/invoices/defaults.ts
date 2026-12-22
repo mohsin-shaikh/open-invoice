@@ -20,6 +20,10 @@ export type ClientDefaults = ReturnType<typeof clientDefaults>
 export const priceIn = (item: ItemWithPrices, currency: string) =>
   item.prices.find((price) => price.currency === currency)?.unit_price ?? ""
 
+/** `next` for a field that still holds the old default, or nothing, and wasn't set by hand. */
+export const follow = <T>(touched: Touched, key: string, current: T, was: T, next: T) =>
+  !touched.has(key) && (current === was || current == null || current === "") ? next : current
+
 /** Takes the new defaults for whatever still holds the old ones and wasn't set by hand. */
 export function withDefaults(
   db: Database,
@@ -28,18 +32,16 @@ export function withDefaults(
   after: ClientDefaults,
   touched: Touched,
 ): DocumentDraft {
-  const follow = <T>(key: string, current: T, was: T, next: T) =>
-    !touched.has(key) && (current === was || current == null || current === "") ? next : current
-  const currency = follow("currency", draft.currency!, before.currency, after.currency)
+  const currency = follow(touched, "currency", draft.currency!, before.currency, after.currency)
   const priced = repriced(db, draft, currency, touched)
   return {
     ...priced,
-    due_date: follow("due_date", draft.due_date, before.due_date, after.due_date),
-    is_exempt: follow("is_exempt", draft.is_exempt!, before.is_exempt, after.is_exempt),
+    is_exempt: follow(touched, "is_exempt", draft.is_exempt!, before.is_exempt, after.is_exempt),
     lines: priced.lines.map((line) => {
       const taxable = !line.item_id || getItem(db, line.item_id)?.is_taxable !== false
       if (!taxable) return line
       const tax_group_id = follow(
+        touched,
         `tax:${line.id}`,
         line.tax_group_id ?? null,
         before.tax,

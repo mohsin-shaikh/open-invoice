@@ -1,4 +1,7 @@
+import type { DocumentType } from "@open-invoice/shared"
+import { kindOf } from "../core/invoices/kinds"
 import { rows } from "../db/query"
+import { getSetting } from "../db/repos/settings"
 import type { Query } from "../db/store"
 
 export type FoundRecord = { id: string; label: string; hint: string; path: string }
@@ -6,12 +9,16 @@ export type FoundRecord = { id: string; label: string; hint: string; path: strin
 // Few enough to read through, and to stay quick with thousands of documents.
 const LIMIT = 6
 
-/** Clients by name, and issued invoices and credit notes by number or client. */
+/**
+ * Clients by name, and issued invoices and credit notes by number or client. Also issued quotes and
+ * unarchived schedules by name, while their modules are on.
+ */
 export const findRecords = (text: string): Query<FoundRecord[]> => ({
   key: `find:${text}`,
   areas: [],
   read: (db) => {
     const wanted = text.trim()
+    const modules = getSetting(db, "modules")
     const clients = rows<{ id: string; name: string }>(
       db,
       `SELECT id, name FROM parties
@@ -19,15 +26,26 @@ export const findRecords = (text: string): Query<FoundRecord[]> => ({
        ORDER BY archived_at IS NOT NULL, name COLLATE NOCASE LIMIT ${LIMIT}`,
       [wanted],
     )
-    const documents = rows<{ id: string; type: string; number: string; name: string }>(
+    const types: DocumentType[] = ["invoice", "credit_note"]
+    if (modules.includes("quotes")) types.push("quote")
+    const documents = rows<{ id: string; type: DocumentType; number: string; name: string }>(
       db,
       `SELECT d.id, d.type, d.number, p.name FROM documents d JOIN parties p ON p.id = d.party_id
-       WHERE d.type IN ('invoice', 'credit_note') AND d.status <> 'draft'
+       WHERE d.type IN (${types.map((type) => `'${type}'`)}) AND d.status <> 'draft'
          AND (instr(lower(d.number), lower(?1)) > 0 OR instr(lower(p.name), lower(?1)) > 0)
        ORDER BY instr(lower(d.number), lower(?1)) = 0, d.issue_date DESC, d.number DESC
        LIMIT ${LIMIT}`,
       [wanted],
     )
+    const schedules = modules.includes("recurring")
+      ? rows<{ id: string; name: string }>(
+          db,
+          `SELECT id, name FROM schedules
+           WHERE archived_at IS NULL AND instr(lower(name), lower(?)) > 0
+           ORDER BY name COLLATE NOCASE LIMIT ${LIMIT}`,
+          [wanted],
+        )
+      : []
     return [
       ...clients.map(({ id, name }) => ({
         id: `client:${id}`,
@@ -37,9 +55,15 @@ export const findRecords = (text: string): Query<FoundRecord[]> => ({
       })),
       ...documents.map(({ id, type, number, name }) => ({
         id: `document:${id}`,
-        label: `${type === "credit_note" ? "Credit note" : "Invoice"} ${number}`,
+        label: `${kindOf(type).name} ${number}`,
         hint: name,
-        path: `${type === "credit_note" ? "credit-notes" : "invoices"}/${id}`,
+        path: `${kindOf(type).path}/${id}`,
+      })),
+      ...schedules.map(({ id, name }) => ({
+        id: `schedule:${id}`,
+        label: name,
+        hint: "Recurring invoice",
+        path: `recurring/${id}`,
       })),
     ]
   },

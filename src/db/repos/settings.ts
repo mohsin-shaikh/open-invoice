@@ -29,6 +29,9 @@ export type Settings = {
   /** Both take {client} {number} {balance} {due_date} {days_late} {business}. */
   reminder_subject: string
   reminder_body: string
+  quote_valid_days: number
+  quote_notes: string
+  quote_terms: string
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -50,6 +53,9 @@ If you've already sent it, please ignore this note.
 
 Thank you,
 {business}`,
+  quote_valid_days: 30,
+  quote_notes: "",
+  quote_terms: "",
 }
 
 export const MAX_LOGO_BYTES = 300 * 1024

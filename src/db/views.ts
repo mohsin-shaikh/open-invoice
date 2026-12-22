@@ -72,9 +72,10 @@ export function createViews(db: Database) {
                WHEN b.paid + b.credited > 0 THEN 'partly_paid'
                ELSE 'sent' END
         WHEN d.type = 'quote' THEN
-          CASE WHEN (SELECT sum(i.total) FROM documents i
-                     WHERE i.source_document_id = d.id AND i.type = 'invoice' AND i.status = 'issued')
-                    >= d.total THEN 'invoiced'
+          CASE WHEN d.total > d.tax_total
+                 AND (SELECT sum(i.total - i.tax_total) FROM documents i
+                      WHERE i.source_document_id = d.id AND i.type = 'invoice' AND i.status = 'issued')
+                     >= d.total - d.tax_total THEN 'invoiced'
                WHEN d.status = 'accepted' THEN 'accepted'
                WHEN d.expires_on < ${today} THEN 'expired'
                ELSE 'sent' END

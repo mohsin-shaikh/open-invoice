@@ -10,6 +10,7 @@ import {
   newInvoice,
   type DocumentDraft,
 } from "../../db/repos/documents"
+import { newQuote } from "../../db/repos/quotes"
 import type { Query } from "../../db/store"
 import { EmptyState } from "../EmptyState"
 import { href } from "../modules"
@@ -45,6 +46,12 @@ const newInvoiceStart = (client: string | null, session: number): Query<Start> =
   key: `editor:new:${client ?? ""}:${session}`,
   areas: [],
   read: (db) => started(newInvoice(db, { party_id: client, today: today() })),
+})
+
+const newQuoteStart = (client: string | null, session: number): Query<Start> => ({
+  key: `editor:quote:${client ?? ""}:${session}`,
+  areas: [],
+  read: (db) => started(newQuote(db, { party_id: client, today: today() })),
 })
 
 const newCreditStart = (invoiceId: string | null, session: number): Query<Start> => ({
@@ -152,6 +159,8 @@ export const NewInvoicePage = () => (
   <NewPage type="invoice" from="client" start={newInvoiceStart} />
 )
 
+export const NewQuotePage = () => <NewPage type="quote" from="client" start={newQuoteStart} />
+
 export const NewCreditNotePage = () => (
   <NewPage type="credit_note" from="invoice" start={newCreditStart} />
 )
@@ -164,3 +173,5 @@ function EditPage({ type }: { type: DocumentType }) {
 export const EditInvoicePage = () => <EditPage type="invoice" />
 
 export const EditCreditNotePage = () => <EditPage type="credit_note" />
+
+export const EditQuotePage = () => <EditPage type="quote" />

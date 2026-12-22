@@ -9,8 +9,10 @@ const KINDS = {
     list: "Credit notes",
     path: "credit-notes",
   },
+  quote: { noun: "quote", name: "Quote", list: "Quotes", path: "quotes" },
 }
 
 export type EditableType = keyof typeof KINDS
 
-export const kindOf = (type: DocumentType) => KINDS[type === "credit_note" ? type : "invoice"]
+export const kindOf = (type: DocumentType) =>
+  KINDS[type === "credit_note" || type === "quote" ? type : "invoice"]

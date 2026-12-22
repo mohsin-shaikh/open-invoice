@@ -12,8 +12,10 @@ import {
   type ClientCredit,
   type PaymentListItem,
 } from "../../db/repos/payments"
+import { schedulesQuery } from "../../db/repos/schedules"
+import { modulesQuery } from "../../db/repos/settings"
 import { taxGroupsQuery } from "../../db/repos/taxes"
-import { documentState } from "../documentStates"
+import { documentState, scheduleStates } from "../documentStates"
 import { countryName, undoToast, US_STATES } from "../fields"
 import { Money } from "../Money"
 import { href } from "../modules"
@@ -114,21 +116,73 @@ function Invoices({ invoices }: { invoices: readonly DocumentListItem[] }) {
   )
 }
 
-function CreditNotes({ notes }: { notes: readonly DocumentListItem[] }) {
-  if (!notes.length) return <p className="nx-muted">No credit notes.</p>
+/** Credit notes or quotes, which list the same way. */
+function DocumentList({
+  documents,
+  path,
+  noun,
+}: {
+  documents: readonly DocumentListItem[]
+  path: string
+  noun: string
+}) {
+  if (!documents.length) return <p className="nx-muted">No {noun}s.</p>
   return (
     <ul className="nx-money-list">
-      {notes.map((note) => (
-        <li key={note.id}>
+      {documents.map((document) => (
+        <li key={document.id}>
           <span>
-            <Link to={href(`credit-notes/${note.id}`)}>{note.number ?? "Draft credit note"}</Link>{" "}
-            <StatusBadge {...documentState(note.state)} />
-            {note.issue_date && <span className="nx-muted"> {formatDate(note.issue_date)}</span>}
+            <Link to={href(`${path}/${document.id}`)}>{document.number ?? `Draft ${noun}`}</Link>{" "}
+            <StatusBadge {...documentState(document.state)} />
+            {document.issue_date && (
+              <span className="nx-muted"> {formatDate(document.issue_date)}</span>
+            )}
           </span>
-          <Money amount={note.total} currency={note.currency} />
+          <Money amount={document.total} currency={document.currency} />
         </li>
       ))}
     </ul>
+  )
+}
+
+function Quotes({ partyId }: { partyId: string }) {
+  const quotes = useRead(documentsQuery({ type: "quote", partyId }))
+  return (
+    <section aria-labelledby="client-quotes" className="nx-client-wide">
+      <h2 id="client-quotes">Quotes</h2>
+      {quotes && <DocumentList documents={quotes} path="quotes" noun="quote" />}
+    </section>
+  )
+}
+
+function Schedules({ partyId }: { partyId: string }) {
+  const all = useRead(schedulesQuery({ partyId }))
+  const schedules = all?.filter((schedule) => schedule.state !== "archived")
+  return (
+    <section aria-labelledby="client-schedules" className="nx-client-wide">
+      <h2 id="client-schedules">Recurring invoices</h2>
+      {schedules?.length === 0 && <p className="nx-muted">No recurring invoices.</p>}
+      {Boolean(schedules?.length) && (
+        <ul className="nx-money-list">
+          {schedules!.map((schedule) => (
+            <li key={schedule.id}>
+              <span>
+                <Link to={href(`recurring/${schedule.id}`)}>
+                  {schedule.name || schedule.party_name}
+                </Link>{" "}
+                <StatusBadge {...scheduleStates[schedule.state]} />
+                {schedule.state === "active" && (
+                  <span className="nx-muted"> Next {formatDate(schedule.next_date)}</span>
+                )}
+              </span>
+              {schedule.total !== null && (
+                <Money amount={schedule.total} currency={schedule.currency} />
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   )
 }
 
@@ -201,6 +255,9 @@ function Client({ party }: { party: PartyDetails }) {
   const notes = useRead(documentsQuery({ type: "credit_note", partyId: party.id }))
   const payments = useRead(paymentsQuery({ partyId: party.id }))
   const taxes = useRead(allTaxes)
+  const modules = useRead(modulesQuery)
+  const quoting = modules?.includes("quotes")
+  const recurring = modules?.includes("recurring")
   const owed = owedByCurrency(invoices ?? [])
   const archived = Boolean(party.archived_at)
 
@@ -228,9 +285,21 @@ function Client({ party }: { party: PartyDetails }) {
       actions={
         <>
           {!archived && (
-            <Button render={<Link to={href(`invoices/new?client=${party.id}`)} />}>
-              New invoice
-            </Button>
+            <>
+              <Button render={<Link to={href(`invoices/new?client=${party.id}`)} />}>
+                New invoice
+              </Button>
+              {quoting && (
+                <Button render={<Link to={href(`quotes/new?client=${party.id}`)} />}>
+                  New quote
+                </Button>
+              )}
+              {recurring && (
+                <Button render={<Link to={href(`recurring/new?client=${party.id}`)} />}>
+                  New recurring invoice
+                </Button>
+              )}
+            </>
           )}
           <Button render={<Link to={href(`payments/new?client=${party.id}`)} />}>
             Record payment
@@ -336,9 +405,12 @@ function Client({ party }: { party: PartyDetails }) {
           {invoices && <Invoices invoices={invoices} />}
         </section>
 
+        {quoting && <Quotes partyId={party.id} />}
+        {recurring && <Schedules partyId={party.id} />}
+
         <section aria-labelledby="client-credit-notes" className="nx-client-wide">
           <h2 id="client-credit-notes">Credit notes</h2>
-          {notes && <CreditNotes notes={notes} />}
+          {notes && <DocumentList documents={notes} path="credit-notes" noun="credit note" />}
         </section>
 
         <section aria-labelledby="client-payments" className="nx-client-wide">

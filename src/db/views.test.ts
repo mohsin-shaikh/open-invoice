@@ -104,6 +104,16 @@ test("quote: draft, sent, accepted, declined, void, expired, invoiced", () => {
   voided(rest)
   expect(state(db, accepted)).toBe("accepted")
   expect(state(db, deposit)).toBe("sent")
+
+  // Only the amount before tax counts, and a quote for nothing is never invoiced.
+  const taxed = issued(db, "quote", { total: 1100, tax_total: 100 })
+  issued(db, "invoice", { source_document_id: taxed, total: 1050, tax_total: 51 })
+  expect(state(db, taxed)).toBe("sent")
+  issued(db, "invoice", { source_document_id: taxed, total: 1, tax_total: 0 })
+  expect(state(db, taxed)).toBe("invoiced")
+  const free = issued(db, "quote", { total: 0 })
+  issued(db, "invoice", { source_document_id: free, total: 0 })
+  expect(state(db, free)).toBe("sent")
 })
 
 test("sales receipt: draft, paid, refunded, void", () => {

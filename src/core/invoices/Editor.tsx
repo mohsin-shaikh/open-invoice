@@ -1,122 +1,100 @@
 import { Button } from "@ui-sdk/react/button"
-import { Checkbox, CheckboxIndicator } from "@ui-sdk/react/checkbox"
-import { Field, FieldLabel } from "@ui-sdk/react/field"
 import { toast } from "@ui-sdk/react/toast"
 import { useEffect, useRef, useState, useSyncExternalStore } from "react"
-import { flushSync } from "react-dom"
 import { Link, useNavigate, useSearchParams } from "react-router"
-import type { Database } from "sql.js"
 import { useStore } from "../../db/hooks"
-import { ValidationError } from "../../db/repos/common"
+import { addDays, ValidationError } from "../../db/repos/common"
 import {
   checkIssue,
   creditable,
   documentQuery,
   getDocument,
   issueDocument,
+  quoteAmounts,
   type DocumentDraft,
-  type DraftLine,
 } from "../../db/repos/documents"
-import { itemsQuery, type ItemWithPrices } from "../../db/repos/items"
 import { applyCredit } from "../../db/repos/payments"
-import { formatNumber, listSequences } from "../../db/repos/settings"
-import { taxGroupsQuery } from "../../db/repos/taxes"
+import { formatNumber, listSequences, modulesQuery } from "../../db/repos/settings"
 import type { Query } from "../../db/store"
-import {
-  CurrencySelect,
-  DateField,
-  PartyPicker,
-  TextAreaField,
-  TextField,
-  undoToast,
-  useLeaveGuard,
-} from "../fields"
-import { FieldRow, FormSection } from "../FormPage"
+import { DateField, TextField, useLeaveGuard } from "../fields"
+import { FieldRow } from "../FormPage"
 import { Money } from "../Money"
 import { href } from "../modules"
-import { PaperSheet } from "../paper"
 import { today, useRead } from "../read"
 import { useHeadingFocus } from "../useHeadingFocus"
-import { clientDefaults, repriced, withDefaults, withItem, type Touched } from "./defaults"
-import { DiscountFields } from "./DiscountFields"
-import {
-  DOCUMENT_FIELDS,
-  lineField,
-  lineName,
-  typingProblems,
-  type DateKey,
-  type DraftProblem,
-} from "./draft"
+import { clientDefaults, follow } from "./defaults"
+import { DOCUMENT_FIELDS } from "./draft"
+import { DraftForm, type FollowClient } from "./DraftForm"
 import { findField } from "./findField"
 import { IssueDialog, type Review } from "./IssueDialog"
 import { kindOf } from "./kinds"
-import { LineFields } from "./LineFields"
-import { usePaper, usePreview } from "./paperHooks"
 import { createSaver, type SaveState } from "./saver"
+import { ordered, useDraft } from "./useDraft"
 
-const allTaxes = taxGroupsQuery({ includeArchived: true })
-const allItems = itemsQuery({ includeArchived: true })
-
-const isShipping = (line: DraftLine) => line.kind === "shipping"
-
-/** Shipping lines are kept after the others, as the form and the paper show them. */
-const ordered = (lines: readonly DraftLine[]) => [
-  ...lines.filter((line) => !isShipping(line)),
-  ...lines.filter(isShipping),
-]
-
-function Preview({ draft }: { draft: DocumentDraft }) {
-  const preview = usePreview(draft)
-  return (
-    <section className="nx-preview" aria-label="Preview">
-      {preview && <PreviewPaper document={preview} />}
-    </section>
-  )
-}
-
-function PreviewPaper({ document }: { document: Parameters<typeof usePaper>[0] }) {
-  const { ready: _, ...paper } = usePaper(document)
-  return <PaperSheet {...paper} />
-}
-
-const leftToCredit = (invoice: string, note: string): Query<number | null> => ({
-  key: `creditable:${invoice}:${note}`,
+/** The most this draft can come to: what its source has left for it. */
+const leftFor = (
+  type: "credit_note" | "invoice",
+  source: string,
+  id: string,
+): Query<number> => ({
+  key: `left:${type}:${source}:${id}`,
   areas: ["documents"],
-  read: (db) => (invoice ? creditable(db, invoice, note) : null),
+  read: (db) => {
+    if (type === "credit_note") return creditable(db, source, id)
+    const { net, invoiced, drafted } = quoteAmounts(db, source, id)
+    return Math.max(0, net - invoiced - drafted)
+  },
 })
 
-/** What a credit note takes from its invoice and can't change. */
-function CreditFacts({ invoiceId, noteId }: { invoiceId: string; noteId: string }) {
-  const invoice = useRead(documentQuery(invoiceId))
-  const left = useRead(leftToCredit(invoiceId, noteId))
-  if (!invoice) return null
+/** What a document takes from the one it was made from, and can't change. */
+function SourceFacts({
+  type,
+  sourceId,
+  id,
+}: {
+  type: "credit_note" | "invoice"
+  sourceId: string
+  id: string
+}) {
+  const source = useRead(documentQuery(sourceId))
+  const left = useRead(leftFor(type, sourceId, id))
+  const modules = useRead(modulesQuery)
+  if (!source || !modules) return null
+  const isCredit = type === "credit_note"
+  const linked = isCredit || modules.includes("quotes")
   return (
     <dl className="nx-issue-facts">
       <div>
         <dt>Client</dt>
-        <dd>{invoice.party_name}</dd>
+        <dd>{source.party_name}</dd>
       </div>
       <div>
         <dt>Currency</dt>
-        <dd>{invoice.currency}</dd>
+        <dd>{source.currency}</dd>
       </div>
       <div>
-        <dt>Credit for</dt>
+        <dt>{isCredit ? "Credit for" : "From quote"}</dt>
         <dd>
-          <Link to={href(`invoices/${invoice.id}`)}>{invoice.number}</Link>
+          {linked ? (
+            <Link to={href(`${kindOf(source.type).path}/${source.id}`)}>{source.number}</Link>
+          ) : (
+            source.number
+          )}
         </dd>
       </div>
-      {left != null && (
+      {left !== undefined && (
         <div>
-          <dt>Left to credit</dt>
+          <dt>{isCredit ? "Left to credit" : "Left to invoice, before tax"}</dt>
           <dd>
-            <Money amount={left} currency={invoice.currency} />
+            <Money amount={left} currency={source.currency} />
           </dd>
         </div>
       )}
     </dl>
   )
 }
+
+const DAY = 86_400_000
 
 function SaveLine({ state, onRetry }: { state: SaveState; onRetry: () => void }) {
   const store = useStore()
@@ -151,6 +129,13 @@ const gone = (noun: string) => ({
   deleted: "This draft has been deleted.",
 })
 
+/** An invoice's due date follows its client's terms, unless it was set by hand. */
+const followDue: FollowClient = (db, draft, { from, to }, touched) => {
+  const on = draft.issue_date || today()
+  const due = (client: string | null) => clientDefaults(db, client, on).due_date
+  return { due_date: follow(touched, "due_date", draft.due_date, due(from), due(to)) }
+}
+
 export function Editor({
   initial,
   created,
@@ -164,42 +149,23 @@ export function Editor({
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const heading = useHeadingFocus()
-  const taxes = useRead(allTaxes)
-  const items = useRead(allItems)
 
   const { type, source_document_id: sourceId } = initial
   const kind = kindOf(type)
   const isCredit = type === "credit_note"
-  const [start] = useState(() => ({ ...initial, lines: ordered(initial.lines) }))
-  const [saver] = useState(() => createSaver({ store, id: initial.id!, initial: start, created }))
+  const isQuote = type === "quote"
+  // Made from a credit note's invoice or an invoice's quote, whose client and currency it keeps.
+  const source = sourceId && !isQuote ? sourceId : null
+  const [saver] = useState(() => {
+    const start = { ...initial, lines: ordered(initial.lines) }
+    return createSaver({ store, id: initial.id!, initial: start, created })
+  })
+  const form = useDraft(initial, saver.change)
+  const { draft, latest, edit, set, touched, ask, partlyTyped } = form
   const state = useSyncExternalStore(saver.subscribe, saver.get)
-  const [draft, setDraft] = useState(start)
-  const current = useRef(start)
-  const incomplete = useRef(new Set<DateKey>())
-  const touched = useRef<Touched>(new Set())
   // The last whole issue date: retyping one passes through none.
-  const lastIssued = useRef(start.issue_date)
-  const [typing, setTyping] = useState<DraftProblem[]>([])
-  const [announcement, setAnnouncement] = useState("")
+  const lastIssued = useRef(initial.issue_date)
   const [review, setReview] = useState<Review | null>(null)
-
-  const edit = (change: (draft: DocumentDraft) => DocumentDraft) => {
-    const next = change(current.current)
-    current.current = next
-    const problems = typingProblems(next, incomplete.current)
-    setDraft(next)
-    setTyping(problems)
-    saver.change(next, problems)
-  }
-  const set = (changes: Partial<DocumentDraft>) => edit((draft) => ({ ...draft, ...changes }))
-  const setLine = (id: string, change: (line: DraftLine) => DraftLine) =>
-    edit((draft) => ({
-      ...draft,
-      lines: draft.lines.map((line) => (line.id === id ? change(line) : line)),
-    }))
-
-  const problems = state.kind === "held" ? state.problems : typing
-  const problem = (id: string) => problems.find((found) => found.fieldId === id)?.message
 
   useEffect(() => {
     saver.resume()
@@ -231,118 +197,26 @@ export function Editor({
   const unsaveable = saver.dirty && (state.kind === "held" || state.kind === "failed")
   const guard = useLeaveGuard(unsaveable, `this ${kind.noun}`)
 
-  const ask = <T,>(read: (db: Database) => T) =>
-    store.query({ key: "editor", areas: [], read })
-
-  const issuedOn = () => current.current.issue_date || today()
-
-  const chooseClient = async (party_id: string | null) => {
-    const before = current.current.party_id ?? null
-    edit((draft) => ({ ...draft, party_id }))
-    const next = await ask((db) =>
-      withDefaults(
-        db,
-        current.current,
-        clientDefaults(db, before, issuedOn()),
-        clientDefaults(db, party_id, issuedOn()),
-        touched.current,
-      ),
-    )
-    edit(() => next)
-  }
-
   const chooseIssueDate = async (issue_date: string) => {
     const before = lastIssued.current || today()
     edit((draft) => ({ ...draft, issue_date }))
     if (!issue_date || isCredit) return
     lastIssued.current = issue_date
-    if (touched.current.has("due_date")) return
-    const party = current.current.party_id ?? null
+    if (isQuote) {
+      // Valid for as many days as before.
+      const { expires_on } = latest()
+      if (touched.has("expires_on") || !expires_on) return
+      const moved = (Date.parse(issue_date) - Date.parse(before)) / DAY
+      set({ expires_on: addDays(expires_on, moved) })
+      return
+    }
+    if (touched.has("due_date")) return
+    const party = latest().party_id ?? null
     const [was, next] = await ask((db) => [
       clientDefaults(db, party, before).due_date,
       clientDefaults(db, party, issue_date).due_date,
     ])
-    if (current.current.due_date === was) set({ due_date: next })
-  }
-
-  const chooseCurrency = async (currency: string) => {
-    touched.current.add("currency")
-    const next = await ask((db) => repriced(db, current.current, currency, touched.current))
-    edit(() => next)
-  }
-
-  const chooseItem = async (id: string, item: ItemWithPrices | null) => {
-    const party = current.current.party_id ?? null
-    const suggested = await ask((db) => clientDefaults(db, party, issuedOn()).tax)
-    setLine(id, (line) =>
-      withItem(
-        line,
-        item,
-        items?.find((other) => other.id === line.item_id),
-        current.current.currency!,
-        suggested,
-        touched.current,
-      ),
-    )
-  }
-
-  const lines = draft.lines
-  const itemLines = lines.filter((line) => !isShipping(line))
-
-  const addLine = async (kind: "item" | "shipping") => {
-    const party = current.current.party_id ?? null
-    const suggested = await ask((db) => clientDefaults(db, party, issuedOn()).tax)
-    const previous = current.current.lines.filter((line) => !isShipping(line)).at(-1)
-    const line: DraftLine = {
-      id: crypto.randomUUID(),
-      kind,
-      name: kind === "shipping" ? "Shipping" : "",
-      quantity: "1",
-      unit_price: null,
-      tax_group_id: previous ? (previous.tax_group_id ?? null) : suggested,
-    }
-    flushSync(() => edit((draft) => ({ ...draft, lines: ordered([...draft.lines, line]) })))
-    findField(lineField(line.id, kind === "shipping" ? "price" : "item"))?.focus()
-  }
-
-  const removeLine = (line: DraftLine) => {
-    const name = lineName(lines, line)
-    const index = lines.indexOf(line)
-    flushSync(() =>
-      edit((draft) => ({ ...draft, lines: draft.lines.filter((other) => other.id !== line.id) })),
-    )
-    setAnnouncement(`${name} removed`)
-    const next = current.current.lines[Math.min(index, current.current.lines.length - 1)]
-    findField(next ? lineField(next.id, "remove") : "f-add-line")?.focus()
-    undoToast(`Removed ${name.toLowerCase()}`, () => {
-      flushSync(() =>
-        edit((draft) => {
-          const restored = [...draft.lines]
-          restored.splice(index, 0, line)
-          return { ...draft, lines: ordered(restored) }
-        }),
-      )
-      setAnnouncement(`${name} restored`)
-      findField(lineField(line.id, "remove"))?.focus()
-    })
-  }
-
-  const moveLine = (line: DraftLine, by: -1 | 1) => {
-    const from = current.current.lines.indexOf(line)
-    const to = from + by
-    if (to < 0 || to >= itemLines.length) return
-    flushSync(() =>
-      edit((draft) => {
-        const moved = [...draft.lines]
-        moved.splice(to, 0, ...moved.splice(from, 1))
-        return { ...draft, lines: moved }
-      }),
-    )
-    setAnnouncement(`Line moved to position ${to + 1} of ${itemLines.length}`)
-    // The same button, unless the line can't go further that way.
-    const stuck = to === 0 || to === itemLines.length - 1
-    const direction = (by === -1) !== stuck ? "up" : "down"
-    findField(lineField(line.id, direction))?.focus()
+    if (latest().due_date === was) set({ due_date: next })
   }
 
   const openIssue = async () => {
@@ -422,40 +296,6 @@ export function Editor({
     )
   }
 
-  const taxOptions = (chosen: string | null | undefined) => [
-    { value: "", label: "No tax" },
-    ...(taxes ?? [])
-      .filter((tax) => !tax.archived_at || tax.id === chosen)
-      .map((tax) => ({ value: tax.id, label: tax.name })),
-  ]
-
-  const line = (entry: DraftLine) => (
-    <LineFields
-      key={entry.id}
-      lines={lines}
-      line={entry}
-      taxes={taxOptions(entry.tax_group_id)}
-      problems={problems}
-      onChange={(changes) => {
-        if ("unit_price" in changes) touched.current.add(`price:${entry.id}`)
-        setLine(entry.id, (line) => ({ ...line, ...changes }))
-      }}
-      onTax={(tax_group_id) => {
-        touched.current.add(`tax:${entry.id}`)
-        setLine(entry.id, (line) => ({ ...line, tax_group_id }))
-      }}
-      onItem={(item) => void chooseItem(entry.id, item)}
-      onRemove={() => removeLine(entry)}
-      onMove={isShipping(entry) ? undefined : (by) => moveLine(entry, by)}
-    />
-  )
-
-  const partlyTyped = (key: DateKey, partly: boolean) => {
-    if (partly) incomplete.current.add(key)
-    else incomplete.current.delete(key)
-    edit((draft) => ({ ...draft }))
-  }
-
   const issueDate = (
     <DateField
       label="Issue date"
@@ -463,6 +303,19 @@ export function Editor({
       value={draft.issue_date ?? ""}
       onValueChange={(value) => void chooseIssueDate(value)}
       onIncompleteChange={(partly) => partlyTyped("issue_date", partly)}
+    />
+  )
+
+  const secondDate = (key: "due_date" | "expires_on", label: string) => (
+    <DateField
+      label={label}
+      id={DOCUMENT_FIELDS[key].id}
+      value={draft[key] ?? ""}
+      onValueChange={(value) => {
+        touched.add(key)
+        set({ [key]: value })
+      }}
+      onIncompleteChange={(partly) => partlyTyped(key, partly)}
     />
   )
 
@@ -499,112 +352,47 @@ export function Editor({
         </div>
       </div>
 
-      <div className="nx-editor">
-        <form
-          className="nx-editor-form"
-          aria-label={kind.name}
-          noValidate
-          onSubmit={(event) => {
-            event.preventDefault()
-            void saver.flush()
-          }}
-        >
-          <FormSection title="Details">
-            {isCredit ? (
-              <>
-                {sourceId && <CreditFacts invoiceId={sourceId} noteId={saver.id} />}
-                {issueDate}
-              </>
-            ) : (
-              <>
-                <PartyPicker
-                  id={DOCUMENT_FIELDS.party_id.id}
-                  value={draft.party_id ?? null}
-                  onValueChange={(id) => void chooseClient(id)}
-                />
-                <FieldRow>
-                  {issueDate}
-                  <DateField
-                    label="Due date"
-                    id={DOCUMENT_FIELDS.due_date.id}
-                    value={draft.due_date ?? ""}
-                    onValueChange={(due_date) => {
-                      touched.current.add("due_date")
-                      set({ due_date })
-                    }}
-                    onIncompleteChange={(partly) => partlyTyped("due_date", partly)}
-                  />
-                </FieldRow>
-                <FieldRow>
-                  <TextField
-                    label="PO number"
-                    autoComplete="off"
-                    value={draft.po_number ?? ""}
-                    onValueChange={(po_number) => set({ po_number })}
-                  />
-                  <CurrencySelect
-                    value={draft.currency!}
-                    onValueChange={(currency) => void chooseCurrency(currency)}
-                  />
-                </FieldRow>
-              </>
-            )}
-          </FormSection>
-
-          <FormSection title="Lines">
-            {itemLines.map(line)}
-            {lines.filter(isShipping).map(line)}
-            <div className="nx-line-add">
-              <Button id="f-add-line" onClick={() => void addLine("item")}>
-                Add line
-              </Button>
-              {!lines.some(isShipping) && (
-                <Button onClick={() => void addLine("shipping")}>Add shipping</Button>
-              )}
-            </div>
-            <span className="nx-sr" aria-live="polite">
-              {announcement}
-            </span>
-          </FormSection>
-
-          <FormSection title="Totals">
-            <DiscountFields
-              label="Discount"
-              id="f-discount"
-              error={problem("f-discount")}
-              value={draft.discount ?? null}
-              onChange={(discount) => set({ discount })}
+      <DraftForm
+        form={form}
+        label={kind.name}
+        problems={state.kind === "held" ? state.problems : undefined}
+        followClient={type === "invoice" ? followDue : undefined}
+        fixed={
+          source ? (
+            <SourceFacts
+              type={isCredit ? "credit_note" : "invoice"}
+              sourceId={source}
+              id={saver.id}
             />
-            <Field className="nx-check">
-              <Checkbox
-                id={DOCUMENT_FIELDS.is_exempt.id}
-                checked={draft.is_exempt ?? false}
-                onCheckedChange={(checked) => {
-                  touched.current.add("is_exempt")
-                  set({ is_exempt: checked === true })
-                }}
-              >
-                <CheckboxIndicator />
-              </Checkbox>
-              <FieldLabel>Tax exempt</FieldLabel>
-            </Field>
-          </FormSection>
-
-          <FormSection title="Notes and terms">
-            <TextAreaField
-              label="Notes"
-              value={draft.notes ?? ""}
-              onValueChange={(notes) => set({ notes })}
+          ) : isCredit ? (
+            // Restored after its invoice was deleted, it has nothing to show here.
+            <></>
+          ) : undefined
+        }
+        dates={
+          isCredit ? (
+            issueDate
+          ) : (
+            <FieldRow>
+              {issueDate}
+              {isQuote
+                ? secondDate("expires_on", "Valid until")
+                : secondDate("due_date", "Due date")}
+            </FieldRow>
+          )
+        }
+        reference={
+          type === "invoice" ? (
+            <TextField
+              label="PO number"
+              autoComplete="off"
+              value={draft.po_number ?? ""}
+              onValueChange={(po_number) => set({ po_number })}
             />
-            <TextAreaField
-              label="Terms"
-              value={draft.terms ?? ""}
-              onValueChange={(terms) => set({ terms })}
-            />
-          </FormSection>
-        </form>
-        <Preview draft={draft} />
-      </div>
+          ) : undefined
+        }
+        onSubmit={() => void saver.flush()}
+      />
       <IssueDialog
         review={review}
         onClose={() => setReview(null)}

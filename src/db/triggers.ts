@@ -116,7 +116,8 @@ function issuedDocuments(db: Database) {
     "the document can't move to that status",
     `NEW.status IS NOT OLD.status
      AND NOT (OLD.status = 'draft' AND NEW.status = 'issued')
-     AND NOT (OLD.status = 'issued' AND NEW.status IN ('accepted', 'declined', 'closed', 'void'))`
+     AND NOT (OLD.status = 'issued' AND NEW.status IN ('accepted', 'declined', 'closed', 'void'))
+     AND NOT (OLD.status = 'accepted' AND NEW.status = 'void')`
   )
   const entered = (status: string) => `NEW.status = '${status}' AND OLD.status <> '${status}'`
   const transitions = {

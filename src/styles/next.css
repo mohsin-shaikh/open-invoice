@@ -170,6 +170,7 @@
 
 .nx-page {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
   align-content: start;
   max-width: 80rem;

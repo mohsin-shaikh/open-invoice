@@ -147,8 +147,14 @@ test.each(DOCUMENT_TYPES)("a %s follows only its lifecycle", (type) => {
     if (to === "issued") continue
     if (transitions[type].includes(to)) {
       move(id, to)
-      for (const next of statuses.filter((s) => s !== to))
+      // An accepted quote can still be voided, and that's final.
+      const then = to === "accepted" ? "void" : null
+      for (const next of statuses.filter((s) => s !== to && s !== then))
         expect(() => move(id, next), `${to} to ${next}`).toThrow()
+      if (!then) continue
+      move(id, then)
+      for (const next of statuses.filter((s) => s !== then))
+        expect(() => move(id, next), `${then} to ${next}`).toThrow()
     } else expect(() => move(id, to), `issued to ${to}`).toThrow()
   }
 })
@@ -167,6 +173,23 @@ test("a status timestamp is set only by its own transition", () => {
     status: "accepted",
     updated_by: "sam",
   })
+})
+
+test("a schedule's date belongs to at most one invoice, and comes with its schedule", () => {
+  const party_id = add(db, "parties", { name: "Globex", is_client: 1 })
+  const schedule_id = add(db, "schedules", { party_id, frequency: "monthly", start_date: "2026-01-01" })
+  const pair = { schedule_id, schedule_date: "2026-01-01" }
+  const first = draft(db, "invoice", pair)
+  expect(() => draft(db, "invoice", pair)).toThrow(/UNIQUE/)
+  expect(() => db.run(`INSERT OR REPLACE INTO documents (id, organization_id, type, schedule_id, schedule_date)
+    VALUES ('x', 'org', 'invoice', '${schedule_id}', '2026-01-01')`)).toThrow(/UNIQUE/)
+  const other = draft(db)
+  expect(() => update(db, "documents", other, pair)).toThrow(/UNIQUE/)
+  expect(() => draft(db, "invoice", { schedule_id })).toThrow(/CHECK/)
+  expect(() => draft(db, "invoice", { schedule_date: "2026-02-01" })).toThrow(/CHECK/)
+  expect(() => draft(db, "quote", { schedule_id, schedule_date: "2026-02-01" })).toThrow(/CHECK/)
+  issue(db, first)
+  expect(() => update(db, "documents", first, { schedule_date: "2026-03-01" })).toThrow(/issued/)
 })
 
 test("a draft and its children can be deleted, children first", () => {

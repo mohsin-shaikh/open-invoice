@@ -34,6 +34,7 @@ import type { Store } from "../db/store"
 import { StoreProvider } from "../db/StoreProvider"
 import { modules as allModules } from "../modules"
 import "../styles/next.css"
+import { DueDraftsCreator } from "./DueDrafts"
 import { findRecords } from "./findRecords"
 
 const coreRoutes = [
@@ -103,6 +104,10 @@ function Workspace({ modules, onClosed }: WorkspaceProps) {
       commands: [
         go("new-invoice", "New invoice", "invoices/new"),
         go("record-payment", "Record payment", "payments/new"),
+        ...(enabled?.includes("quotes") ? [go("new-quote", "New quote", "quotes/new")] : []),
+        ...(enabled?.includes("recurring")
+          ? [go("new-recurring", "New recurring invoice", "recurring/new")]
+          : []),
       ],
     },
     {
@@ -143,6 +148,7 @@ function Workspace({ modules, onClosed }: WorkspaceProps) {
     >
       <ModulesContext value={modules}>
         <ErrorBoundary key={pathname}>{enabled && page}</ErrorBoundary>
+        <DueDraftsCreator />
       </ModulesContext>
     </Shell>
   )

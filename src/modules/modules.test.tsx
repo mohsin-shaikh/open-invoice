@@ -19,7 +19,8 @@ describe("modules", () => {
     ["both", ["Home", "Invoices", "Payments", "Quotes", "Clients", "Items", "Time", "Expenses", "Stock", "Reports", "Settings"]],
   ] as const)("%s preset", (preset, expected) => {
     expect(labels(presets[preset])).toEqual(expected)
-    expect(paths(presets[preset]).sort()).toEqual([...presets[preset]].sort())
+    const areas = new Set(paths(presets[preset]).map((path) => path!.split("/")[0]))
+    expect([...areas].sort()).toEqual([...presets[preset]].sort())
   })
 
   test("recurring follows quotes", () => {
@@ -33,7 +34,9 @@ describe("modules", () => {
   })
 })
 
-test.each(modules)("the $name placeholder route shows the empty state", (module) => {
+const placeholders = modules.filter((module) => ["expenses", "time", "stock"].includes(module.id))
+
+test.each(placeholders)("the $name placeholder route shows the empty state", (module) => {
   const router = createMemoryRouter(module.routes, { initialEntries: [`/${module.id}`] })
   render(<RouterProvider router={router} />)
   expect(screen.getByRole("heading", { level: 1 }).textContent).toMatch(/^No .* yet$/)

@@ -7,6 +7,7 @@ import {
   type DocumentDetails,
 } from "../../db/repos/documents"
 import { documentCreditsQuery } from "../../db/repos/payments"
+import { modulesQuery } from "../../db/repos/settings"
 import { documentState } from "../documentStates"
 import { Money } from "../Money"
 import { href } from "../modules"
@@ -19,6 +20,7 @@ import { StatusBadge } from "../StatusBadge"
 import { useInvoiceActions } from "./actions"
 import { History } from "./History"
 import { findField } from "./findField"
+import { Origin } from "./Origin"
 import { usePaper } from "./paperHooks"
 import { AMOUNT_ID, Payments } from "./Payments"
 import { VoidDialog } from "./VoidDialog"
@@ -33,6 +35,7 @@ function Invoice({ document }: { document: DocumentDetails }) {
   const [reminding, setReminding] = useState(false)
   const notes = useRead(documentsQuery({ type: "credit_note", sourceId: document.id }))
   const credits = useRead(documentCreditsQuery(document.id))
+  const modules = useRead(modulesQuery)
   const { id, status, number, state, balance, total, currency } = document
   const draft = status === "draft"
   const owed = status === "issued" && balance > 0
@@ -87,6 +90,11 @@ function Invoice({ document }: { document: DocumentDetails }) {
           )}
           <Button render={<Link to={href(`invoices/${id}/print`)} />}>Print / Save PDF</Button>
           <Button onClick={() => void actions.copy(id)}>Copy</Button>
+          {status !== "void" && modules?.includes("recurring") && (
+            <Button render={<Link to={href(`recurring/new?invoice=${id}`)} />}>
+              Make recurring
+            </Button>
+          )}
           {draft && (
             <Button data-agent-confirm="Deletes this draft" onClick={() => void remove()}>
               Delete
@@ -106,6 +114,7 @@ function Invoice({ document }: { document: DocumentDetails }) {
                 currency={currency}
               />
             </p>
+            <Origin document={document} />
           </section>
           {!draft && <Payments document={document} />}
           {elsewhere.length > 0 && (

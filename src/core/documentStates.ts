@@ -22,6 +22,14 @@ export const documentStates = {
   closed: { label: "Closed", tone: "neutral" },
 } satisfies Record<string, { label: string; tone: StatusTone }>
 
+/** Every state of a schedule. */
+export const scheduleStates = {
+  active: { label: "Active", tone: "good" },
+  paused: { label: "Paused", tone: "warning" },
+  ended: { label: "Ended", tone: "neutral" },
+  archived: { label: "Archived", tone: "neutral" },
+} satisfies Record<string, { label: string; tone: StatusTone }>
+
 export type DocumentState = keyof typeof documentStates
 
 export function documentState(state: string): { label: string; tone: StatusTone } {

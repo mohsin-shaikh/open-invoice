@@ -1,10 +1,11 @@
 import type { DocumentType } from "@open-invoice/shared"
 import type { DocumentDraft, DraftLine } from "../../db/repos/documents"
 import { decimalProblem } from "../fields"
+import { kindOf } from "./kinds"
 
 export type DraftProblem = { path: string; fieldId: string; message: string }
 
-export type DateKey = "issue_date" | "due_date"
+export type DateKey = "issue_date" | "due_date" | "expires_on"
 
 export const lineField = (lineId: string, name: string) => `f-line-${lineId}-${name}`
 
@@ -12,6 +13,7 @@ export const DOCUMENT_FIELDS: Record<string, { id: string; label: string }> = {
   party_id: { id: "f-party_id", label: "Client" },
   issue_date: { id: "f-issue_date", label: "Issue date" },
   due_date: { id: "f-due_date", label: "Due date" },
+  expires_on: { id: "f-expires_on", label: "Valid until" },
   is_exempt: { id: "f-is_exempt", label: "Tax exempt" },
   lines: { id: "f-add-line", label: "Invoice" },
   discount: { id: "f-discount", label: "Discount" },
@@ -24,10 +26,11 @@ export const DOCUMENT_FIELDS: Record<string, { id: string; label: string }> = {
 
 /** Fields named after the document itself. */
 function documentLabel(type: DocumentType, field: string, message: string) {
-  if (type !== "credit_note") return DOCUMENT_FIELDS[field]?.label
-  if (field === "number") return "Credit note number"
-  // "Lines come to more than is left to credit"
-  if (field === "lines") return message.startsWith("come") ? "Lines" : "Credit note"
+  const { name } = kindOf(type)
+  if (field === "number") return `${name} number`
+  // "Lines come to more than is left to credit", or than is left of a quote.
+  if (field === "lines") return message.startsWith("come") ? "Lines" : name
+  if (field === "source_document_id" && type === "invoice") return "The quote"
   return DOCUMENT_FIELDS[field]?.label
 }
 
