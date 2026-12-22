@@ -226,3 +226,22 @@ test("an agent can create by searching for a name and choosing it", async () => 
     expect(screen.getByRole<HTMLInputElement>("combobox", { name: "Supplier" }).value).toBe("Staples"),
   )
 })
+
+test("an agent can search for a saved name and choose it, without making another", async () => {
+  const onCreate = vi.fn()
+  const onValueChange = vi.fn()
+  const options = [
+    { value: "id-1", label: "Globex" },
+    { value: "id-2", label: "Initech" },
+  ]
+  render(<SearchPicker label="Client" value={null} onValueChange={onValueChange} options={options} onCreate={onCreate} />)
+  await createAgent().act({
+    steps: [
+      { ref: "Client", action: "setOpen", args: [true] },
+      { ref: "Client", action: "setQuery", args: ["Initech"] },
+      { ref: "Client", action: "setValue", args: ["Initech"] },
+    ],
+  })
+  expect(onValueChange).toHaveBeenCalledWith("id-2")
+  expect(onCreate).not.toHaveBeenCalled()
+})

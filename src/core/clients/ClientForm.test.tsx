@@ -29,7 +29,7 @@ test("a new client is saved with contacts, addresses and exemptions", async () =
   expect(screen.queryByRole("textbox", { name: "Contact 3 name" })).toBeNull()
   expect(document.activeElement).toBe(button("Remove contact 2"))
 
-  await user.type(field("Billing address"), "4120 Freidrich Ln")
+  await user.type(field("Billing address line 1"), "4120 Freidrich Ln")
   await user.type(field("Billing city"), "Austin")
 
   await user.click(button("Add exemption"))

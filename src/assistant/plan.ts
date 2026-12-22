@@ -2,7 +2,9 @@
 // Pure code with no DOM or Vite imports, so the Node eval script can use it too.
 
 export type DaysFromToday = { inDays: number }
-export type StepArg = string | number | boolean | null | DaysFromToday
+/** A tax as the person said it, "18%" or "GST": the runner finds its option on the page. */
+export type TaxNamed = { tax: string }
+export type StepArg = string | number | boolean | null | DaysFromToday | TaxNamed
 export type PlanStep = { ref: string; action: string; args?: StepArg[] }
 export type StepsPlan = { steps: PlanStep[] }
 export type SayPlan = { say: string }
@@ -88,16 +90,16 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
 
 function checkArg(arg: unknown): arg is StepArg {
   if (arg === null || ["string", "number", "boolean"].includes(typeof arg)) return true
-  return (
-    isObject(arg) &&
-    Object.keys(arg).length === 1 &&
-    typeof arg.inDays === "number" &&
-    Number.isInteger(arg.inDays)
-  )
+  if (!isObject(arg) || Object.keys(arg).length !== 1) return false
+  return Number.isInteger(arg.inDays) || (typeof arg.tax === "string" && arg.tax.trim() !== "")
 }
 
+// Things that can't be undone by the plan. The bridge asks the person before each one as well.
 export function isDeleteStep(step: PlanStep) {
-  return /^delete\b/i.test(step.ref) || step.args?.some((arg) => arg === "Delete") === true
+  return (
+    /^delete\b/i.test(step.ref) ||
+    step.args?.some((arg) => arg === "Delete" || arg === "Void invoice") === true
+  )
 }
 
 // Parses and checks the model's output: JSON, plan shape, known actions, size and delete limits.
@@ -186,16 +188,9 @@ function toNumber(value: string): number | undefined {
 }
 
 function normaliseArg(step: PlanStep, arg: StepArg, today: Date): StepArg {
-  if (arg !== null && typeof arg === "object") return addDays(today, arg.inDays)
+  if (arg !== null && typeof arg === "object") return "inDays" in arg ? addDays(today, arg.inDays) : arg
   if (step.action !== "setValue") return arg
 
-  if (/\btax rate\b/i.test(step.ref)) {
-    const percent = typeof arg === "string" && arg.trim().endsWith("%")
-    const number = typeof arg === "number" ? arg : typeof arg === "string" ? toNumber(arg) : undefined
-    if (number === undefined) return arg
-    // The field holds a fraction: 18% is 0.18. A model that writes 18 means 18%.
-    return percent || number > 1 ? Math.round(number * 10_000) / 1_000_000 : number
-  }
   if (numericRef.test(step.ref) && typeof arg === "string") return toNumber(arg) ?? arg
   if (/^currency$/i.test(step.ref) && typeof arg === "string" && !/^[A-Z]{3}$/.test(arg)) {
     return currencyWords.find(([pattern]) => pattern.test(arg))?.[1] ?? arg
@@ -213,12 +208,37 @@ export function normalisePlan(plan: Plan, today: Date): Plan {
   }
 }
 
-// Splits a plan after each press, so the runner can wait for a new page before the next part.
+// The option of a tax field that a tax named by the person means: the one with that rate in its
+// name, or with those words.
+export function findTax(
+  wanted: string,
+  options: readonly { value: string; label: string }[],
+): { value: string } | { problem: string } {
+  const rate = /^(\d+(?:\.\d+)?)\s*%$/.exec(wanted.trim())?.[1]
+  const words = wanted.toLowerCase().split(/\s+/).filter(Boolean)
+  const found = options.filter(({ label }) =>
+    rate !== undefined
+      ? Number(rate) === 0
+        ? /^no tax$/i.test(label)
+        : [...label.matchAll(/\d+(?:\.\d+)?/g)].some(([number]) => Number(number) === Number(rate))
+      : words.every((word) => label.toLowerCase().split(/[\s()]+/).includes(word)),
+  )
+  const exact = found.filter(({ label }) => label.toLowerCase() === wanted.trim().toLowerCase())
+  const [match, another] = exact.length ? exact : found
+  if (!match) return { problem: `There's no ${wanted} tax. Add it in Settings, Taxes, then ask again.` }
+  if (another) return { problem: `More than one tax matches ${wanted}: ${found.map(({ label }) => label).join(", ")}.` }
+  return { value: match.value }
+}
+
+// Splits a plan around each press, so the runner can wait for what it needs: a button that shows up
+// once the fields before it are saved, or the page after it.
 export function segments(steps: PlanStep[]): PlanStep[][] {
   const parts: PlanStep[][] = [[]]
   for (const step of steps) {
+    const moves = step.action === "press" || step.action === "run"
+    if (moves) parts.push([])
     parts[parts.length - 1].push(step)
-    if (step.action === "press" || step.action === "run") parts.push([])
+    if (moves) parts.push([])
   }
   return parts.filter((part) => part.length > 0)
 }

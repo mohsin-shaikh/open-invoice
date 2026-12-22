@@ -11,6 +11,8 @@ import {
 
 export type EvalCase = {
   id: number
+  /** Not one of the 42 scored runs: reported beside them. */
+  extra?: boolean
   start: string
   wordings: string[]
   expected: Plan

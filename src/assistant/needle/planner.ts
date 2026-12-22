@@ -4,7 +4,7 @@
 // second round can't make a second invoice, and a round that only repeats itself ends the loop.
 
 import { readPlan, type PlanStep, type ReadResult } from "../plan.ts"
-import type { PageContext } from "../page.ts"
+import { isNewApp, type PageContext } from "../page.ts"
 import { parseReply, type ToolCall, type ToolSchema } from "./model.ts"
 import { pageAskedFor, startCursor, stepsFor, stepsForCalls, systemPrompt, TOOLS } from "./tools.ts"
 
@@ -16,6 +16,7 @@ export const DEFAULT_ROUNDS = 3
 const once = new Set([
   "create_invoice",
   "delete_invoice",
+  "delete_draft",
   "add_client",
   "update_client",
   "delete_client",
@@ -60,6 +61,11 @@ export async function planWithNeedle(
   const skipped: string[] = []
   const cursor = startCursor(page, command, { lastClient })
   const system = systemPrompt(today)
+
+  if (!isNewApp(page.path)) {
+    const plan = { say: "I only work in the new app. Open /next and ask me there." }
+    return { read: { ok: true, plan }, replies, generateMs, calls: done, skipped }
+  }
 
   // "Can you show me my clients?" or just "clients": no model needed, and Needle gets these wrong.
   const asked = pageAskedFor(command)

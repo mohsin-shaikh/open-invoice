@@ -16,6 +16,19 @@ const tool = (
   required: string[] = [],
 ): ToolSchema => ({ name, description, parameters: { type: "object", properties, required } })
 
+// Each page's address and its name in the command menu, which is how the steps get there.
+const PAGES = {
+  home: ["/next", "Home"],
+  invoices: ["/next/invoices", "Invoices"],
+  clients: ["/next/clients", "Clients"],
+  items: ["/next/items", "Items"],
+  payments: ["/next/payments", "Payments"],
+  reports: ["/next/reports", "Reports"],
+  settings: ["/next/settings", "Settings"],
+} as const
+
+type PageName = keyof typeof PAGES
+
 export const TOOLS: ToolSchema[] = [
   tool(
     "create_invoice",
@@ -34,10 +47,13 @@ export const TOOLS: ToolSchema[] = [
     { description: text("What it's for"), quantity: number("How many"), rate: number("Price per unit") },
     ["description"],
   ),
-  tool("set_tax", "Set the tax rate on the invoice that's open.", { percent: number("Tax in percent, like 18") }, ["percent"]),
+  tool("set_tax", "Set the tax rate on the invoice that's open.", {
+    percent: number("Tax in percent, like 18"),
+    name: text("Name of the tax, if the request gives one, like GST"),
+  }),
   tool(
     "set_currency",
-    "Change the currency of the invoice that's open, or of the dashboard totals.",
+    "Change the currency of the invoice that's open, or of the totals on the home page.",
     { currency: text("Three-letter code, like USD, EUR or INR") },
     ["currency"],
   ),
@@ -64,7 +80,7 @@ export const TOOLS: ToolSchema[] = [
     ["number"],
   ),
   tool("mark_paid", "Mark an invoice as paid.", { number: text("Invoice number, like INV-0003") }, ["number"]),
-  tool("delete_invoice", "Delete an invoice by its number.", { number: text("Invoice number, like INV-0003") }, ["number"]),
+  tool("delete_invoice", "Delete or void an invoice by its number.", { number: text("Invoice number, like INV-0003") }, ["number"]),
   tool(
     "add_client",
     "Add a new client.",
@@ -81,11 +97,12 @@ export const TOOLS: ToolSchema[] = [
       address: text("New client postal address"),
     },
   ),
-  tool("delete_client", "Delete a saved client.", { name: text("Client name") }, ["name"]),
+  tool("delete_draft", "Delete a client's draft invoice, which has no number yet.", { client: text("Client name") }, ["client"]),
+  tool("delete_client", "Delete or archive a saved client.", { name: text("Client name") }, ["name"]),
   tool(
     "go_to_page",
     "Go to a page of the app.",
-    { page: { type: "string", enum: ["dashboard", "invoices", "clients"], description: "Which page" } },
+    { page: { type: "string", enum: Object.keys(PAGES), description: "Which page" } },
     ["page"],
   ),
 ]
@@ -125,7 +142,7 @@ export type Cursor = {
 
 export function startCursor(page: PageContext, command = "", { lastClient }: { lastClient?: string } = {}): Cursor {
   const labels = page.labels.map((line) => line.slice(0, line.lastIndexOf(":")))
-  const items = labels.filter((label) => /^Item \d+ description$/.test(label)).length
+  const items = labels.filter((label) => /^Remove line \d+$/.test(label)).length
   return {
     path: page.path,
     labels,
@@ -140,30 +157,41 @@ export function startCursor(page: PageContext, command = "", { lastClient }: { l
   }
 }
 
-const pageNames: Record<string, "dashboard" | "invoices" | "clients"> = {
-  dashboard: "dashboard",
-  home: "dashboard",
-  overview: "dashboard",
+const pageNames: Record<string, PageName> = {
+  dashboard: "home",
+  home: "home",
+  overview: "home",
   invoices: "invoices",
   invoice: "invoices",
   bills: "invoices",
   clients: "clients",
   client: "clients",
   customers: "clients",
+  items: "items",
+  products: "items",
+  payments: "payments",
+  reports: "reports",
+  settings: "settings",
 }
 
 // A command that only asks to see a page ("Can you show me my clients?", "clients"), which the
 // runner answers without the model.
-export function pageAskedFor(command: string): "dashboard" | "invoices" | "clients" | undefined {
+export function pageAskedFor(command: string): PageName | undefined {
   const match = command
     .trim()
     .match(
-      /^(?:(?:can|could|would) you |please |pls )*(?:(?:go|take me|navigate|switch|jump) (?:back )?to |show(?: me)? |open |view |see |list )?(?:my |the |all |all of my )*(dashboard|home|overview|invoices|bills|clients|customers)(?: page| list| screen)?(?:,? please| pls)?\s*[?.!]*$/i,
+      /^(?:(?:can|could|would) you |please |pls )*(?:(?:go|take me|navigate|switch|jump) (?:back )?to |show(?: me)? |open |view |see |list )?(?:my |the |all |all of my )*(dashboard|home|overview|invoices|bills|clients|customers|items|products|payments|reports|settings)(?: page| list| screen)?(?:,? please| pls)?\s*[?.!]*$/i,
     )
   return match ? pageNames[match[1].toLowerCase()] : undefined
 }
 
-const onForm = (cursor: Cursor) => cursor.path === "/invoices/new" || cursor.path === "/invoices/:id"
+const NEW_INVOICE = "/next/invoices/new"
+const EDIT_INVOICE = "/next/invoices/:id/edit"
+const VIEW_INVOICE = "/next/invoices/:id"
+const EDIT_CLIENT = "/next/clients/:id/edit"
+const VIEW_CLIENT = "/next/clients/:id"
+
+const onForm = (cursor: Cursor) => cursor.path === NEW_INVOICE || cursor.path === EDIT_INVOICE
 const press = (ref: string, args?: StepArg[]): PlanStep => (args ? { ref, action: "press", args } : { ref, action: "press" })
 const set = (ref: string, value: StepArg): PlanStep => ({ ref, action: "setValue", args: [value] })
 
@@ -177,19 +205,46 @@ const value = (args: Record<string, unknown>, key: string) => {
   return typeof raw === "string" || typeof raw === "number" ? raw : undefined
 }
 
-function goTo(cursor: Cursor, page: "dashboard" | "invoices" | "clients"): PlanStep[] {
-  const path = { dashboard: "/", invoices: "/invoices", clients: "/clients" }[page]
+function goTo(cursor: Cursor, page: PageName): PlanStep[] {
+  const [path, label] = PAGES[page]
   if (cursor.path === path) return []
   cursor.path = path
-  return [press(page[0].toUpperCase() + page.slice(1))]
+  // What was on the page before isn't any more.
+  cursor.labels = []
+  return [
+    { ref: "Commands", action: "setOpen", args: [true] },
+    { ref: "Search commands", action: "run", args: [label] },
+  ]
 }
 
-// Ends an invoice that create_invoice started, once the calls that fill it are done.
+// Presses an action in a row's menu. A row that isn't known to be on the page is searched for
+// first: the list shows 50 at a time, and a filter may be hiding it.
+function rowAction(cursor: Cursor, page: "invoices" | "clients", row: string, action: string): PlanStep[] {
+  const steps = goTo(cursor, page)
+  const ref = `Actions for ${row}`
+  if (!cursor.labels.some((label) => label.toLowerCase() === ref.toLowerCase())) {
+    // Archived clients have a filter of their own; "all" and "active" are what the lists open with.
+    if (!steps.length) steps.push(set(`Filter ${page}`, page === "invoices" ? "all" : "active"))
+    steps.push(set(`Search ${page}`, row.replace(/^draft for /, "draft ")))
+  }
+  return [...steps, press(ref, [action])]
+}
+
+// Chooses a client by name in the invoice form, adding them if they aren't saved yet.
+const chooseClient = (name: string): PlanStep[] => [
+  { ref: "Client", action: "setOpen", args: [true] },
+  { ref: "Client", action: "setQuery", args: [name] },
+  set("Client", name),
+  { ref: "Client", action: "setOpen", args: [false] },
+]
+
+// Ends an invoice that create_invoice started, once the calls that fill it are done. The form saves
+// its draft by itself, so this only leaves it. Issuing stays with the person.
 export function finishCreate(cursor: Cursor): PlanStep[] {
   if (!cursor.creating) return []
   cursor.creating = false
-  cursor.path = "/invoices"
-  return [press("Create invoice")]
+  cursor.path = VIEW_INVOICE
+  return [press("Done")]
 }
 
 const amount = String.raw`(?:₹|\$|€|£|rs\.?\s*|inr\s*|usd\s*|eur\s*)?(\d[\d,]*(?:\.\d+)?)`
@@ -251,15 +306,15 @@ function startInvoice(cursor: Cursor, call: string): PlanStep[] | undefined {
     return undefined
   }
   const steps: PlanStep[] = []
-  if (cursor.path !== "/" && cursor.path !== "/invoices") steps.push(...goTo(cursor, "invoices"))
+  if (cursor.path !== "/next" && cursor.path !== "/next/invoices") steps.push(...goTo(cursor, "invoices"))
   steps.push(press("New invoice"))
-  cursor.path = "/invoices/new"
+  cursor.path = NEW_INVOICE
   cursor.items = 1
   cursor.creating = true
   cursor.madeInvoice = true
   cursor.firstItemFree = true
   const client = clientIn(cursor.command)
-  if (client) steps.push(set("Client name", client))
+  if (client) steps.push(...chooseClient(client))
   return steps
 }
 
@@ -276,8 +331,8 @@ function asksToChange(command: string) {
 function clientToChange(cursor: Cursor): string | undefined {
   const words = cursor.command.toLowerCase()
   const named = cursor.labels
-    .filter((label) => /^Edit (?!INV-)/.test(label))
-    .map((label) => label.slice(5))
+    .filter((label) => cursor.path === "/next/clients" && /^Actions for /.test(label))
+    .map((label) => label.slice(12))
     .filter((name) => new RegExp(`\\b${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").toLowerCase()}\\b`).test(words))
     .sort((a, b) => b.length - a.length)[0]
   return named ?? capitalisedClient(cursor.command) ?? cursor.lastClient
@@ -305,7 +360,11 @@ function updateClient(cursor: Cursor, args: Record<string, unknown>, call = "upd
   const steps: PlanStep[] = []
   const name = value(args, "name")
   const renaming = /\brename\b/i.test(cursor.command) || /\bname\b.+\b(?:to|as)\b/i.test(cursor.command)
-  if (cursor.path !== "/clients/:id") {
+  if (cursor.path === VIEW_CLIENT) {
+    steps.push(press("Edit"))
+    cursor.path = EDIT_CLIENT
+  }
+  if (cursor.path !== EDIT_CLIENT) {
     const named = value(args, "client")
     const fromName = !renaming && typeof name === "string" && name.trim() && !emailIn(name) ? name.trim() : undefined
     const target = (typeof named === "string" && named.trim()) || fromName || clientToChange(cursor)
@@ -313,8 +372,8 @@ function updateClient(cursor: Cursor, args: Record<string, unknown>, call = "upd
       cursor.notes.push(`${call}: say which client to change, or open it first.`)
       return []
     }
-    steps.push(...goTo(cursor, "clients"), press(`Edit ${target}`))
-    cursor.path = "/clients/:id"
+    steps.push(...rowAction(cursor, "clients", target, "Edit"))
+    cursor.path = EDIT_CLIENT
   }
   let email = value(args, "email") ?? emailIn(cursor.command)
   let address = value(args, "address") ?? cursor.command.match(/\baddress\s+(?:to|as|is)\s+(.+?)\s*$/i)?.[1]
@@ -322,15 +381,16 @@ function updateClient(cursor: Cursor, args: Record<string, unknown>, call = "upd
     email ??= address
     address = undefined
   }
-  if (email) steps.push(set("Email", String(email)))
-  if (address) steps.push(set("Address", String(address)))
-  if (renaming && typeof name === "string" && name.trim() && !emailIn(name)) steps.push(set("Name", name.trim()))
-  if (!steps.some((step) => step.action === "setValue")) {
+  const before = steps.length
+  if (email) steps.push(set("Client email", String(email)))
+  if (address) steps.push(set("Billing address line 1", String(address)))
+  if (renaming && typeof name === "string" && name.trim() && !emailIn(name)) steps.push(set("Client name", name.trim()))
+  if (steps.length === before) {
     cursor.notes.push(`${call}: I couldn't tell what to change.`)
     return []
   }
-  cursor.path = "/clients"
-  return [...steps, press("Save changes")]
+  cursor.path = VIEW_CLIENT
+  return [...steps, press("Save")]
 }
 
 function clientName(cursor: Cursor, args: Record<string, unknown>) {
@@ -342,6 +402,10 @@ function clientName(cursor: Cursor, args: Record<string, unknown>) {
 // Steps for a call that changes the open invoice, starting one first when none is open.
 function onInvoice(cursor: Cursor, call: string, fill: () => PlanStep[]): PlanStep[] {
   if (onForm(cursor)) return fill()
+  if (cursor.path === VIEW_INVOICE) {
+    cursor.notes.push(`${call}: this invoice isn't open for editing. If it's a draft, press Edit first.`)
+    return []
+  }
   const start = startInvoice(cursor, call)
   return start ? [...start, ...fill()] : []
 }
@@ -353,16 +417,34 @@ function lineItem(cursor: Cursor, args: Record<string, unknown>): PlanStep[] {
     n = 1
     cursor.firstItemFree = false
   } else {
-    steps.push(press("Add line item"))
+    steps.push(press("Add line"))
     n = ++cursor.items
   }
   const description = value(args, "description")
   if (description !== undefined) cursor.added.push(String(description).trim().toLowerCase())
   const { quantity, rate } = itemAmounts(cursor, args)
-  if (description !== undefined) steps.push(set(`Item ${n} description`, description))
-  if (quantity !== undefined) steps.push(set(`Item ${n} quantity`, quantity))
-  if (rate !== undefined) steps.push(set(`Item ${n} rate`, rate))
+  if (description !== undefined) steps.push(set(`Line ${n} > Name`, description))
+  if (quantity !== undefined) steps.push(set(`Line ${n} > Quantity`, quantity))
+  if (rate !== undefined) steps.push(set(`Line ${n} > Unit price`, rate))
   return steps
+}
+
+// Each line has its own tax, chosen by name. Only the page knows the names, so the runner finds
+// the one meant (see TaxNamed).
+function taxSteps(cursor: Cursor, args: Record<string, unknown>): PlanStep[] {
+  const percent = value(args, "percent")
+  const tax = percent !== undefined && percent !== "" ? `${String(percent).replace(/\s*%$/, "")}%` : value(args, "name")
+  if (tax === undefined || tax === "") {
+    cursor.notes.push("set_tax: say which tax.")
+    return []
+  }
+  return Array.from({ length: cursor.items }, (_, i) => set(`Line ${i + 1} > Tax`, { tax: String(tax) }))
+}
+
+function discountSteps(cursor: Cursor, args: Record<string, unknown>): PlanStep[] {
+  const said = String(value(args, "amount") ?? 0)
+  const percent = said.endsWith("%") || new RegExp(String.raw`\b${said.replace(/[^\d.]/g, "").replace(".", "\\.")}\s*(?:%|percent\b)`, "i").test(cursor.command)
+  return [set("Totals > Percent or amount", percent ? "percent" : "fixed"), set("Totals > Discount", said.replace(/%$/, ""))]
 }
 
 const fieldCalls = new Set([
@@ -393,19 +475,20 @@ export function stepsFor(call: ToolCall, cursor: Cursor): PlanStep[] {
           return steps
         }
         const client = value(args, "client")
-        if (client !== undefined && client !== "") steps.push(set("Client name", client))
+        if (client !== undefined && client !== "") steps.push(...chooseClient(String(client)))
         const description = String(value(args, "description") ?? "").trim().toLowerCase()
         const hasItem = description !== "" && !cursor.added.includes(description)
         return hasItem ? [...steps, ...lineItem(cursor, args)] : steps
       }
-      if (cursor.path === "/invoices/:id" || (cursor.path !== "/" && cursor.path !== "/invoices" && cursor.path !== "/invoices/new"))
+      if (cursor.path !== "/next" && cursor.path !== "/next/invoices" && cursor.path !== NEW_INVOICE)
         steps.push(...goTo(cursor, "invoices"))
-      if (cursor.path !== "/invoices/new") steps.push(press("New invoice"))
-      cursor.path = "/invoices/new"
+      if (cursor.path !== NEW_INVOICE) steps.push(press("New invoice"))
+      cursor.path = NEW_INVOICE
       cursor.items = 1
       cursor.creating = true
       cursor.madeInvoice = true
-      steps.push(set("Client name", value(args, "client") ?? ""))
+      const client = value(args, "client")
+      if (client !== undefined && client !== "") steps.push(...chooseClient(String(client)))
       const hasItem = ["description", "quantity", "rate"].some((key) => value(args, key) !== undefined)
       cursor.firstItemFree = !hasItem
       if (hasItem) {
@@ -417,10 +500,10 @@ export function stepsFor(call: ToolCall, cursor: Cursor): PlanStep[] {
     case "add_line_item":
       return [...steps, ...onInvoice(cursor, call.name, () => lineItem(cursor, args))]
     case "set_tax":
-      return [...steps, ...onInvoice(cursor, call.name, () => [set("Tax rate", value(args, "percent") ?? 0)])]
+      return [...steps, ...onInvoice(cursor, call.name, () => taxSteps(cursor, args))]
     case "set_currency": {
-      // The dashboard's currency only shows when invoices use more than one.
-      if (!onForm(cursor) && cursor.path !== "/") steps.push(...goTo(cursor, "dashboard"))
+      // The home page's currency only shows when invoices use more than one.
+      if (!onForm(cursor) && cursor.path !== "/next") steps.push(...goTo(cursor, "home"))
       return [...steps, set("Currency", value(args, "currency") ?? "")]
     }
     case "set_due_date": {
@@ -432,17 +515,20 @@ export function stepsFor(call: ToolCall, cursor: Cursor): PlanStep[] {
       return [...steps, ...onInvoice(cursor, call.name, () => [set("Due date", { inDays: Math.round(days) })])]
     }
     case "set_discount":
-      return [...steps, ...onInvoice(cursor, call.name, () => [set("Discount", value(args, "amount") ?? 0)])]
+      return [...steps, ...onInvoice(cursor, call.name, () => discountSteps(cursor, args))]
     case "set_notes":
       return [...steps, ...onInvoice(cursor, call.name, () => [set("Notes", value(args, "notes") ?? "")])]
     case "pick_client":
       return [
         ...steps,
-        ...onInvoice(cursor, call.name, () => [set("Saved client", value(args, "client") ?? "")]),
+        ...onInvoice(cursor, call.name, () => chooseClient(String(value(args, "client") ?? ""))),
       ]
     case "save_invoice":
       if (cursor.creating) return [...steps, ...finishCreate(cursor)]
-      if (cursor.path === "/invoices/:id") return [...steps, press("Save changes")]
+      if (onForm(cursor)) {
+        cursor.path = VIEW_INVOICE
+        return [...steps, press("Done")]
+      }
       if (!cursor.madeInvoice) cursor.notes.push("save_invoice: no invoice is open to save.")
       return steps
     case "find_invoice":
@@ -454,14 +540,9 @@ export function stepsFor(call: ToolCall, cursor: Cursor): PlanStep[] {
         cursor.notes.push("open_invoice: that isn't an invoice number.")
         return steps
       }
-      const number = invoiceNumber(args.number)
-      if (cursor.path === "/" && cursor.labels.includes(`Open ${number}`)) {
-        cursor.path = "/invoices/:id"
-        return [...steps, press(`Open ${number}`)]
-      }
-      steps.push(...goTo(cursor, "invoices"))
-      cursor.path = "/invoices/:id"
-      return [...steps, press(`Edit ${number}`)]
+      steps.push(...rowAction(cursor, "invoices", invoiceNumber(args.number), "Open"))
+      cursor.path = VIEW_INVOICE
+      return steps
     }
     case "mark_paid": {
       if (!/\bpaid\b/i.test(cursor.command)) {
@@ -472,11 +553,7 @@ export function stepsFor(call: ToolCall, cursor: Cursor): PlanStep[] {
         cursor.notes.push("mark_paid: that isn't an invoice number.")
         return steps
       }
-      const number = invoiceNumber(args.number)
-      if (cursor.path === "/invoices/:id") {
-        return [...steps, set("Status", "Paid"), press("Save changes")]
-      }
-      return [...steps, ...goTo(cursor, "invoices"), press(`Mark paid ${number}`)]
+      return [...steps, ...rowAction(cursor, "invoices", invoiceNumber(args.number), "Mark paid")]
     }
     case "delete_invoice": {
       if (!/\d/.test(String(args.number ?? ""))) {
@@ -484,33 +561,48 @@ export function stepsFor(call: ToolCall, cursor: Cursor): PlanStep[] {
         return steps
       }
       const number = invoiceNumber(args.number)
-      return [...steps, ...goTo(cursor, "invoices"), press(`Delete ${number}`, ["Delete"])]
+      // An issued invoice stays in the records, so it's voided. The dialog says so, and the bridge
+      // asks the person before its button is pressed.
+      return [
+        ...steps,
+        ...rowAction(cursor, "invoices", number, "Void…"),
+        press(`Void ${number}?`, ["Void invoice"]),
+      ]
+    }
+    case "delete_draft": {
+      const client = value(args, "client")
+      if (client === undefined || client === "") {
+        cursor.notes.push("delete_draft: say whose draft to delete.")
+        return steps
+      }
+      return [...steps, ...rowAction(cursor, "invoices", `draft for ${client}`, "Delete")]
     }
     case "update_client":
       return [...steps, ...updateClient(cursor, args)]
     case "delete_client": {
       const name = clientName(cursor, args)
       if (!name) {
-        cursor.notes.push("delete_client: say which client to delete.")
+        cursor.notes.push("delete_client: say which client to archive.")
         return steps
       }
-      return [...steps, ...goTo(cursor, "clients"), press(`Delete ${name}`, ["Delete"])]
+      // Clients stay in the records too. Archiving one can be undone, so it isn't asked about.
+      return [...steps, ...rowAction(cursor, "clients", name, "Archive")]
     }
     case "add_client": {
       if (asksToChange(cursor.command)) return [...steps, ...updateClient(cursor, args, "add_client")]
-      if (cursor.path !== "/" && cursor.path !== "/clients" && cursor.path !== "/clients/new") steps.push(...goTo(cursor, "clients"))
-      if (cursor.path !== "/clients/new") steps.push(press("New client"))
-      steps.push(set("Name", value(args, "name") ?? ""))
+      if (cursor.path !== "/next" && cursor.path !== "/next/clients" && cursor.path !== "/next/clients/new") steps.push(...goTo(cursor, "clients"))
+      if (cursor.path !== "/next/clients/new") steps.push(press("New client"))
+      steps.push(set("Client name", value(args, "name") ?? ""))
       const email = value(args, "email")
-      if (email !== undefined && email !== "") steps.push(set("Email", email))
+      if (email !== undefined && email !== "") steps.push(set("Client email", email))
       const address = value(args, "address")
-      if (address !== undefined && address !== "") steps.push(set("Address", address))
-      cursor.path = "/clients"
-      return [...steps, press("Add client")]
+      if (address !== undefined && address !== "") steps.push(set("Billing address line 1", address))
+      cursor.path = VIEW_CLIENT
+      return [...steps, press("Save")]
     }
     case "go_to_page": {
-      const page = String(args.page ?? "").toLowerCase()
-      if (page !== "dashboard" && page !== "invoices" && page !== "clients") throw new UnknownCall(`No page "${page}".`)
+      const page = pageNames[String(args.page ?? "").trim().toLowerCase()]
+      if (!page) throw new UnknownCall(`No page "${String(args.page ?? "")}".`)
       return [...steps, ...goTo(cursor, page)]
     }
     default:

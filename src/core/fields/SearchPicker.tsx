@@ -103,7 +103,9 @@ export function SearchPicker({
           // The chosen option's label is written here too, which mustn't filter the list. When the value
           // changes from outside that's also "imperative", but the list is closed; an agent opens it first.
           const agent = reason === "imperative" && open
-          setQuery(reason === "input-change" || agent ? next : "")
+          // An agent's search for a whole label arrives as that option's value.
+          const text = agent ? (options.find((option) => option.value === next)?.label ?? next) : next
+          setQuery(reason === "input-change" || agent ? text : "")
           setByAgent(agent)
         }}
       >

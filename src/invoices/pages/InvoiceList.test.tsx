@@ -155,7 +155,7 @@ describe("invoice list", () => {
     try {
       await user.click(screen.getByRole("button", { name: "Export CSV" }))
       expect(await screen.findByText("CSV exported")).toBeTruthy()
-      expect(clicks).toEqual([`invoices-${new Date().toISOString().slice(0, 10)}.csv`])
+      expect(clicks).toEqual([`invoices-${new Date().toLocaleDateString("en-CA")}.csv`])
       const text = await read(blobs[0])
       expect(text).toMatch(/^Number,Status,Client name/)
       expect(text).toContain("INV-0001,paid,Globex")

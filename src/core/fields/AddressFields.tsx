@@ -53,7 +53,7 @@ export function AddressFields({
         }
       />
       <TextField
-        {...props("line1", "Address")}
+        {...props("line1", "Address line 1")}
         value={value.line1}
         onValueChange={set("line1")}
       />

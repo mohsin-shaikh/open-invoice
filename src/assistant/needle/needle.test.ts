@@ -143,7 +143,7 @@ describe("parseReply", () => {
 describe("tools", () => {
   test("a call for a function we don't have is skipped, and the rest still run", async () => {
     const { startCursor, stepsForCalls } = await import("./tools")
-    const cursor = startCursor({ path: "/", labels: ["New client: press", "New invoice: press"] })
+    const cursor = startCursor({ path: "/next", labels: ["New client: press", "New invoice: press"] })
     const { steps, skipped } = stepsForCalls(
       [
         { name: "send_email", arguments: {} },
@@ -152,6 +152,6 @@ describe("tools", () => {
       cursor,
     )
     expect(skipped).toEqual(['No function "send_email".'])
-    expect(steps.map((step) => step.ref)).toEqual(["New client", "Name", "Email", "Address", "Add client"])
+    expect(steps.map((step) => step.ref)).toEqual(["New client", "Client name", "Client email", "Billing address line 1", "Save"])
   })
 })
