@@ -51,6 +51,13 @@ data only through `useStore()` (`src/storage/store.ts`). The store keeps a SQLit
 memory (sql.js) and saves it to an `invoices.db` file the person picks, through the browser's File
 System Access API.
 
+**Database schema.** `src/storage/billingSchema.ts` defines `organizations`, `clients`, `tax_rates`,
+`products`, `invoices`, `invoice_items`, `payments` and `invoice_events`; `recurring` comes from an
+earlier migration in `src/storage/db.ts`. Totals and payments are whole numbers in the currency's
+smallest unit; prices, quantities and rates are decimal text. Each invoice keeps a copy of both
+parties' details. `recalculate` refreshes its totals and status after every save, and `markOverdue`
+runs when a file opens. Nothing uses `tax_rates`, `products` or the `void` status yet.
+
 **Agent bridge (`window.agent`).** `src/agent/agent.ts` creates the ui-sdk bridge. It can list the
 page's components by label (`snapshot`), find components and their choices (`query`), and run
 steps on them (`act`), such as `{ ref: "Client name", action: "setValue", args: ["Acme"] }`. Steps

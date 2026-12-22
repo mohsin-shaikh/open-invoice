@@ -170,9 +170,9 @@ describe("dashboard page", () => {
   test("shows the figures for the most used currency, and switches currency", async () => {
     await seedWith({
       invoices: [
-        invoice({ issueDate: "2026-12-02", currency: "USD", toName: "Globex" }, 300),
-        invoice({ issueDate: "2026-11-02", currency: "USD", toName: "Initech" }, 100),
-        invoice({ issueDate: "2026-12-05", currency: "EUR", toName: "Hooli" }, 80),
+        invoice({ number: "INV-0001", issueDate: "2026-12-02", currency: "USD", toName: "Globex" }, 300),
+        invoice({ number: "INV-0002", issueDate: "2026-11-02", currency: "USD", toName: "Initech" }, 100),
+        invoice({ number: "INV-0003", issueDate: "2026-12-05", currency: "EUR", toName: "Hooli" }, 80),
       ],
     })
     const { user } = await renderApp("/")

@@ -10,7 +10,7 @@ beforeAll(async () => {
   SQL = await initSqlJs()
 })
 const paymentsTable = () =>
-  openInvoiceDb(SQL, disk.bytes!).exec("SELECT amount, method, note FROM payments")[0].values
+  openInvoiceDb(SQL, disk.bytes!).exec("SELECT amount, payment_method, notes FROM payments")[0].values
 
 describe("recording payments", () => {
   test("a part payment leaves a balance due and a Partly paid pill", async () => {
@@ -50,7 +50,8 @@ describe("recording payments", () => {
     expect((await screen.findAllByText("Payment recorded")).length).toBeGreaterThan(0)
 
     const rows = paymentsTable()
-    expect(rows).toEqual([[500, "bank_transfer", ""]])
+    // In cents.
+    expect(rows).toEqual([[50000, "bank_transfer", ""]])
   })
 
   test("the list shows partly paid as its own state", async () => {

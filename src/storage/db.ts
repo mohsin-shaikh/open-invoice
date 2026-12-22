@@ -1,12 +1,27 @@
 import type { Database, SqlJsStatic, SqlValue } from "sql.js"
 import type { Client } from "../clients/client"
-import { invoiceStatus, type Invoice, type LineItem, type Payment } from "../invoices/invoice"
+import {
+  fromMinor,
+  isoDay,
+  lineAmount,
+  nextNumber,
+  toMinor,
+  totals,
+  type Invoice,
+  type LineItem,
+  type Payment,
+} from "../invoices/invoice"
 import type { Recurring, RecurringInterval } from "../invoices/recurring"
+import { addBillingSchema } from "./billingSchema"
+import { decimal, fromPercent, numberOrNull, rows, text, toPercent, transaction } from "./query"
 
 export type InvoiceSummary = { id: string; number: string; toName: string }
 
-// sql.js resets pragmas such as foreign_keys on every export, so line items are deleted
-// by hand rather than through ON DELETE CASCADE.
+// sql.js resets pragmas such as foreign_keys on every export, so an invoice's items, payments and
+// events are deleted by hand rather than through ON DELETE CASCADE.
+//
+// The migrations up to addRecurring build the tables older files have. addBillingSchema replaces
+// them with the current ones.
 const invoicesSchema = `
   CREATE TABLE invoices (
     id TEXT PRIMARY KEY,
@@ -117,32 +132,11 @@ const migrations: ((db: Database) => void)[] = [
   addStatus,
   addPayments,
   addRecurring,
+  addBillingSchema,
 ]
 const schemaVersion = migrations.length
 
 export class NotAnInvoiceDatabase extends Error {}
-
-function rows(db: Database, sql: string, params: SqlValue[] = []) {
-  const statement = db.prepare(sql, params)
-  const result: Record<string, SqlValue>[] = []
-  try {
-    while (statement.step()) result.push(statement.getAsObject())
-  } finally {
-    statement.free()
-  }
-  return result
-}
-
-function transaction(db: Database, run: () => void) {
-  db.exec("BEGIN")
-  try {
-    run()
-    db.exec("COMMIT")
-  } catch (error) {
-    db.exec("ROLLBACK")
-    throw error
-  }
-}
 
 export function openInvoiceDb(SQL: SqlJsStatic, bytes?: Uint8Array) {
   const db = bytes?.length ? new SQL.Database(bytes) : new SQL.Database()
@@ -161,10 +155,13 @@ export function openInvoiceDb(SQL: SqlJsStatic, bytes?: Uint8Array) {
     if (version < schemaVersion) {
       transaction(db, () => {
         for (const migrate of migrations.slice(version)) migrate(db)
+        for (const row of rows(db, "SELECT id FROM invoices")) recalculate(db, String(row.id))
+        syncOrganization(db)
         db.exec(`PRAGMA user_version = ${schemaVersion}`)
       })
     }
     linkByName(db)
+    markOverdue(db)
   } catch (error) {
     db.close()
     if (error instanceof NotAnInvoiceDatabase) throw error
@@ -177,55 +174,152 @@ export function openInvoiceDb(SQL: SqlJsStatic, bytes?: Uint8Array) {
 // so client counts and the client page include them. An invoice whose client was typed into
 // "Client name" (as the assistant does) instead of picked from "Saved client" was left unlinked.
 function linkByName(db: Database) {
-  const sameName = "lower(trim(clients.name)) = lower(trim(invoices.to_name))"
+  const sameName =
+    "lower(trim(clients.name)) = lower(trim(json_extract(invoices.client_snapshot, '$.name')))"
   db.run(
     `UPDATE invoices SET client_id = (SELECT id FROM clients WHERE ${sameName})
-     WHERE client_id IS NULL AND trim(to_name) <> ''
+     WHERE client_id IS NULL AND trim(json_extract(client_snapshot, '$.name')) <> ''
        AND (SELECT count(*) FROM clients WHERE ${sameName}) = 1`,
+  )
+  const invoiceClient = "(SELECT client_id FROM invoices WHERE invoices.id = payments.invoice_id)"
+  db.run(
+    `UPDATE payments SET client_id = ${invoiceClient}
+     WHERE invoice_id IS NOT NULL AND client_id IS NOT ${invoiceClient}`,
   )
 }
 
-export function listInvoices(db: Database): InvoiceSummary[] {
-  return rows(db, "SELECT id, number, to_name FROM invoices ORDER BY rowid DESC").map((row) => ({
-    id: String(row.id),
-    number: String(row.number),
-    toName: String(row.to_name),
-  }))
+// An invoice turns overdue as days pass, not when it's saved, so this runs when a file opens.
+function markOverdue(db: Database) {
+  db.run(
+    `UPDATE invoices SET status = 'overdue'
+     WHERE status IN ('sent', 'partially_paid') AND due_date < ? AND balance_due > 0`,
+    [isoDay(new Date())],
+  )
 }
 
-const text = (value: SqlValue) => (value == null ? "" : String(value))
-const numberOrNull = (value: SqlValue) => (value == null ? null : Number(value))
+// Until there's a settings page, the organization follows the newest invoice, which is also where
+// a new draft takes its sender from.
+function syncOrganization(db: Database) {
+  const [latest] = rows(
+    db,
+    "SELECT currency, organization_snapshot FROM invoices ORDER BY rowid DESC LIMIT 1",
+  )
+  if (!latest) return
+  const from = JSON.parse(text(latest.organization_snapshot))
+  const numbers = rows(db, "SELECT invoice_number FROM invoices ORDER BY rowid DESC")
+  const [, prefix, next] = /^(.*?)(\d+)$/.exec(
+    nextNumber(numbers.map((row) => text(row.invoice_number))),
+  )!
+  db.run(
+    `UPDATE organizations SET name = ?, email = ?, address_line1 = ?, default_currency = ?,
+       invoice_prefix = ?, next_invoice_no = ?`,
+    [from.name, from.email, from.address, latest.currency, prefix, Number(next)],
+  )
+}
+
+function addEvent(db: Database, invoiceId: string, type: string, metadata?: object) {
+  db.run(
+    "INSERT INTO invoice_events (id, invoice_id, event_type, metadata, created_at) VALUES (?, ?, ?, ?, ?)",
+    [
+      crypto.randomUUID(),
+      invoiceId,
+      type,
+      metadata ? JSON.stringify(metadata) : null,
+      new Date().toISOString(),
+    ],
+  )
+}
+
+// Refreshes everything worked out from an invoice's items and payments: its totals, its status and
+// each line's share of the tax. The totals are the amounts the invoice shows.
+function recalculate(db: Database, id: string) {
+  const invoice = getInvoice(db, id)
+  if (!invoice) return
+  const minor = (value: number) => toMinor(value, invoice.currency)
+  const sums = totals(invoice)
+  const total = minor(sums.total)
+  const payments = invoicePayments(db, id)
+  const paid = payments.reduce((sum, payment) => sum + minor(payment.amount), 0)
+
+  let status: string = invoice.status
+  let balance = total
+  if (status === "paid") balance = 0
+  else if (status === "sent") {
+    balance = Math.max(0, total - paid)
+    if (payments.length && balance === 0) status = "paid"
+    else if (balance > 0 && invoice.dueDate && invoice.dueDate < isoDay(new Date()))
+      status = "overdue"
+    else if (paid > 0) status = "partially_paid"
+  }
+  const tax = minor(sums.tax)
+  db.run(
+    `UPDATE invoices SET subtotal = ?, discount_total = ?, tax_total = ?, grand_total = ?,
+       amount_paid = ?, balance_due = ?, status = ? WHERE id = ?`,
+    [minor(sums.subtotal), minor(sums.discount), tax, total, paid, balance, status, id],
+  )
+
+  // Rounding the running share, not each line's own, makes the lines add up to the tax exactly.
+  let running = 0
+  let shared = 0
+  for (const item of invoice.items) {
+    running += lineAmount(item)
+    const upTo = sums.subtotal ? Math.round((tax * running) / sums.subtotal) : 0
+    const share = upTo - shared
+    shared = upTo
+    db.run("UPDATE invoice_items SET tax_rate = ?, tax_amount = ?, line_total = ? WHERE id = ?", [
+      toPercent(invoice.taxRate ?? 0),
+      share,
+      minor(lineAmount(item)) + share,
+      item.id,
+    ])
+  }
+}
+
+export function listInvoices(db: Database): InvoiceSummary[] {
+  return rows(
+    db,
+    `SELECT id, invoice_number, json_extract(client_snapshot, '$.name') AS client_name
+     FROM invoices ORDER BY rowid DESC`,
+  ).map((row) => ({
+    id: String(row.id),
+    number: text(row.invoice_number),
+    toName: text(row.client_name),
+  }))
+}
 
 export function getInvoice(db: Database, id: string): Invoice | null {
   const [row] = rows(db, "SELECT * FROM invoices WHERE id = ?", [id])
   if (!row) return null
   const items: LineItem[] = rows(
     db,
-    "SELECT id, description, quantity, rate FROM line_items WHERE invoice_id = ? ORDER BY position",
+    "SELECT id, name, quantity, unit_price FROM invoice_items WHERE invoice_id = ? ORDER BY sort_order",
     [id],
   ).map((item) => ({
     id: String(item.id),
-    description: text(item.description),
+    description: text(item.name),
     quantity: numberOrNull(item.quantity),
-    rate: numberOrNull(item.rate),
+    rate: numberOrNull(item.unit_price),
   }))
+  const from = JSON.parse(text(row.organization_snapshot))
+  const to = JSON.parse(text(row.client_snapshot))
   return {
     id,
     clientId: row.client_id == null ? null : String(row.client_id),
-    number: text(row.number),
+    number: text(row.invoice_number),
     issueDate: row.issue_date == null ? null : String(row.issue_date),
     dueDate: row.due_date == null ? null : String(row.due_date),
     currency: text(row.currency),
-    status: invoiceStatus(row.status),
-    fromName: text(row.from_name),
-    fromEmail: text(row.from_email),
-    fromAddress: text(row.from_address),
-    toName: text(row.to_name),
-    toEmail: text(row.to_email),
-    toAddress: text(row.to_address),
+    // Partly paid, overdue and paid by payments are worked out, so to the app they're all "sent".
+    status: row.status === "draft" ? "draft" : row.marked_paid ? "paid" : "sent",
+    fromName: from.name,
+    fromEmail: from.email,
+    fromAddress: from.address,
+    toName: to.name,
+    toEmail: to.email,
+    toAddress: to.address,
     items,
-    taxRate: numberOrNull(row.tax_rate),
-    discount: numberOrNull(row.discount),
+    taxRate: fromPercent(row.tax_rate),
+    discount: numberOrNull(row.discount_value),
     notes: text(row.notes),
   }
 }
@@ -234,30 +328,34 @@ export function allInvoices(db: Database): Invoice[] {
   return listInvoices(db).map((summary) => getInvoice(db, summary.id)!)
 }
 
+const toPayment = (row: Record<string, SqlValue>): Payment => ({
+  id: String(row.id),
+  paidOn: text(row.paid_at),
+  amount: fromMinor(Number(row.amount), text(row.currency)),
+  method: text(row.payment_method),
+  note: text(row.notes),
+})
+
 export function invoicePayments(db: Database, id: string): Payment[] {
-  return rows(db, "SELECT * FROM payments WHERE invoice_id = ? ORDER BY paid_on, rowid", [id]).map(
-    (row) => ({
-      id: String(row.id),
-      paidOn: text(row.paid_on),
-      amount: Number(row.amount),
-      method: text(row.method),
-      note: text(row.note),
-    }),
-  )
+  return rows(
+    db,
+    `SELECT * FROM payments WHERE invoice_id = ? AND status = 'completed'
+     ORDER BY paid_at, rowid`,
+    [id],
+  ).map(toPayment)
 }
 
 export function allPayments(db: Database): Map<string, Payment[]> {
   const byInvoice = new Map<string, Payment[]>()
-  for (const row of rows(db, "SELECT * FROM payments ORDER BY paid_on, rowid")) {
+  const all = rows(
+    db,
+    `SELECT * FROM payments WHERE invoice_id IS NOT NULL AND status = 'completed'
+     ORDER BY paid_at, rowid`,
+  )
+  for (const row of all) {
     const invoiceId = String(row.invoice_id)
     const list = byInvoice.get(invoiceId) ?? []
-    list.push({
-      id: String(row.id),
-      paidOn: text(row.paid_on),
-      amount: Number(row.amount),
-      method: text(row.method),
-      note: text(row.note),
-    })
+    list.push(toPayment(row))
     byInvoice.set(invoiceId, list)
   }
   return byInvoice
@@ -265,19 +363,60 @@ export function allPayments(db: Database): Map<string, Payment[]> {
 
 export function putPayment(db: Database, invoiceId: string, payment: Payment) {
   transaction(db, () => {
-    db.run(
-      `INSERT INTO payments (id, invoice_id, paid_on, amount, method, note)
-       VALUES (?, ?, ?, ?, ?, ?)
-       ON CONFLICT (id) DO UPDATE SET
-         paid_on = excluded.paid_on, amount = excluded.amount,
-         method = excluded.method, note = excluded.note`,
-      [payment.id, invoiceId, payment.paidOn, payment.amount, payment.method, payment.note],
+    const [invoice] = rows(
+      db,
+      "SELECT organization_id, client_id, currency FROM invoices WHERE id = ?",
+      [invoiceId],
     )
+    if (!invoice) throw new Error("This payment's invoice is no longer in the file.")
+    const isNew = !rows(db, "SELECT 1 FROM payments WHERE id = ?", [payment.id]).length
+    const amount = toMinor(payment.amount, text(invoice.currency))
+    db.run(
+      `INSERT INTO payments (id, organization_id, client_id, invoice_id, amount, currency,
+         payment_method, paid_at, notes, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT (id) DO UPDATE SET
+         amount = excluded.amount, currency = excluded.currency,
+         payment_method = excluded.payment_method, paid_at = excluded.paid_at,
+         notes = excluded.notes`,
+      [
+        payment.id,
+        invoice.organization_id,
+        invoice.client_id,
+        invoiceId,
+        amount,
+        invoice.currency,
+        payment.method,
+        payment.paidOn,
+        payment.note,
+        new Date().toISOString(),
+      ],
+    )
+    addEvent(db, invoiceId, isNew ? "payment_added" : "payment_updated", {
+      payment_id: payment.id,
+      amount,
+      currency: invoice.currency,
+    })
+    recalculate(db, invoiceId)
   })
 }
 
 export function deletePayment(db: Database, id: string) {
-  db.run("DELETE FROM payments WHERE id = ?", [id])
+  transaction(db, () => {
+    const [payment] = rows(db, "SELECT invoice_id, amount, currency FROM payments WHERE id = ?", [
+      id,
+    ])
+    if (!payment) return
+    db.run("DELETE FROM payments WHERE id = ?", [id])
+    if (payment.invoice_id == null) return
+    const invoiceId = String(payment.invoice_id)
+    addEvent(db, invoiceId, "payment_removed", {
+      payment_id: id,
+      amount: payment.amount,
+      currency: payment.currency,
+    })
+    recalculate(db, invoiceId)
+  })
 }
 
 export function listRecurring(db: Database): Recurring[] {
@@ -321,54 +460,90 @@ export function deleteRecurring(db: Database, id: string) {
 
 export function putInvoice(db: Database, invoice: Invoice) {
   transaction(db, () => {
+    const now = new Date().toISOString()
+    const before = getInvoice(db, invoice.id)
     db.run(
-      `INSERT INTO invoices (id, client_id, number, issue_date, due_date, currency, status, from_name, from_email,
-         from_address, to_name, to_email, to_address, tax_rate, discount, notes, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO invoices (id, organization_id, client_id, invoice_number, status, marked_paid,
+         issue_date, due_date, currency, organization_snapshot, client_snapshot, tax_rate,
+         discount_type, discount_value, notes, sent_at, created_at, updated_at)
+       VALUES (?, (SELECT id FROM organizations LIMIT 1), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (id) DO UPDATE SET
-         client_id = excluded.client_id, number = excluded.number, issue_date = excluded.issue_date,
-         due_date = excluded.due_date, currency = excluded.currency, status = excluded.status,
-         from_name = excluded.from_name, from_email = excluded.from_email,
-         from_address = excluded.from_address, to_name = excluded.to_name,
-         to_email = excluded.to_email, to_address = excluded.to_address,
-         tax_rate = excluded.tax_rate, discount = excluded.discount,
-         notes = excluded.notes, updated_at = excluded.updated_at`,
+         client_id = excluded.client_id, invoice_number = excluded.invoice_number,
+         status = excluded.status, marked_paid = excluded.marked_paid,
+         issue_date = excluded.issue_date, due_date = excluded.due_date,
+         currency = excluded.currency, organization_snapshot = excluded.organization_snapshot,
+         client_snapshot = excluded.client_snapshot, tax_rate = excluded.tax_rate,
+         discount_type = excluded.discount_type, discount_value = excluded.discount_value,
+         notes = excluded.notes, sent_at = coalesce(sent_at, excluded.sent_at),
+         updated_at = excluded.updated_at`,
       [
         invoice.id,
         invoice.clientId,
         invoice.number,
+        invoice.status === "draft" ? "draft" : "sent",
+        invoice.status === "paid" ? 1 : 0,
         invoice.issueDate,
         invoice.dueDate,
         invoice.currency,
-        invoice.status,
-        invoice.fromName,
-        invoice.fromEmail,
-        invoice.fromAddress,
-        invoice.toName,
-        invoice.toEmail,
-        invoice.toAddress,
-        invoice.taxRate,
-        invoice.discount,
+        JSON.stringify({
+          name: invoice.fromName,
+          email: invoice.fromEmail,
+          address: invoice.fromAddress,
+        }),
+        JSON.stringify({ name: invoice.toName, email: invoice.toEmail, address: invoice.toAddress }),
+        toPercent(invoice.taxRate),
+        invoice.discount == null ? null : "fixed",
+        decimal(invoice.discount),
         invoice.notes,
-        new Date().toISOString(),
+        // Only the save that takes it out of draft is known to be when it was sent.
+        invoice.status !== "draft" && (!before || before.status === "draft") ? now : null,
+        now,
+        now,
       ],
     )
-    db.run("DELETE FROM line_items WHERE invoice_id = ?", [invoice.id])
+    db.run("DELETE FROM invoice_items WHERE invoice_id = ?", [invoice.id])
     invoice.items.forEach((item, position) =>
       db.run(
-        "INSERT INTO line_items (id, invoice_id, position, description, quantity, rate) VALUES (?, ?, ?, ?, ?, ?)",
-        [item.id, invoice.id, position, item.description, item.quantity, item.rate],
+        `INSERT INTO invoice_items (id, invoice_id, sort_order, name, quantity, unit_price)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+        [
+          item.id,
+          invoice.id,
+          position,
+          item.description,
+          decimal(item.quantity),
+          decimal(item.rate),
+        ],
       ),
     )
+    if (before && before.currency !== invoice.currency) {
+      // Payments are in the invoice's currency: 400 dollars become 400 yen, not 40,000.
+      for (const { id, amount } of invoicePayments(db, invoice.id)) {
+        db.run("UPDATE payments SET amount = ?, currency = ? WHERE id = ?", [
+          toMinor(amount, invoice.currency),
+          invoice.currency,
+          id,
+        ])
+      }
+    }
+    if (!before) addEvent(db, invoice.id, "created", { status: invoice.status })
+    else if (before.status === invoice.status) addEvent(db, invoice.id, "updated")
+    else {
+      addEvent(db, invoice.id, "status_changed", { from: before.status, to: invoice.status })
+    }
     linkByName(db)
+    recalculate(db, invoice.id)
+    syncOrganization(db)
   })
 }
 
 export function deleteInvoice(db: Database, id: string) {
   transaction(db, () => {
-    db.run("DELETE FROM line_items WHERE invoice_id = ?", [id])
+    db.run("DELETE FROM invoice_items WHERE invoice_id = ?", [id])
     db.run("DELETE FROM payments WHERE invoice_id = ?", [id])
+    db.run("DELETE FROM invoice_events WHERE invoice_id = ?", [id])
     db.run("DELETE FROM invoices WHERE id = ?", [id])
+    syncOrganization(db)
   })
 }
 
@@ -377,7 +552,8 @@ export type ClientSummary = Client & { invoiceCount: number }
 export function listClients(db: Database): ClientSummary[] {
   return rows(
     db,
-    `SELECT clients.*, count(invoices.id) AS invoice_count
+    `SELECT clients.*, json_extract(clients.billing_address, '$.text') AS address,
+       count(invoices.id) AS invoice_count
      FROM clients LEFT JOIN invoices ON invoices.client_id = clients.id
      GROUP BY clients.id
      ORDER BY clients.name COLLATE NOCASE`,
@@ -392,9 +568,10 @@ export function listClients(db: Database): ClientSummary[] {
 
 export function putClient(db: Database, client: Client) {
   db.run(
-    `INSERT INTO clients (id, name, email, address, created_at) VALUES (?, ?, ?, ?, ?)
+    `INSERT INTO clients (id, organization_id, name, email, currency, billing_address, created_at)
+     SELECT ?, id, ?, ?, default_currency, json_object('text', ?), ? FROM organizations LIMIT 1
      ON CONFLICT (id) DO UPDATE SET
-       name = excluded.name, email = excluded.email, address = excluded.address`,
+       name = excluded.name, email = excluded.email, billing_address = excluded.billing_address`,
     [client.id, client.name, client.email, client.address, new Date().toISOString()],
   )
   linkByName(db)
@@ -403,6 +580,7 @@ export function putClient(db: Database, client: Client) {
 export function deleteClient(db: Database, id: string) {
   transaction(db, () => {
     db.run("UPDATE invoices SET client_id = NULL WHERE client_id = ?", [id])
+    db.run("UPDATE payments SET client_id = NULL WHERE client_id = ?", [id])
     db.run("DELETE FROM clients WHERE id = ?", [id])
   })
 }

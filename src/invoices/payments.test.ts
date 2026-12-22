@@ -44,4 +44,11 @@ describe("payments", () => {
   test("totals are unaffected by payments", () => {
     expect(totals(invoice).total).toBe(1000)
   })
+
+  test("paying the rounded total shown settles an invoice with a fraction of a cent", () => {
+    const thirds = { ...invoice, taxRate: 0, discount: 0, items: [{ ...invoice.items[0], quantity: 1, rate: 33.333 }] }
+    const payments = [blankPayment({ amount: 33.33 })]
+    expect(balanceDue(thirds, payments)).toBe(0)
+    expect(settled(thirds, payments)).toBe(true)
+  })
 })
