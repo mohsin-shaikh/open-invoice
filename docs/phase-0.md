@@ -59,7 +59,8 @@ Always: `total = subtotal - discountTotal + shippingTotal + taxTotal`, and
 ## Schema (`src/db/schema.ts`)
 
 All tables are `STRICT` and created together, unused modules included. `PRAGMA application_id` marks our
-files and `user_version` is 1. There are no migrations before the first release.
+files. `user_version` goes up when the schema changes, and older files are refused: there are no migrations
+before the first release.
 
 Every table except `changes` and `inbox` has: `id TEXT PRIMARY KEY` (UUID), `organization_id` (except
 `organizations`), `revision INTEGER NOT NULL DEFAULT 1`, `created_at`, `updated_at`, `updated_by TEXT NOT
@@ -182,7 +183,5 @@ has `seed(count)` and `timeSave()`.
 
 ## Left for phase 1
 
-- Issuing checks for a client, a date and complete lines, but not for a business name or line names.
-- The logo isn't in an issued document's copy of the business, so a new logo would show on old invoices.
-- On phones, list values have no labels: a due date is a bare date, and empty ones show as dashes.
-- Voiding a document that has payments is allowed for now. Phase 2 has to decide what happens to them.
+[phase-1.md](phase-1.md) settles the logo in issued documents, business and line names, and voiding with payments.
+Still open: on phones, list values have no labels, so a due date is a bare date and empty ones show as dashes.

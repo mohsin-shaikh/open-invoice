@@ -27,7 +27,7 @@ test("?file=browser works without a picker and exposes window.books", async () =
   })
   const user = userEvent.setup()
   render(<RouterProvider router={router} />)
-  await createDatabase(user)
+  await createDatabase(user, "Services", router)
   expect(screen.getByText("books-dev.db")).toBeTruthy()
   expect(stored.has("books-dev.db")).toBe(true)
   expect(disk.read("books")).toBeNull()

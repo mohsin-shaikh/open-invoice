@@ -1,0 +1,411 @@
+/* Always light, with its own colors: it's a sheet of paper, whatever the app's scheme. */
+.nx-paper {
+  color-scheme: light;
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  box-sizing: border-box;
+  width: 8.5in;
+  min-height: 11in;
+  padding: 0.6in;
+  background: #fff;
+  color: #1a1a1a;
+  font-family: var(--ui-font-sans, system-ui, sans-serif);
+  font-size: 13px;
+  line-height: 1.45;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.nx-paper[data-size="a4"] {
+  width: 210mm;
+  min-height: 297mm;
+  padding: 15mm;
+}
+
+.nx-paper-sheet {
+  width: 100%;
+  min-width: 0;
+}
+
+.nx-paper-scale {
+  width: max-content;
+  margin-inline: auto;
+  box-shadow: 0 0 0 1px #d4d4d4;
+}
+
+.nx-paper :is(h2, h3, p, dl, dd) {
+  margin: 0;
+}
+
+.nx-paper h3 {
+  margin-block-end: 0.25rem;
+  color: #555;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.nx-paper .nx-paper-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.nx-paper .nx-paper-title {
+  flex-shrink: 0;
+  white-space: nowrap;
+  color: var(--nx-paper-accent);
+  font-size: 26px;
+  font-weight: 650;
+  line-height: 1.15;
+}
+
+.nx-paper .nx-paper-brand {
+  font-size: 18px;
+  font-weight: 650;
+}
+
+.nx-paper-logo {
+  display: block;
+  max-width: 220px;
+  max-height: 72px;
+  margin-block-end: 0.5rem;
+}
+
+.nx-paper-strong {
+  font-weight: 600;
+}
+
+.nx-paper-pre {
+  white-space: pre-line;
+}
+
+.nx-paper .nx-paper-void {
+  padding: 0.5rem 0.75rem;
+  border: 3px solid #a40e0e;
+  color: #a40e0e;
+}
+
+.nx-paper-void strong {
+  margin-inline-end: 0.75rem;
+  font-size: 20px;
+  text-transform: uppercase;
+}
+
+.nx-paper dt {
+  color: #555;
+}
+
+/* A long value wraps; its short label never does. */
+.nx-paper-facts dt {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.nx-paper-facts dd {
+  min-width: 0;
+}
+
+.nx-paper dd {
+  font-variant-numeric: tabular-nums;
+}
+
+.nx-paper-lines {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.nx-paper-lines :is(th, td) {
+  padding: 0.4rem 0 0.4rem 0.75rem;
+  text-align: end;
+  vertical-align: top;
+}
+
+.nx-paper-lines :is(th, td):first-child {
+  width: 46%;
+  padding-inline-start: 0;
+  text-align: start;
+}
+
+.nx-paper-lines th {
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.nx-paper-lines td {
+  border-bottom: 1px solid #ddd;
+}
+
+.nx-paper-figure {
+  white-space: nowrap;
+}
+
+.nx-paper-description {
+  display: block;
+  color: #555;
+  white-space: pre-line;
+}
+
+/* On screen the notice at the top is enough. */
+.nx-paper-void-row {
+  display: none;
+}
+
+.nx-paper .nx-paper-void-row td {
+  border: 0;
+  color: #a40e0e;
+  font-weight: 700;
+  text-align: end;
+  text-transform: uppercase;
+}
+
+.nx-paper-totals {
+  align-self: flex-end;
+  min-width: 45%;
+  max-width: 100%;
+}
+
+.nx-paper-totals > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 1.5rem;
+  padding-block: 0.15rem;
+}
+
+.nx-paper-totals dd {
+  white-space: nowrap;
+}
+
+.nx-paper-totals small {
+  display: block;
+  font-size: 11px;
+}
+
+.nx-paper-totals > [data-part] {
+  padding-inline-start: 1rem;
+  font-size: 12px;
+}
+
+.nx-paper-totals > [data-strong] {
+  border-top: 1px solid #1a1a1a;
+  padding-block-start: 0.35rem;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.nx-paper-totals > [data-strong] dt {
+  color: #1a1a1a;
+}
+
+.nx-paper-extras {
+  display: grid;
+  gap: 1rem;
+  align-content: start;
+}
+
+/* Classic: business beside the title and its facts, then the parties, then everything in one column. */
+.nx-paper[data-layout="classic"] .nx-paper-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 2rem;
+}
+
+.nx-paper[data-layout="classic"] .nx-paper-head > div {
+  min-width: 0;
+}
+
+.nx-paper[data-layout="classic"] .nx-paper-heading {
+  flex: 0 0 44%;
+  text-align: end;
+}
+
+.nx-paper[data-layout="classic"] .nx-paper-facts {
+  margin-block-start: 0.5rem;
+}
+
+.nx-paper[data-layout="classic"] .nx-paper-facts > div {
+  display: flex;
+  justify-content: flex-end;
+  gap: 1rem;
+}
+
+.nx-paper[data-layout="classic"] .nx-paper-facts dd {
+  flex: 0 1 auto;
+  min-width: 7rem;
+}
+
+.nx-paper[data-layout="classic"] .nx-paper-parties {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2rem;
+  padding-block-start: 1rem;
+  border-top: 1px solid #ddd;
+}
+
+.nx-paper[data-layout="classic"] .nx-paper-lines thead tr:last-child th {
+  border-bottom: 2px solid var(--nx-paper-accent);
+}
+
+/* Modern: a title line, a strip of facts, three parties side by side, and notes beside totals. */
+.nx-paper[data-layout="modern"] .nx-paper-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 2rem;
+  padding-block-end: 0.75rem;
+  border-bottom: 3px solid var(--nx-paper-accent);
+}
+
+.nx-paper[data-layout="modern"] .nx-paper-head > :last-child:not(h2) {
+  min-width: 0;
+  margin: 0;
+  text-align: end;
+}
+
+.nx-paper[data-layout="modern"] .nx-paper-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 2.5rem;
+}
+
+.nx-paper[data-layout="modern"] .nx-paper-facts dt {
+  font-size: 11px;
+}
+
+.nx-paper[data-layout="modern"] .nx-paper-facts dd {
+  font-weight: 600;
+}
+
+.nx-paper[data-layout="modern"] .nx-paper-parties {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 1.5rem;
+}
+
+.nx-paper[data-layout="modern"] .nx-paper-lines thead tr:last-child th {
+  padding-inline: 0.5rem;
+  background: var(--nx-paper-accent);
+  color: #fff;
+  /* Without this, browsers drop backgrounds in print and the white text would vanish. */
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+.nx-paper[data-layout="modern"] .nx-paper-lines td {
+  padding-inline: 0.5rem;
+}
+
+.nx-paper[data-layout="modern"] .nx-paper-foot {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(45%, auto);
+  gap: 2rem;
+  align-items: start;
+}
+
+.nx-paper[data-layout="modern"] .nx-paper-foot > .nx-paper-totals {
+  grid-column: 2;
+  grid-row: 1;
+  width: 100%;
+}
+
+/* The page margins replace the sheet's padding. Margin boxes are ignored where unsupported. */
+@page nx-letter {
+  size: letter;
+  margin: 0.6in;
+
+  @bottom-right {
+    content: "Page " counter(page) " of " counter(pages);
+    color: #555;
+    font: 9px system-ui, sans-serif;
+  }
+}
+
+@page nx-a4 {
+  size: A4;
+  margin: 15mm;
+
+  @bottom-right {
+    content: "Page " counter(page) " of " counter(pages);
+    color: #555;
+    font: 9px system-ui, sans-serif;
+  }
+}
+
+@media print {
+  /* Only the paper prints: everything that neither is it, holds it nor is in it goes. */
+  body:has(.nx-paper) :not(:has(.nx-paper), .nx-paper, .nx-paper *) {
+    display: none !important;
+  }
+
+  /* What holds it must not add space, clip it, or lay it out in a way that can't break pages. */
+  body:has(.nx-paper),
+  body :has(.nx-paper) {
+    display: block !important;
+    position: static !important;
+    width: auto !important;
+    max-width: none !important;
+    height: auto !important;
+    max-height: none !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    overflow: visible !important;
+    transform: none !important;
+    zoom: 1 !important;
+    background: none !important;
+    box-shadow: none !important;
+  }
+
+  .nx-paper,
+  .nx-paper[data-size="a4"] {
+    page: nx-letter;
+    display: block;
+    width: auto;
+    min-height: 0;
+    padding: 0;
+  }
+
+  .nx-paper[data-size="a4"] {
+    page: nx-a4;
+  }
+
+  /* Block layout breaks across pages more reliably than a flex column; this restores its gap. */
+  .nx-paper.nx-paper > * + * {
+    margin-block-start: 1.5rem;
+  }
+
+  .nx-paper .nx-paper-totals {
+    margin-inline-start: auto;
+    width: fit-content;
+  }
+
+  .nx-paper[data-layout="modern"] .nx-paper-foot > .nx-paper-totals {
+    width: 100%;
+  }
+
+  .nx-paper-void-row {
+    display: table-row;
+  }
+
+  .nx-paper-lines thead {
+    display: table-header-group;
+  }
+
+  .nx-paper :is(tr, .nx-paper-totals, .nx-paper-head, .nx-paper-facts, .nx-paper-parties, .nx-paper-exempt, .nx-paper-void) {
+    break-inside: avoid;
+  }
+
+  .nx-paper h3 {
+    break-after: avoid;
+  }
+}

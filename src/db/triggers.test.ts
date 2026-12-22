@@ -258,6 +258,7 @@ describe("history", () => {
   function fixtures(): [table: string, values: Values, change: Values][] {
     const at = "2026-01-01"
     return [
+      ["images", { id: "image", data: "data:image/png;base64,AA==" }, {}],
       ["organizations", { id: "org2", name: "Two" }, { name: "2" }],
       ["settings", { id: "set", key: "k", value: '{"a":1}' }, { value: "[2]" }],
       ["tax_groups", { id: "group", name: "g" }, { name: "h" }],
@@ -285,7 +286,7 @@ describe("history", () => {
       ["events", { id: "event", party_id: "party", type: "t" }, {}],
     ]
   }
-  const appendOnly = ["payments", "payment_allocations", "stock_movements", "events"]
+  const appendOnly = ["payments", "payment_allocations", "stock_movements", "events", "images"]
   const last = () => row(db, "SELECT * FROM changes ORDER BY seq DESC LIMIT 1")!
   const data = () => JSON.parse(String(last().data))
   // The row as an insert records it: no NULLs, nothing the change says itself.

@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react"
+import { act, render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { createMemoryRouter, RouterProvider } from "react-router"
 import { booksFrom, pickedFiles, type FileSource } from "../db/connect"
@@ -17,9 +17,17 @@ export function renderNext(
   return { user, router, books, ...render(<RouterProvider router={router} />) }
 }
 
-export async function createDatabase(user: ReturnType<typeof userEvent.setup>, kind = "Services") {
+/** Creates a database and goes through setup, then returns to the router's starting page. */
+export async function createDatabase(
+  user: ReturnType<typeof userEvent.setup>,
+  kind = "Services",
+  router?: ReturnType<typeof createMemoryRouter>,
+) {
+  const start = router?.state.location.pathname
+  await user.click(await screen.findByRole("button", { name: "Create database…" }))
   await user.type(await screen.findByRole("textbox", { name: "Business name" }), "Acme")
   await user.click(screen.getByRole("radio", { name: new RegExp(`^${kind}`) }))
-  await user.click(screen.getByRole("button", { name: "Create database…" }))
+  await user.click(screen.getByRole("button", { name: "Create first invoice" }))
   await screen.findByRole("navigation", { name: "Main" })
+  if (router && start) await act(() => router.navigate(start))
 }

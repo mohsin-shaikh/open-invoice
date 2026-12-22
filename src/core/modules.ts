@@ -1,4 +1,4 @@
-import type { ComponentType } from "react"
+import { createContext, type ComponentType } from "react"
 import type { RouteObject } from "react-router"
 
 export const basePath = "/next"
@@ -19,6 +19,9 @@ export type AppModule = {
   routes: RouteObject[]
   settings?: ComponentType
 }
+
+/** The modules the app was built with, for the pages that list them. */
+export const ModulesContext = createContext<readonly AppModule[]>([])
 
 export type Preset = "services" | "shop" | "both"
 

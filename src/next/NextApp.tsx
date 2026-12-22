@@ -12,20 +12,34 @@ import { AgentApproval } from "../agent/AgentApproval"
 import type { CommandSection } from "../core/CommandMenu"
 import { ErrorBoundary } from "../core/ErrorBoundary"
 import { FileStatus } from "../core/FileStatus"
-import { appRoutes, href, navItems, type AppModule } from "../core/modules"
+import { routes as clientRoutes } from "../core/clients"
+import { routes as homeRoutes } from "../core/home"
+import { routes as invoiceRoutes } from "../core/invoices"
+import { routes as itemRoutes } from "../core/items"
+import { appRoutes, href, ModulesContext, navItems, type AppModule } from "../core/modules"
 import { ConnectScreen } from "../core/screens/ConnectScreen"
-import { ClientsPage, InvoicesPage, ItemsPage } from "../core/screens/lists"
-import { HomePage, ModuleOffPage, NotFoundPage, ReportsPage } from "../core/screens/pages"
-import { SettingsPage } from "../core/screens/SettingsPage"
+import { ModuleOffPage, NotFoundPage } from "../core/screens/pages"
 import { showSaveFailure, useSaveFailureToast } from "../core/saveFailure"
+import { routes as screenRoutes } from "../core/screens"
+import { routes as settingsRoutes } from "../core/settings"
+import { SetupPage } from "../core/settings/SetupPage"
 import { Shell } from "../core/Shell"
 import { books as pickedBooks, type Books } from "../db/connect"
 import { useQuery, useStore } from "../db/hooks"
-import { modulesQuery } from "../db/repos/settings"
+import { modulesQuery, organizationQuery } from "../db/repos/settings"
 import type { Store } from "../db/store"
 import { StoreProvider } from "../db/StoreProvider"
 import { modules as allModules } from "../modules"
 import "../styles/next.css"
+
+const coreRoutes = [
+  ...homeRoutes,
+  ...invoiceRoutes,
+  ...clientRoutes,
+  ...itemRoutes,
+  ...settingsRoutes,
+  ...screenRoutes,
+]
 
 type WorkspaceProps = { modules: readonly AppModule[]; onClosed: () => void }
 
@@ -39,14 +53,13 @@ function Workspace({ modules, onClosed }: WorkspaceProps) {
   const nav = navItems(modules, enabled ?? [])
   useSaveFailureToast()
 
-  const core = [
-    { index: true, element: <HomePage /> },
-    { path: "invoices", element: <InvoicesPage /> },
-    { path: "clients", element: <ClientsPage /> },
-    { path: "items", element: <ItemsPage /> },
-    { path: "reports", element: <ReportsPage /> },
-    { path: "settings", element: <SettingsPage modules={modules} /> },
-  ]
+  const organization = useQuery(organizationQuery)
+  const unnamed = organization.data?.name.trim() === ""
+  const [settingUp, setSettingUp] = useState(false)
+  // Setup stays up until it has moved to the first invoice, so no other page shows in between.
+  if (unnamed && !settingUp) setSettingUp(true)
+  if (settingUp && !unnamed && pathname === href("invoices/new")) setSettingUp(false)
+
   const off = modules
     .filter((module) => !enabled?.includes(module.id))
     .flatMap((module) =>
@@ -56,7 +69,7 @@ function Workspace({ modules, onClosed }: WorkspaceProps) {
       })),
     )
   const page = useRoutes([
-    ...appRoutes(modules, enabled ?? [], core),
+    ...appRoutes(modules, enabled ?? [], coreRoutes),
     ...off,
     { path: "*", element: <NotFoundPage /> },
   ])
@@ -87,13 +100,24 @@ function Workspace({ modules, onClosed }: WorkspaceProps) {
     },
   ]
 
+  if (!organization.data && !organization.error) return null
+  if (unnamed || settingUp) {
+    return (
+      <ErrorBoundary>
+        {enabled && <SetupPage modules={modules} enabled={enabled} onClose={() => void close()} />}
+      </ErrorBoundary>
+    )
+  }
+
   return (
     <Shell
       nav={nav}
       commands={commands}
       footer={<FileStatus closeFailed={closeFailed} onClose={() => void close()} />}
     >
-      <ErrorBoundary key={pathname}>{enabled && page}</ErrorBoundary>
+      <ModulesContext value={modules}>
+        <ErrorBoundary key={pathname}>{enabled && page}</ErrorBoundary>
+      </ModulesContext>
     </Shell>
   )
 }

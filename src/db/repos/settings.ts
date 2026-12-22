@@ -1,14 +1,16 @@
 import { DOCUMENT_TYPES, minorDigits, type DocumentType } from "@open-invoice/shared"
 import type { Database } from "sql.js"
-import { insert, row } from "../query.ts"
+import { insert, row, rows, transaction } from "../query.ts"
 import type { Query } from "../store.ts"
 import {
   check,
+  find,
   organizationId,
   record,
   updateChanged,
   upsert,
-  type Problem,
+  ValidationError,
+  type ProblemInput,
 } from "./common.ts"
 
 export type ModuleId = "quotes" | "recurring" | "expenses" | "time" | "stock"
@@ -22,6 +24,8 @@ export type Settings = {
   notes: string
   terms: string
   paper_size: "letter" | "a4"
+  accent_color: string
+  layout: "classic" | "modern"
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -31,7 +35,11 @@ export const DEFAULT_SETTINGS: Settings = {
   notes: "",
   terms: "",
   paper_size: "letter",
+  accent_color: "#2563eb",
+  layout: "classic",
 }
+
+export const MAX_LOGO_BYTES = 300 * 1024
 
 export type Organization = {
   id: string
@@ -47,7 +55,7 @@ export type Organization = {
   state: string | null
   postal_code: string | null
   country_code: string | null
-  logo: string | null
+  logo_image_id: string | null
   default_currency: string
 }
 
@@ -80,7 +88,7 @@ export function getOrganization(db: Database) {
 }
 
 export function updateOrganization(db: Database, changes: OrganizationChanges, actor = "local") {
-  const problems: Problem[] = []
+  const problems: ProblemInput[] = []
   if (changes.name === null) problems.push({ field: "name", message: "is required" })
   if (changes.default_currency !== undefined && !/^[A-Z]{3}$/.test(changes.default_currency)) {
     problems.push({ field: "default_currency", message: "isn't a currency code" })
@@ -107,6 +115,12 @@ export function setSetting<K extends keyof Settings>(
   value: Settings[K],
   actor = "local"
 ) {
+  if (key === "accent_color" && !/^#[0-9a-f]{6}$/i.test(String(value))) {
+    throw new ValidationError([{ field: key, message: "must be a color such as #2563eb" }])
+  }
+  if (key === "layout" && value !== "classic" && value !== "modern") {
+    throw new ValidationError([{ field: key, message: "must be classic or modern" }])
+  }
   const id = settingRow(db, key)?.id as string | undefined
   upsert(db, "settings", id, { key, value: JSON.stringify(value) }, actor)
 }
@@ -119,6 +133,99 @@ export function setModule(db: Database, id: ModuleId, on: boolean, actor = "loca
   const known = MODULE_ORDER.filter((other) => enabled.has(other))
   const unknown = [...enabled].filter((other) => !MODULE_ORDER.includes(other))
   setSetting(db, "modules", [...known, ...unknown], actor)
+}
+
+function logoProblem(dataUrl: string) {
+  const match = /^data:image\/(?:png|jpeg|webp);base64,([A-Za-z0-9+/]+)(={0,2})$/.exec(dataUrl)
+  if (!match) return "must be a PNG, JPEG or WebP picture"
+  const bytes = Math.floor(((match[1].length + match[2].length) * 3) / 4) - match[2].length
+  return bytes > MAX_LOGO_BYTES ? "must be 300 KB or smaller" : null
+}
+
+/** Sets or, with null, removes the logo. Pictures are kept: issued documents still show them. */
+export function saveLogo(db: Database, dataUrl: string | null, actor = "local") {
+  const problem = dataUrl === null ? null : logoProblem(dataUrl)
+  check(problem ? [{ field: "logo", message: problem }] : [])
+  transaction(db, () => {
+    let id: string | null = null
+    if (dataUrl !== null) {
+      const found = row(db, "SELECT id FROM images WHERE data = ?", [dataUrl])
+      const image = { organization_id: organizationId(db), data: dataUrl }
+      id = found ? String(found.id) : insert(db, "images", image, actor)
+    }
+    updateOrganization(db, { logo_image_id: id }, actor)
+  })
+}
+
+export function getImage(db: Database, id: string) {
+  const found = find(db, "images", id)
+  return found ? String(found.data) : null
+}
+
+export type Sequence = {
+  document_type: DocumentType
+  prefix: string
+  next_value: number
+  min_digits: number
+}
+
+export const formatNumber = (prefix: string, value: number, digits: number) =>
+  prefix + String(value).padStart(digits, "0")
+
+export function listSequences(db: Database) {
+  const stored = rows<Sequence>(
+    db,
+    "SELECT document_type, prefix, next_value, min_digits FROM number_sequences WHERE organization_id = ?",
+    [organizationId(db)]
+  )
+  const order = (sequence: Sequence) => DOCUMENT_TYPES.indexOf(sequence.document_type)
+  return stored.sort((a, b) => order(a) - order(b))
+}
+
+export function saveSequence(db: Database, input: Sequence, actor = "local") {
+  const { document_type, prefix, next_value, min_digits } = input
+  const current = row(
+    db,
+    "SELECT * FROM number_sequences WHERE organization_id = ? AND document_type = ?",
+    [organizationId(db), document_type]
+  )
+  const problems: ProblemInput[] = []
+  if (!current) problems.push({ field: "document_type", message: "has no sequence" })
+  if (!Number.isSafeInteger(next_value) || next_value < 1) {
+    problems.push({ field: "next_value", message: "must be a whole number from 1" })
+  }
+  if (!Number.isInteger(min_digits) || min_digits < 0 || min_digits > 20) {
+    problems.push({ field: "min_digits", message: "must be a whole number from 0 to 20" })
+  }
+  check(problems)
+  // Any number further on would stop an issue later, when the sequence gets there.
+  const taken = rows<{ number: string }>(
+    db,
+    `SELECT number FROM documents WHERE organization_id = ? AND type = ? AND number IS NOT NULL
+     ORDER BY length(number), number`,
+    [organizationId(db), document_type]
+  ).find(({ number }) => {
+    const value = number.startsWith(prefix) ? number.slice(prefix.length) : ""
+    return (
+      /^\d+$/.test(value) &&
+      Number(value) >= next_value &&
+      formatNumber(prefix, Number(value), min_digits) === number
+    )
+  })
+  if (taken) check([{ field: "next_value", message: `${taken.number} is already used` }])
+  updateChanged(db, "number_sequences", current!, { prefix, next_value, min_digits }, actor)
+}
+
+export const imageQuery = (id: string): Query<string | null> => ({
+  key: `image:${id}`,
+  areas: ["settings"],
+  read: (db) => getImage(db, id),
+})
+
+export const sequencesQuery: Query<Sequence[]> = {
+  key: "sequences",
+  areas: ["settings"],
+  read: listSequences,
 }
 
 export const organizationQuery: Query<Organization> = {

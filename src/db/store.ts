@@ -21,6 +21,7 @@ export type Area =
 export const TABLE_AREAS: Readonly<Record<string, Area>> = {
   organizations: "settings",
   settings: "settings",
+  images: "settings",
   number_sequences: "settings",
   parties: "parties",
   contacts: "parties",

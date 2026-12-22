@@ -10,7 +10,7 @@ import {
   setArchived,
   syncChildren,
   upsert,
-  type Problem,
+  type ProblemInput,
 } from "./common.ts"
 
 export type ItemPrice = { currency: string; unit_price: string }
@@ -76,7 +76,7 @@ export function getItem(db: Database, id: string): ItemWithPrices | null {
 export function saveItem(db: Database, input: ItemInput, actor = "local") {
   const { prices: wanted, ...fields } = input
   const current = input.id ? find(db, "items", input.id) : undefined
-  const problems: Problem[] = []
+  const problems: ProblemInput[] = []
   const number = (field: string, value: string | null | undefined) => {
     if (value == null) return
     try {

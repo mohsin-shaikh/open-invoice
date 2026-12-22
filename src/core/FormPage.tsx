@@ -1,5 +1,6 @@
 import { Button } from "@ui-sdk/react/button"
 import { useEffect, useId, useRef, useState, type ReactNode } from "react"
+import { useHeadingFocus } from "./useHeadingFocus"
 
 export type FormError = { message: string; fieldId?: string }
 
@@ -11,6 +12,15 @@ export type FormPageProps = {
   saving?: boolean
   errors?: readonly FormError[]
   children: ReactNode
+}
+
+const focusable = "input, textarea, select, button, [tabindex]"
+
+/** A date input or a group of radios takes the id on its wrapper, so focus goes inside. */
+function focusField(id: string) {
+  const found = document.getElementById(id)
+  const target = found?.matches(focusable) ? found : found?.querySelector<HTMLElement>(focusable)
+  target?.focus()
 }
 
 export function FormPage({
@@ -26,6 +36,7 @@ export function FormPage({
   const submitted = useRef(false)
   const [, setAttempts] = useState(0)
   const summaryTitle = useId()
+  const heading = useHeadingFocus()
 
   // Focus moves to the summary once per submit, not each time the errors change while typing.
   useEffect(() => {
@@ -50,7 +61,9 @@ export function FormPage({
       }}
     >
       <div className="nx-head">
-        <h1>{title}</h1>
+        <h1 ref={heading} tabIndex={-1}>
+          {title}
+        </h1>
       </div>
       {errors.length > 0 && (
         <div className="nx-errors" ref={summary} tabIndex={-1} aria-labelledby={summaryTitle}>
@@ -65,7 +78,7 @@ export function FormPage({
                     href={`#${error.fieldId}`}
                     onClick={(event) => {
                       event.preventDefault()
-                      document.getElementById(error.fieldId!)?.focus()
+                      focusField(error.fieldId!)
                     }}
                   >
                     {error.message}

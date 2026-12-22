@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react"
+import { act, screen, waitFor } from "@testing-library/react"
 import { createAgent } from "@ui-sdk/react/agent"
 import { expect, test } from "vitest"
 import { renderNext } from "./testing"
@@ -16,19 +16,25 @@ function labels() {
 }
 
 test("an agent can create a database, switch a module and close the file", async () => {
-  const { router } = renderNext("/next/settings")
+  const { router } = renderNext("/next/settings/modules")
   await screen.findByRole("button", { name: "Create database…" })
+  expect(labels()).toEqual(expect.arrayContaining(["Create database…", "Open database…"]))
+  const run = async (steps: Parameters<typeof agent.act>[0]["steps"]) => {
+    const result = await agent.act({ steps })
+    expect(result.ok, result.error?.message).toBe(true)
+  }
+  await run([{ ref: "Create database…", action: "press" }])
+  await screen.findByRole("button", { name: "Create first invoice" })
   expect(labels()).toEqual(
-    expect.arrayContaining(["Business name", "Kind of business", "Create database…", "Open database…"]),
+    expect.arrayContaining(["Business name", "State", "Kind of business", "Tax rate (%)"]),
   )
-  const created = await agent.act({
-    steps: [
-      { ref: "Business name", action: "setValue", args: ["Initech"] },
-      { ref: "Kind of business", action: "setValue", args: ["shop"] },
-      { ref: "Create database…", action: "press" },
-    ],
-  })
-  expect(created.ok, created.error?.message).toBe(true)
+  await run([
+    { ref: "Business name", action: "setValue", args: ["Initech"] },
+    { ref: "Kind of business", action: "setValue", args: ["shop"] },
+    { ref: "Create first invoice", action: "press" },
+  ])
+  await screen.findByRole("navigation", { name: "Main" })
+  await act(() => router.navigate("/next/settings/modules"))
   await screen.findByRole("switch", { name: "Time" })
   expect(labels()).toEqual(expect.arrayContaining(["Main", "Time", "Close file", "Theme"]))
 
@@ -39,5 +45,5 @@ test("an agent can create a database, switch a module and close the file", async
   const closed = await agent.act({ steps: [{ ref: "Close file", action: "press" }] })
   expect(closed.ok, closed.error?.message).toBe(true)
   await screen.findByRole("button", { name: "Reopen books.db" })
-  expect(router.state.location.pathname).toBe("/next/settings")
+  expect(router.state.location.pathname).toBe("/next/settings/modules")
 })

@@ -1,0 +1,103 @@
+import type { DocumentDraft, DraftLine } from "../../db/repos/documents"
+import { decimalProblem } from "../fields"
+
+export type DraftProblem = { path: string; fieldId: string; message: string }
+
+export type DateKey = "issue_date" | "due_date"
+
+export const lineField = (lineId: string, name: string) => `f-line-${lineId}-${name}`
+
+export const DOCUMENT_FIELDS: Record<string, { id: string; label: string }> = {
+  party_id: { id: "f-party_id", label: "Client" },
+  issue_date: { id: "f-issue_date", label: "Issue date" },
+  due_date: { id: "f-due_date", label: "Due date" },
+  is_exempt: { id: "f-is_exempt", label: "Tax exempt" },
+  lines: { id: "f-add-line", label: "Invoice" },
+  discount: { id: "f-discount", label: "Discount" },
+  "discount.value": { id: "f-discount", label: "Discount" },
+  "organization.name": { id: "", label: "Business name" },
+  number: { id: "", label: "Invoice number" },
+}
+
+const LINE_FIELDS: Record<string, [id: string, label: string]> = {
+  name: ["name", "name"],
+  quantity: ["quantity", "quantity"],
+  unit_price: ["price", "unit price"],
+  "discount.value": ["discount", "discount"],
+  discount: ["discount", "discount"],
+  tax_group_id: ["tax", "tax"],
+}
+
+/** "Line 2", or "Shipping": shipping isn't counted among the lines. */
+export function lineName(lines: readonly DraftLine[], line: DraftLine) {
+  if (line.kind === "shipping") return "Shipping"
+  const items = lines.filter((other) => other.kind !== "shipping")
+  return `Line ${items.indexOf(line) + 1}`
+}
+
+/** A problem from the database, named and tied to its field. `lines` is in the order it counted. */
+export function namedProblem(
+  lines: readonly DraftLine[],
+  { field, message }: { field: string; message: string },
+): DraftProblem {
+  const found = /^lines\[(\d+)\]\.(.+)$/.exec(field)
+  const line = found && lines[Number(found[1])]
+  if (line) {
+    const [id, label] = LINE_FIELDS[found[2]] ?? [found[2], found[2]]
+    const what = line.kind === "shipping" && id === "price" ? "amount" : label
+    return {
+      path: field,
+      fieldId: lineField(line.id, id),
+      message: `${lineName(lines, line)} ${what} ${message}`,
+    }
+  }
+  const known = DOCUMENT_FIELDS[field]
+  return {
+    path: field,
+    fieldId: known?.id ?? "",
+    message: `${known?.label ?? field} ${message}`,
+  }
+}
+
+const sentence = (problem: string) =>
+  problem.charAt(0).toLowerCase() + problem.slice(1).replace(/\.$/, "")
+
+/** What is typed but can't be saved as it is. */
+export function typingProblems(draft: DocumentDraft, incomplete: ReadonlySet<DateKey>) {
+  const problems: DraftProblem[] = []
+  const check = (field: string, value: string | null | undefined) => {
+    const problem = decimalProblem(value ?? "")
+    if (!problem) return
+    const message = problem.startsWith("Enter") ? "isn't a number" : sentence(problem)
+    problems.push(namedProblem(draft.lines, { field, message }))
+  }
+  for (const key of incomplete) {
+    problems.push(namedProblem(draft.lines, { field: key, message: "is only partly typed" }))
+  }
+  draft.lines.forEach((line, i) => {
+    check(`lines[${i}].quantity`, line.quantity)
+    check(`lines[${i}].unit_price`, line.unit_price)
+    check(`lines[${i}].discount.value`, line.discount?.value)
+  })
+  check("discount.value", draft.discount?.value)
+  return problems
+}
+
+/** The draft with what can't be read left out, so the preview can still be drawn. */
+export function previewable(draft: DocumentDraft): DocumentDraft {
+  const number = (value: string | null | undefined) =>
+    decimalProblem(value ?? "") ? null : value
+  const discount = (value: DocumentDraft["discount"]) =>
+    value && !decimalProblem(value.value) ? value : null
+  return {
+    ...draft,
+    id: undefined,
+    discount: discount(draft.discount),
+    lines: draft.lines.map((line) => ({
+      ...line,
+      quantity: number(line.quantity),
+      unit_price: number(line.unit_price),
+      discount: discount(line.discount),
+    })),
+  }
+}

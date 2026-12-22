@@ -5,7 +5,7 @@ import { createTriggers } from "./triggers.ts"
 import { createViews } from "./views.ts"
 
 export const APPLICATION_ID = 0x4f494e56 // "OINV"
-export const SCHEMA_VERSION = 1
+export const SCHEMA_VERSION = 2
 
 export { DOCUMENT_STATUSES, DOCUMENT_TYPES }
 
@@ -56,6 +56,7 @@ const stockQuantity = `CHECK (
       ELSE instr(${unsigned}, '.') <= 10 AND length(${unsigned}) - instr(${unsigned}, '.') <= 6 END)`
 
 const tables = [
+  table("images", `data TEXT NOT NULL`),
   table(
     "organizations",
     `name TEXT NOT NULL,
@@ -70,7 +71,7 @@ const tables = [
   state TEXT,
   postal_code TEXT,
   country_code TEXT,
-  logo TEXT,
+  logo_image_id TEXT REFERENCES images (id),
   default_currency TEXT NOT NULL DEFAULT 'USD'`
   ),
   table("settings", `key TEXT NOT NULL,\n  value TEXT NOT NULL CHECK (json_valid(value))`, [

@@ -1,19 +1,32 @@
 import type { Database, SqlValue } from "sql.js"
 import { insert, row, rows, update, type Row, type Values } from "../query.ts"
 
-export type Problem = { field: string; message: string }
+export type Problem = { field: string; message: string; level: "error" | "warning" }
+
+/** A problem with no `level` is an error. */
+export type ProblemInput = Omit<Problem, "level"> & { level?: Problem["level"] }
 
 /** Lists everything wrong, with fields named as in the input, such as `lines[0].quantity`. */
 export class ValidationError extends Error {
   readonly problems: Problem[]
-  constructor(problems: Problem[]) {
+  constructor(problems: ProblemInput[]) {
     super(problems.map(({ field, message }) => `${field} ${message}`).join("; "))
     this.name = "ValidationError"
-    this.problems = problems
+    this.problems = problems.map((problem) => ({ level: "error", ...problem }))
   }
 }
 
-export function check(problems: Problem[]) {
+export function isDate(value: string) {
+  const time = Date.parse(`${value}T00:00:00Z`)
+  return /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(time) &&
+    new Date(time).toISOString().startsWith(value)
+}
+
+/** An ISO date some days later, worked out in UTC so no clock change can move it. */
+export const addDays = (date: string, days: number) =>
+  new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10)
+
+export function check(problems: ProblemInput[]) {
   if (problems.length) throw new ValidationError(problems)
 }
 

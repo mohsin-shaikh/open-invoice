@@ -201,6 +201,12 @@
   justify-content: space-between;
 }
 
+/* Headings take focus only when a page opens, and nothing can be done with them. */
+.nx-shell h1:focus,
+.nx-connect h1:focus {
+  outline: none;
+}
+
 .nx-search {
   width: min(18rem, 100%);
   margin-inline-start: auto;
@@ -505,6 +511,16 @@
     width: auto;
   }
 
+  .nx-table td[data-label]::before {
+    content: attr(data-label) ": " / "";
+    color: var(--ui-muted-foreground);
+    font-weight: 400;
+  }
+
+  .nx-table td[data-empty] {
+    display: none;
+  }
+
   /* Ends the first line. */
   .nx-table tbody tr::after {
     content: "";
@@ -590,11 +606,6 @@
   font-size: 1rem;
 }
 
-.nx-connect [data-slot="radio-group"] {
-  display: grid;
-  gap: 0.5rem;
-}
-
 .nx-choice {
   display: flex;
   align-items: center;
@@ -630,4 +641,8 @@
 
 .nx-sidebar-end {
   align-items: flex-end;
+}
+
+.nx-shell [data-slot="button"]:is(a) {
+  text-decoration: none;
 }

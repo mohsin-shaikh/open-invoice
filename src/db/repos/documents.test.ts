@@ -253,6 +253,7 @@ test("issuing lists everything missing and leaves no trace", async () => {
   expect(problems(() => issueDocument(db, bad))).toEqual([
     "party_id",
     "issue_date",
+    "lines[0].name",
     "lines[0].quantity",
     "lines[0].unit_price",
   ])

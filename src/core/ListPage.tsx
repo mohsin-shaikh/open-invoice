@@ -16,13 +16,16 @@ import {
   SegmentedControlIndicator,
   SegmentedControlItem,
 } from "@ui-sdk/react/segmented-control"
-import { useMemo, useState, type ReactNode } from "react"
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { useSearchParams } from "react-router"
 import { EmptyState, type EmptyStateProps } from "./EmptyState"
 import { MoreIcon, SortIcon } from "./icons"
+import { useHeadingFocus } from "./useHeadingFocus"
 
 export type Column<Row> = {
   id: string
   header: string
+  /** Return null when there is no value: a dash on a wide screen, nothing on a phone. */
   cell: (row: Row) => ReactNode
   sortValue?: (row: Row) => string | number | null
   numeric?: boolean
@@ -42,6 +45,8 @@ export type Sort = { column: string; direction: "asc" | "desc" }
 export type ListPageProps<Row> = {
   title: string
   primaryAction?: ReactNode
+  /** Actions on the rows as filtered, searched and sorted, such as an export. */
+  shownActions?: (shown: readonly Row[]) => ReactNode
   rows: readonly Row[]
   rowId: (row: Row) => string
   rowLabel: (row: Row) => string
@@ -65,6 +70,7 @@ const format = (count: number) => count.toLocaleString("en-US")
 export function ListPage<Row>({
   title,
   primaryAction,
+  shownActions,
   rows,
   rowId,
   rowLabel,
@@ -77,7 +83,20 @@ export function ListPage<Row>({
   empty,
 }: ListPageProps<Row>) {
   const [query, setQuery] = useState("")
-  const [filterId, setFilterId] = useState(filters[0]?.id ?? "")
+  // In the address, so other pages can link to a filter and Back returns to it.
+  const [params, setParams] = useSearchParams()
+  const wanted = params.get("show")
+  const filterId = filters.find(({ id }) => id === wanted)?.id ?? filters[0]?.id ?? ""
+  const setFilterId = (id: string) =>
+    setParams(
+      (current) => {
+        const next = new URLSearchParams(current)
+        if (id === filters[0]?.id) next.delete("show")
+        else next.set("show", id)
+        return next
+      },
+      { replace: true },
+    )
   const [sort, setSort] = useState<Sort | null>(defaultSort ?? null)
   const [page, setPage] = useState(1)
 
@@ -111,11 +130,33 @@ export function ListPage<Row>({
   const from = (current - 1) * pageSize
   const pageRows = shown.slice(from, from + pageSize)
 
+  const heading = useHeadingFocus()
+  const body = useRef<HTMLTableSectionElement>(null)
+  const acted = useRef<{ id: string; index: number } | null>(null)
+  // An action that removes its row, like Archive, would leave the focus nowhere.
+  useEffect(() => {
+    const last = acted.current
+    if (!last || pageRows.some((row) => rowId(row) === last.id)) return
+    acted.current = null
+    if (document.activeElement && document.activeElement !== document.body) return
+    const triggers = body.current?.querySelectorAll<HTMLElement>(".nx-row-actions button")
+    const next = triggers?.[Math.min(last.index, triggers.length - 1)]
+    if (next) next.focus()
+    else heading.current?.focus()
+  })
+
   return (
     <div className="nx-page">
       <div className="nx-head">
-        <h1>{title}</h1>
-        {primaryAction && <div className="nx-head-actions">{primaryAction}</div>}
+        <h1 ref={heading} tabIndex={-1}>
+          {title}
+        </h1>
+        {(primaryAction || (shownActions && rows.length > 0)) && (
+          <div className="nx-head-actions">
+            {rows.length > 0 && shownActions?.(shown)}
+            {primaryAction}
+          </div>
+        )}
       </div>
       {rows.length === 0 ? (
         <EmptyState {...empty} />
@@ -164,6 +205,7 @@ export function ListPage<Row>({
                   : "Nothing in this filter."
               }
               action={
+                (query || filterId !== (filters[0]?.id ?? "")) && (
                 <Button
                   onClick={() => {
                     setQuery("")
@@ -173,6 +215,7 @@ export function ListPage<Row>({
                 >
                   Show everything
                 </Button>
+                )
               }
             />
           ) : (
@@ -225,25 +268,35 @@ export function ListPage<Row>({
                       )}
                     </tr>
                   </thead>
-                  <tbody role="rowgroup">
-                    {pageRows.map((row) => {
+                  <tbody role="rowgroup" ref={body}>
+                    {pageRows.map((row, index) => {
                       const actions = rowActions?.(row) ?? []
                       return (
                         <tr key={rowId(row)} role="row">
-                          {columns.map((column) => (
-                            <td
-                              key={column.id}
-                              role="cell"
-                              className={column.numeric ? "nx-num" : undefined}
-                            >
-                              {column.cell(row)}
-                            </td>
-                          ))}
+                          {columns.map((column, position) => {
+                            const value = column.cell(row)
+                            const empty = value == null || value === false || value === ""
+                            const labelled = position > 0 && !column.numeric
+                            return (
+                              <td
+                                key={column.id}
+                                role="cell"
+                                className={column.numeric ? "nx-num" : undefined}
+                                data-label={labelled ? column.header : undefined}
+                                data-empty={empty ? "" : undefined}
+                              >
+                                {empty ? "–" : value}
+                              </td>
+                            )
+                          })}
                           {rowActions && (
                             <td role="cell" className="nx-row-actions">
                               {actions.length > 0 && (
                                 <Menu
-                                  onAction={(id) => actions.find((action) => action.id === id)?.run()}
+                                  onAction={(id) => {
+                                    acted.current = { id: rowId(row), index }
+                                    actions.find((action) => action.id === id)?.run()
+                                  }}
                                 >
                                   <MenuTrigger aria-label={`Actions for ${rowLabel(row)}`}>
                                     <MoreIcon />

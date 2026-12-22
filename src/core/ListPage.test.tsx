@@ -2,6 +2,7 @@ import { render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { Button } from "@ui-sdk/react/button"
 import { createAgent } from "@ui-sdk/react/agent"
+import { MemoryRouter } from "react-router"
 import { afterEach, expect, test, vi } from "vitest"
 import { ListPage } from "./ListPage"
 import { Money } from "./Money"
@@ -63,13 +64,13 @@ function listPage(data: readonly Row[], pageSize?: number) {
 
 function list(data = rows) {
   const user = userEvent.setup()
-  render(listPage(data))
+  render(listPage(data), { wrapper: MemoryRouter })
   return user
 }
 
 function pagedList(data: Row[], pageSize?: number) {
   const user = userEvent.setup()
-  const view = render(listPage(data, pageSize))
+  const view = render(listPage(data, pageSize), { wrapper: MemoryRouter })
   return { user, rerender: (next: Row[]) => view.rerender(listPage(next, pageSize)) }
 }
 
@@ -105,6 +106,17 @@ test("saved filters and search narrow the rows, with a way back", async () => {
   expect(screen.getByRole("heading", { name: "No matches" })).toBeTruthy()
   await user.click(screen.getByRole("button", { name: "Show everything" }))
   expect(shown()).toEqual(["INV-2", "INV-10", "INV-3"])
+})
+
+test("the address picks the saved filter, and an unknown one shows everything", () => {
+  const at = (search: string) =>
+    render(<MemoryRouter initialEntries={[`/invoices${search}`]}>{listPage(rows)}</MemoryRouter>)
+  const view = at("?show=unpaid")
+  expect(screen.queryByText("Umbrella")).toBeNull()
+  expect(screen.getByText("Initech")).toBeTruthy()
+  view.unmount()
+  at("?show=nothing")
+  expect(screen.getByText("Umbrella")).toBeTruthy()
 })
 
 test("headers sort both ways, numbers by value and blanks last", async () => {
@@ -293,4 +305,57 @@ test("exactly one full page shows no count and no pagination", () => {
   expect(shown()).toHaveLength(50)
   expect(pages()).toBeNull()
   expect(screen.queryByText(/ of 50$/)).toBeNull()
+})
+
+test("on phones, values past the first get their column's label, and empty ones are marked", () => {
+  render(listPage(rows), { wrapper: MemoryRouter })
+  const cells = within(screen.getAllByRole("row")[3]).getAllByRole("cell")
+  expect(cells.map((cell) => cell.getAttribute("data-label"))).toEqual([
+    null,
+    "Client",
+    "Due",
+    null,
+    null,
+  ])
+  expect(cells.map((cell) => cell.hasAttribute("data-empty"))).toEqual([
+    false,
+    false,
+    true,
+    false,
+    false,
+  ])
+})
+
+test("actions on the shown rows get them filtered, searched, sorted and unpaged", async () => {
+  const seen = vi.fn()
+  const user = userEvent.setup()
+  render(
+    <ListPage
+      title="Invoices"
+      rows={rows}
+      rowId={(row) => row.id}
+      rowLabel={(row) => row.id}
+      columns={[
+        { id: "number", header: "Number", cell: (row) => row.id, sortValue: (row) => row.id },
+      ]}
+      filters={[
+        { id: "all", label: "All" },
+        { id: "unpaid", label: "Unpaid", matches: (row) => row.balance > 0 },
+      ]}
+      searchText={(row) => row.client}
+      pageSize={1}
+      empty={{ title: "No invoices yet" }}
+      shownActions={(shown) => (
+        <Button onClick={() => seen(shown.map((row) => row.id))}>Export</Button>
+      )}
+    />,
+    { wrapper: MemoryRouter },
+  )
+  await user.click(screen.getByRole("radio", { name: "Unpaid" }))
+  await user.click(screen.getByRole("button", { name: "Number" }))
+  await user.click(screen.getByRole("button", { name: "Export" }))
+  expect(seen).toHaveBeenLastCalledWith(["INV-2", "INV-10"])
+  await user.type(screen.getByRole("searchbox", { name: "Search invoices" }), "glob")
+  await user.click(screen.getByRole("button", { name: "Export" }))
+  expect(seen).toHaveBeenLastCalledWith(["INV-10"])
 })

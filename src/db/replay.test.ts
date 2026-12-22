@@ -36,6 +36,10 @@ function busyHistory(db: Database, seed: number) {
   const operations: Record<string, () => void> = {
     party: () => add(db, "parties", { name: text(), is_client: 1, terms_days: pick([null, 30]) }),
     editParty: () => update(db, "parties", any("SELECT id FROM parties"), { notes: text() }, "sam"),
+    logo: () => {
+      const image = add(db, "images", { data: `data:image/png;base64,${int(1e9)}` })
+      update(db, "organizations", "org", { logo_image_id: image })
+    },
     item: () => add(db, "items", { type: "product", name: text(), tracks_stock: int(2) }),
     setting: () => {
       const value = JSON.stringify([text(), int(9)])

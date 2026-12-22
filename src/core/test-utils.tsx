@@ -1,7 +1,8 @@
 import { render } from "@testing-library/react"
+import { Toast, ToastAction, ToastRegion, ToastTitle } from "@ui-sdk/react/toast"
 import userEvent from "@testing-library/user-event"
 import type { ReactNode } from "react"
-import { createMemoryRouter, RouterProvider } from "react-router"
+import { createMemoryRouter, RouterProvider, type RouteObject } from "react-router"
 import { vi } from "vitest"
 import { books } from "../db/repos/testing"
 import { createStore } from "../db/store"
@@ -42,4 +43,27 @@ export async function renderWithStore(
   const seeded = await books()
   const store = createStore({ db: seeded.db, file: { name: "books.db", write } })
   return { ...seeded, store, ...renderAt(<StoreProvider store={store}>{element}</StoreProvider>) }
+}
+
+/** An area's routes under /next, opened at `path`, over a seeded database. */
+export async function renderRoutes(routes: RouteObject[], path: string) {
+  const seeded = await books()
+  const store = createStore({ db: seeded.db, file: { name: "books.db", write: async () => {} } })
+  const router = createMemoryRouter([{ path: "next", children: routes }], {
+    initialEntries: [`/next/${path}`],
+  })
+  const view = render(
+    <StoreProvider store={store}>
+      <RouterProvider router={router} />
+      <ToastRegion>
+        {(item) => (
+          <Toast>
+            <ToastTitle />
+            {item.action && <ToastAction />}
+          </Toast>
+        )}
+      </ToastRegion>
+    </StoreProvider>,
+  )
+  return { ...seeded, store, router, user: userEvent.setup(), ...view }
 }

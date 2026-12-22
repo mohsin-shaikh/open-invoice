@@ -1,0 +1,210 @@
+.nx-editor {
+  display: grid;
+  gap: 1rem;
+  align-items: start;
+}
+
+.nx-editor-form {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.nx-preview {
+  min-width: 0;
+}
+
+@media screen and (min-width: 72rem) {
+  .nx-editor {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .nx-preview {
+    position: sticky;
+    top: 1rem;
+    max-height: calc(100vh - 2rem);
+    /* The sheet shrinks to fit, but a scrollbar from before it did would stay. */
+    overflow: hidden auto;
+  }
+}
+
+.nx-save-line {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--ui-muted-foreground);
+  font-size: 0.8125rem;
+}
+
+.nx-save-line [data-problem] {
+  color: var(--ui-destructive);
+  font-weight: 600;
+}
+
+.nx-line {
+  position: relative;
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0 0 1rem;
+  border: 0;
+  border-bottom: 1px solid var(--ui-border);
+}
+
+.nx-line > legend {
+  float: inline-start;
+  width: 100%;
+  padding: 0;
+  font-weight: 600;
+  line-height: 2rem;
+}
+
+.nx-line-tools {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 0;
+  display: flex;
+  gap: 0.25rem;
+}
+
+.nx-line > legend + .nx-line-tools + * {
+  clear: both;
+}
+
+.nx-numbers {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+  align-items: start;
+}
+
+.nx-discount {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 7.5rem;
+  gap: 0.25rem;
+  align-items: start;
+}
+
+/* The type's label is only read out, so it lines up with the input beside it. */
+.nx-discount > :last-child {
+  align-self: start;
+  margin-block-start: 1.5rem;
+}
+
+.nx-line-add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.nx-issue dl,
+.nx-issue dd,
+.nx-history,
+.nx-payments ul,
+.nx-balance p {
+  margin: 0;
+  padding: 0;
+}
+
+.nx-issue-facts {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.nx-issue-facts > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.nx-issue-facts dt {
+  color: var(--ui-muted-foreground);
+}
+
+.nx-issue-problems {
+  margin: 0;
+  padding-inline-start: 1.25rem;
+}
+
+.nx-issue-problems [data-level="error"] strong {
+  color: var(--ui-destructive);
+}
+
+.nx-balance p {
+  font-size: 1.5rem;
+  font-weight: 650;
+}
+
+.nx-payments,
+.nx-payment-form {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.nx-payments ul,
+.nx-history {
+  display: grid;
+  gap: 0.75rem;
+  list-style: none;
+}
+
+.nx-payments li {
+  display: grid;
+  justify-items: start;
+  gap: 0.25rem;
+  padding-block-end: 0.75rem;
+  border-bottom: 1px solid var(--ui-border);
+}
+
+.nx-payment-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  width: 100%;
+}
+
+.nx-payment-form h3 {
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+.nx-wrap {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.nx-notice {
+  margin: 0 0 1rem;
+}
+
+.nx-phone {
+  display: none;
+}
+
+@media screen and (max-width: 48rem) {
+  .nx-phone {
+    display: inline;
+    color: var(--ui-muted-foreground);
+    font-weight: 400;
+  }
+
+  /* Two amounts don't fit beside a number and the row's menu. */
+  .nx-table td.nx-num:has(> .nx-phone) {
+    order: 4;
+    margin-inline-start: 0;
+  }
+}
+
+/* Without this the column grows to the sheet's full width, and it never shrinks to fit. */
+.nx-print,
+.nx-editor-page {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@media print {
+  .nx-print-tools,
+  .nx-notice {
+    display: none;
+  }
+}

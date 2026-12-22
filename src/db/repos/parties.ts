@@ -9,7 +9,7 @@ import {
   setArchived,
   syncChildren,
   upsert,
-  type Problem,
+  type ProblemInput,
 } from "./common.ts"
 
 export type Contact = {
@@ -106,7 +106,7 @@ export function saveParty(db: Database, input: PartyInput, actor = "local") {
   const { contacts, addresses, exemptions, ...fields } = input
   const current = input.id ? row(db, "SELECT * FROM parties WHERE id = ?", [input.id]) : undefined
   const name = fields.name ?? current?.name
-  const problems: Problem[] = []
+  const problems: ProblemInput[] = []
   if (!String(name ?? "").trim()) problems.push({ field: "name", message: "is required" })
   if (!(fields.is_client ?? current?.is_client) && !(fields.is_supplier ?? current?.is_supplier)) {
     problems.push({ field: "is_client", message: "or is_supplier must be set" })

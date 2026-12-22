@@ -2,11 +2,12 @@ import type { Database, SqlJsStatic } from "sql.js"
 import { row } from "./query.ts"
 import { APPLICATION_ID, createSchema, SCHEMA_VERSION } from "./schema.ts"
 
-export type OpenProblem = "not_ours" | "old_app" | "newer_version"
+export type OpenProblem = "not_ours" | "old_app" | "older_version" | "newer_version"
 
 const messages: Record<OpenProblem, string> = {
   not_ours: "This file isn't an Open Invoice database.",
   old_app: "This file was made by an older Open Invoice, which this version can't read.",
+  older_version: "This file was made while this version was being built, and can't be read any more.",
   newer_version: "This file was made by a newer version of Open Invoice.",
 }
 
@@ -32,7 +33,8 @@ function problem(db: Database): OpenProblem | null {
   const version = Number(row(db, "PRAGMA user_version")?.user_version)
   if (applicationId === APPLICATION_ID) {
     if (version > SCHEMA_VERSION) return "newer_version"
-    return version === SCHEMA_VERSION ? null : "not_ours"
+    if (version < 1) return "not_ours"
+    return version === SCHEMA_VERSION ? null : "older_version"
   }
   const old = row(db, "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'invoices'")
   return old ? "old_app" : "not_ours"

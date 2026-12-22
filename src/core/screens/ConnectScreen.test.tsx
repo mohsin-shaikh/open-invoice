@@ -29,27 +29,14 @@ const button = (name: string | RegExp) => screen.getByRole("button", { name })
 const connected = (onConnect: ReturnType<typeof show>["onConnect"]) =>
   waitFor(() => expect(onConnect).toHaveBeenCalledOnce())
 
-test.each([
-  ["Services", ["quotes", "expenses", "time"]],
-  ["Shop", ["expenses", "stock"]],
-  ["Both", ["quotes", "expenses", "time", "stock"]],
-])("creating for %s turns its modules on", async (kind, modules) => {
+test("creating asks for nothing and leaves the business for setup", async () => {
   const { user, onConnect } = show()
-  await user.type(screen.getByRole("textbox", { name: "Business name" }), "  Acme ")
-  await user.click(screen.getByRole("radio", { name: new RegExp(`^${kind}`) }))
+  expect(screen.queryByRole("textbox")).toBeNull()
+  expect(screen.queryByRole("radio")).toBeNull()
   await user.click(button("Create database…"))
   await connected(onConnect)
-  expect(await stores[0].query(modulesQuery)).toEqual(modules)
-  expect((await stores[0].query(organizationQuery)).name).toBe("Acme")
-})
-
-test.each(["", "   "])("a business name of %j is asked for", async (name) => {
-  const { user, onConnect } = show()
-  if (name) await user.type(screen.getByRole("textbox", { name: "Business name" }), name)
-  await user.click(button("Create database…"))
-  expect(await screen.findByText("Enter your business name.")).toBeTruthy()
-  expect(onConnect).not.toHaveBeenCalled()
-  expect(disk.read("books")).toBeNull()
+  expect(await stores[0].query(modulesQuery)).toEqual([])
+  expect((await stores[0].query(organizationQuery)).name).toBe("")
 })
 
 async function remembered() {
@@ -127,7 +114,6 @@ test.each([
   await user.click(button("Open database…"))
   expect((await screen.findByRole("alert")).textContent).toContain(words)
   expect(screen.queryByRole("button", { name: "Try again" })).toBeNull()
-  await user.type(screen.getByRole("textbox", { name: "Business name" }), "Acme")
   await user.click(button("Create database…"))
   await connected(onConnect)
   expect(screen.queryByRole("alert")).toBeNull()
@@ -140,7 +126,6 @@ test.each([
 ])("a failure (%s) is explained and leaves the screen usable", async (error, words) => {
   const create = vi.fn(pickedFiles.create).mockRejectedValueOnce(error)
   const { user, onConnect } = show({ create })
-  await user.type(screen.getByRole("textbox", { name: "Business name" }), "Acme")
   await user.click(button("Create database…"))
   expect((await screen.findByRole("alert")).textContent).toContain(words)
   await user.click(button("Create database…"))

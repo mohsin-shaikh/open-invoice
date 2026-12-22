@@ -1,4 +1,5 @@
 import type { ReactNode } from "react"
+import { useHeadingFocus } from "./useHeadingFocus"
 
 export type RecordPageProps = {
   title: string
@@ -17,11 +18,14 @@ export function RecordPage({
   asideLabel = "Details",
   children,
 }: RecordPageProps) {
+  const heading = useHeadingFocus()
   return (
     <div className="nx-page">
       <div className="nx-head">
         <div className="nx-title">
-          <h1>{title}</h1>
+          <h1 ref={heading} tabIndex={-1}>
+          {title}
+        </h1>
           {status}
         </div>
         {actions && <div className="nx-head-actions">{actions}</div>}

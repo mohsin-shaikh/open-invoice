@@ -14,9 +14,11 @@ import type { Database, SqlValue } from "sql.js"
 import { insert, row, rows, transaction, update, type Row } from "../query.ts"
 import type { Area, Query } from "../store.ts"
 import {
+  addDays,
   check,
   find,
   groupBy,
+  isDate,
   omit,
   organizationId,
   record,
@@ -24,10 +26,23 @@ import {
   updateChanged,
   ValidationError,
   type Problem,
+  type ProblemInput,
 } from "./common.ts"
 import { getParty, type Address, type Contact, type Exemption } from "./parties.ts"
-import { getOrganization, type Organization } from "./settings.ts"
-import { getTaxGroup, type Jurisdiction, type TaxGroup } from "./taxes.ts"
+import {
+  formatNumber,
+  getOrganization,
+  getSetting,
+  type Organization,
+  type Settings,
+} from "./settings.ts"
+import {
+  exemptionsFor,
+  getTaxGroup,
+  suggestTaxGroup,
+  type Jurisdiction,
+  type TaxGroup,
+} from "./taxes.ts"
 
 export type LineKind = "item" | "shipping"
 
@@ -64,7 +79,8 @@ export type DocumentDraft = {
   lines: DraftLine[]
 }
 
-export type OrganizationSnapshot = Omit<Organization, "id" | "logo" | "default_currency">
+export type OrganizationSnapshot = Omit<Organization, "id" | "default_currency"> &
+  Pick<Settings, "accent_color" | "layout" | "paper_size">
 
 export type PartySnapshot = {
   name: string
@@ -146,7 +162,10 @@ export type DocumentRecord = Totals & {
   voided_at: string | null
 }
 
-/** A draft's totals, line amounts and taxes are worked out from the current rates as it's read. */
+/**
+ * A draft is read as issuing it now would leave it: totals and taxes from the current rates, both
+ * snapshots from the current records, and a blank line name or unit taken from its item.
+ */
 export type DocumentDetails = DocumentRecord & {
   party_name: string | null
   state: string
@@ -211,15 +230,9 @@ export function listDocuments(db: Database, filter: DocumentFilter = {}) {
 
 const text = (value: string | null | undefined) => value?.trim() || null
 
-function isDate(value: string) {
-  const time = Date.parse(`${value}T00:00:00Z`)
-  return /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(time) &&
-    new Date(time).toISOString().startsWith(value)
-}
-
 /** What is filled in but can't be read. Missing values are fine in a draft. */
 function malformed(draft: DocumentDraft) {
-  const problems: Problem[] = []
+  const problems: ProblemInput[] = []
   const attempt = (field: string, run: () => unknown) => {
     try {
       run()
@@ -382,48 +395,53 @@ function requireDocument(db: Database, id: string) {
   return found
 }
 
+/** The columns a draft would be stored with, and their totals. Refuses what can't be saved. */
+function prepare(db: Database, draft: DocumentDraft) {
+  check(malformed(draft))
+  const current = draft.id ? find(db, "documents", draft.id) : undefined
+  if (current && current.status !== "draft") {
+    throw new StatusError(current.status as DocumentStatus, "edited")
+  }
+  if (current && current.type !== draft.type) {
+    throw new ValidationError([{ field: "type", message: "can't change" }])
+  }
+  const header = {
+    party_id: draft.party_id || null,
+    source_document_id: draft.source_document_id || null,
+    issue_date: text(draft.issue_date),
+    due_date: text(draft.due_date),
+    expires_on: text(draft.expires_on),
+    currency: draft.currency ?? getOrganization(db).default_currency,
+    exchange_rate: text(draft.exchange_rate) ?? "1",
+    po_number: text(draft.po_number),
+    discount_type: draft.discount?.type ?? null,
+    discount_value: text(draft.discount?.value),
+    is_exempt: draft.is_exempt ?? false,
+    notes: draft.notes || null,
+    terms: draft.terms || null,
+  }
+  const lines = draft.lines.map((line, sort_order) => ({
+    id: line.id,
+    sort_order,
+    kind: line.kind ?? "item",
+    item_id: line.item_id || null,
+    name: line.name ?? "",
+    description: line.description || null,
+    quantity: text(line.quantity),
+    unit_label: line.unit_label || null,
+    unit_price: text(line.unit_price),
+    discount_type: line.discount?.type ?? null,
+    discount_value: text(line.discount?.value),
+    tax_group_id: line.tax_group_id || null,
+  }))
+  const { totals } = calculate(db, header, lines)
+  return { current, header, lines, totals }
+}
+
 /** Saves a new or existing draft and returns its id, writing only the rows that differ. */
 export function saveDraft(db: Database, draft: DocumentDraft, actor = "local") {
   return transaction(db, () => {
-    check(malformed(draft))
-    const current = draft.id ? find(db, "documents", draft.id) : undefined
-    if (current && current.status !== "draft") {
-      throw new StatusError(current.status as DocumentStatus, "edited")
-    }
-    if (current && current.type !== draft.type) {
-      throw new ValidationError([{ field: "type", message: "can't change" }])
-    }
-    const header = {
-      party_id: draft.party_id || null,
-      source_document_id: draft.source_document_id || null,
-      issue_date: text(draft.issue_date),
-      due_date: text(draft.due_date),
-      expires_on: text(draft.expires_on),
-      currency: draft.currency ?? getOrganization(db).default_currency,
-      exchange_rate: text(draft.exchange_rate) ?? "1",
-      po_number: text(draft.po_number),
-      discount_type: draft.discount?.type ?? null,
-      discount_value: text(draft.discount?.value),
-      is_exempt: draft.is_exempt ?? false,
-      notes: draft.notes || null,
-      terms: draft.terms || null,
-    }
-    const lines = draft.lines.map((line, sort_order) => ({
-      id: line.id,
-      sort_order,
-      kind: line.kind ?? "item",
-      item_id: line.item_id || null,
-      name: line.name ?? "",
-      description: line.description || null,
-      quantity: text(line.quantity),
-      unit_label: line.unit_label || null,
-      unit_price: text(line.unit_price),
-      discount_type: line.discount?.type ?? null,
-      discount_value: text(line.discount?.value),
-      tax_group_id: line.tax_group_id || null,
-    }))
-    const { totals } = calculate(db, header, lines)
-
+    const { current, header, lines, totals } = prepare(db, draft)
     const values = { ...header, ...columns(totals) }
     let id: string
     if (current) {
@@ -469,7 +487,7 @@ export function deleteDraft(db: Database, id: string, actor = "local") {
   })
 }
 
-function addEvent(db: Database, document: Row, type: string, data: object | null, actor: string) {
+export function addEvent(db: Database, document: Row, type: string, data: object | null, actor: string) {
   const event = {
     organization_id: organizationId(db),
     document_id: document.id,
@@ -482,8 +500,13 @@ function addEvent(db: Database, document: Row, type: string, data: object | null
 }
 
 function organizationSnapshot(db: Database): OrganizationSnapshot {
-  // The logo stays out: a data URL in every document, and again in its history, would swell the file.
-  return omit(getOrganization(db), "id", "logo", "default_currency")
+  // The logo is an ID, so the picture itself is stored once.
+  return {
+    ...omit(getOrganization(db), "id", "default_currency"),
+    accent_color: getSetting(db, "accent_color"),
+    layout: getSetting(db, "layout"),
+    paper_size: getSetting(db, "paper_size"),
+  }
 }
 
 function partySnapshot(db: Database, partyId: string, exempt: boolean, on: string): PartySnapshot {
@@ -510,73 +533,120 @@ function partySnapshot(db: Database, partyId: string, exempt: boolean, on: strin
   }
 }
 
-const formatNumber = (prefix: string, value: number, digits: number) =>
-  prefix + String(value).padStart(digits, "0")
+type StoredLine = Calculable & Row
+
+const headerOf = (document: Row) =>
+  ({ ...document, is_exempt: Boolean(document.is_exempt) }) as unknown as Header
+
+const itemOf = (db: Database, id: unknown) => (id ? find(db, "items", String(id)) : undefined)
+
+/** The line's own name and unit, else its item's. */
+function lineLabels(db: Database, line: Record<string, unknown>) {
+  const item = itemOf(db, line.item_id)
+  const own = String(line.name ?? "")
+  return {
+    name: own.trim() ? own : String(item?.name ?? ""),
+    unit_label: (line.unit_label ?? item?.unit_label ?? null) as string | null,
+  }
+}
+
+/** Everything that stops a draft being issued, and what is worth a second look. */
+function issueProblems(db: Database, document: Row) {
+  const lines = storedLines(db, String(document.id)) as unknown as StoredLine[]
+  const sequence = row(
+    db,
+    "SELECT * FROM number_sequences WHERE organization_id = ? AND document_type = ?",
+    [document.organization_id, document.type]
+  )
+
+  const problems: ProblemInput[] = []
+  const required = (field: string, value: unknown) => {
+    if (value == null || String(value).trim() === "") {
+      problems.push({ field, message: "is required" })
+    }
+  }
+  required("organization.name", getOrganization(db).name)
+  required("party_id", document.party_id)
+  required("issue_date", document.issue_date)
+  if (!lines.length) problems.push({ field: "lines", message: "needs at least one line" })
+  lines.forEach((line, i) => {
+    required(`lines[${i}].name`, lineLabels(db, line).name)
+    required(`lines[${i}].quantity`, line.quantity)
+    required(`lines[${i}].unit_price`, line.unit_price)
+    const group = line.tax_group_id ? getTaxGroup(db, line.tax_group_id) : null
+    if (group && !group.rates.length) {
+      problems.push({ field: `lines[${i}].tax_group_id`, message: "has no rates" })
+    }
+  })
+  let number = ""
+  if (!sequence) {
+    problems.push({ field: "number", message: "has no sequence for this type" })
+  } else {
+    number = formatNumber(
+      String(sequence.prefix),
+      Number(sequence.next_value),
+      Number(sequence.min_digits)
+    )
+    const taken = row(
+      db,
+      "SELECT 1 FROM documents WHERE organization_id = ? AND type = ? AND number = ?",
+      [document.organization_id, document.type, number]
+    )
+    if (taken) problems.push({ field: "number", message: `${number} is already used` })
+  }
+  try {
+    calculate(db, headerOf(document), lines)
+  } catch (error) {
+    if (!(error instanceof ValidationError)) throw error
+    for (const { field, message } of error.problems) {
+      problems.push({ field: field.replace("unitPrice", "unit_price"), message })
+    }
+  }
+
+  const issued = document.issue_date ? String(document.issue_date) : ""
+  if (document.due_date && issued && String(document.due_date) < issued) {
+    problems.push({ field: "due_date", message: "is before the issue date", level: "warning" })
+  }
+  const party = document.is_exempt ? getParty(db, String(document.party_id)) : null
+  if (
+    party &&
+    !exemptionsFor(party).some(
+      (e) => e.certificate_number?.trim() && (!e.expires_on || e.expires_on >= issued)
+    )
+  ) {
+    const message = "the client's exemption certificate is missing or expired"
+    problems.push({ field: "is_exempt", message, level: "warning" })
+  }
+  return { problems, lines, sequence, number }
+}
+
+function requireIssuable(db: Database, id: string) {
+  const document = requireDocument(db, id)
+  const status = document.status as DocumentStatus
+  if (!canTransition(document.type as DocumentType, status, "issued")) {
+    throw new StatusError(status, "issued")
+  }
+  return document
+}
+
+export function checkIssue(db: Database, id: string): Problem[] {
+  const { problems } = issueProblems(db, requireIssuable(db, id))
+  return problems.map((problem) => ({ level: "error", ...problem }))
+}
 
 /** Fixes a draft as it stands, under today's tax rates, and gives it the next number. */
 export function issueDocument(db: Database, id: string, actor = "local") {
   return transaction(db, () => {
-    const document = requireDocument(db, id)
-    const status = document.status as DocumentStatus
-    if (!canTransition(document.type as DocumentType, status, "issued")) {
-      throw new StatusError(status, "issued")
-    }
-    const lines = storedLines(db, id) as unknown as (Calculable & Row)[]
-    const sequence = row(
-      db,
-      "SELECT * FROM number_sequences WHERE organization_id = ? AND document_type = ?",
-      [document.organization_id, document.type]
-    )
+    const document = requireIssuable(db, id)
+    const { problems, lines, sequence, number } = issueProblems(db, document)
+    check(problems.filter((problem) => problem.level !== "warning"))
 
-    const problems: Problem[] = []
-    const required = (field: string, value: unknown) => {
-      if (value == null || value === "") problems.push({ field, message: "is required" })
-    }
-    required("party_id", document.party_id)
-    required("issue_date", document.issue_date)
-    if (!lines.length) problems.push({ field: "lines", message: "needs at least one line" })
-    lines.forEach((line, i) => {
-      required(`lines[${i}].quantity`, line.quantity)
-      required(`lines[${i}].unit_price`, line.unit_price)
-      const group = line.tax_group_id ? getTaxGroup(db, line.tax_group_id) : null
-      if (group && !group.rates.length) {
-        problems.push({ field: `lines[${i}].tax_group_id`, message: "has no rates" })
-      }
-    })
-    let number = ""
-    if (!sequence) {
-      problems.push({ field: "number", message: "has no sequence for this type" })
-    } else {
-      number = formatNumber(
-        String(sequence.prefix),
-        Number(sequence.next_value),
-        Number(sequence.min_digits)
-      )
-      const taken = row(
-        db,
-        "SELECT 1 FROM documents WHERE organization_id = ? AND type = ? AND number = ?",
-        [document.organization_id, document.type, number]
-      )
-      if (taken) problems.push({ field: "number", message: `${number} is already used` })
-    }
-    check(problems)
-
-    const header = { ...document, is_exempt: Boolean(document.is_exempt) } as unknown as Header
+    const header = headerOf(document)
     const { totals, groups } = calculate(db, header, lines)
     calculatedLines(totals, lines, groups).forEach(({ amounts, taxes }, i) => {
       const line = lines[i]
-      const item = line.item_id ? find(db, "items", String(line.item_id)) : undefined
-      updateChanged(
-        db,
-        "document_lines",
-        line,
-        {
-          ...amounts,
-          name: String(line.name) || String(item?.name ?? ""),
-          unit_label: line.unit_label ?? item?.unit_label,
-        },
-        actor
-      )
+      const values = { ...amounts, ...lineLabels(db, line) }
+      updateChanged(db, "document_lines", line, values, actor)
       deleteLineTaxes(db, line.id)
       for (const tax of taxes) {
         const fields = { organization_id: document.organization_id, document_line_id: line.id }
@@ -623,6 +693,14 @@ function move(
     const document = requireDocument(db, id)
     const from = document.status as DocumentStatus
     if (!canTransition(document.type as DocumentType, from, to)) throw new StatusError(from, event)
+    if (to === "void") {
+      const paid = row(db, "SELECT paid, credited FROM document_balances WHERE document_id = ?", [id])!
+      check(
+        (["paid", "credited"] as const)
+          .filter((field) => paid[field] !== 0)
+          .map((field) => ({ field, message: "must be nothing before the document is voided" }))
+      )
+    }
     update(db, "documents", id, { status: to, [timestamp]: new Date().toISOString() }, actor)
     addEvent(db, document, event, null, actor)
   })
@@ -679,16 +757,199 @@ export function getDocument(db: Database, id: string): DocumentDetails | null {
 
   if (document.status !== "draft") return { ...document, ...view, lines }
 
+  const read = readDraft(db, document, lines)
+  return { ...read, ...view, balance: read.total - view.paid - view.credited }
+}
+
+/** A draft as issuing it now would leave it. */
+function readDraft(db: Database, document: DocumentRecord, lines: DocumentLine[]) {
   const { totals, groups } = calculate(db, document, lines)
   const calculated = calculatedLines(totals, lines, groups)
+  const { party_id, is_exempt, issue_date } = document
+  const known = party_id && find(db, "parties", party_id)
   return {
     ...document,
     ...columns(totals),
-    ...view,
-    balance: totals.total - view.paid - view.credited,
-    lines: lines.map((line, i) => ({ ...line, ...calculated[i].amounts, taxes: calculated[i].taxes })),
+    organization_snapshot: organizationSnapshot(db),
+    party_snapshot: known ? partySnapshot(db, party_id, is_exempt, issue_date ?? "") : null,
+    lines: lines.map((line, i) => ({
+      ...line,
+      ...lineLabels(db, line),
+      ...calculated[i].amounts,
+      taxes: calculated[i].taxes,
+    })),
   }
 }
+
+/** What `getDocument` would give if the draft were saved now, without saving it. */
+export function previewDraft(db: Database, draft: DocumentDraft): DocumentDetails {
+  const { header, lines } = prepare(db, draft)
+  const unset = { issued_at: null, accepted_at: null, declined_at: null, closed_at: null }
+  const document: DocumentRecord = {
+    id: draft.id ?? "",
+    type: draft.type,
+    status: "draft",
+    number: null,
+    ...(header as Omit<typeof header, "discount_type"> & { discount_type: Discount["type"] | null }),
+    organization_snapshot: null,
+    party_snapshot: null,
+    subtotal: 0,
+    discount_total: 0,
+    shipping_total: 0,
+    taxable_total: 0,
+    exempt_total: 0,
+    nontaxable_total: 0,
+    tax_total: 0,
+    total: 0,
+    ...unset,
+    voided_at: null,
+  }
+  const stored = lines.map((line) => ({
+    ...line,
+    tax_name: null,
+    amount: 0,
+    discount_amount: 0,
+    document_discount_amount: 0,
+    net_amount: 0,
+    tax_amount: 0,
+    taxes: [],
+  }))
+  const read = readDraft(db, document, stored as DocumentLine[])
+  const party = header.party_id ? find(db, "parties", header.party_id) : undefined
+  const party_name = party ? String(party.name) : null
+  return { ...read, party_name, state: "draft", paid: 0, credited: 0, balance: read.total }
+}
+
+/** For editing: the draft that saves as these details. */
+export function draftOf(details: DocumentDetails): DocumentDraft {
+  const discount = (type: Discount["type"] | null, value: string | null): Discount | null =>
+    type ? { type, value: value ?? "" } : null
+  return {
+    id: details.id || undefined,
+    type: details.type,
+    party_id: details.party_id,
+    source_document_id: details.source_document_id,
+    issue_date: details.issue_date,
+    due_date: details.due_date,
+    expires_on: details.expires_on,
+    currency: details.currency,
+    exchange_rate: details.exchange_rate,
+    po_number: details.po_number,
+    discount: discount(details.discount_type, details.discount_value),
+    is_exempt: details.is_exempt,
+    notes: details.notes,
+    terms: details.terms,
+    lines: details.lines.map((line) => ({
+      id: line.id,
+      kind: line.kind,
+      item_id: line.item_id,
+      name: line.name,
+      description: line.description,
+      quantity: line.quantity,
+      unit_label: line.unit_label,
+      unit_price: line.unit_price,
+      discount: discount(line.discount_type, line.discount_value),
+      tax_group_id: line.tax_group_id,
+    })),
+  }
+}
+
+const termsDays = (db: Database, partyId: string | null) =>
+  (partyId ? (find(db, "parties", partyId)?.terms_days as number | null | undefined) : null) ??
+  getSetting(db, "terms_days")
+
+/** A new invoice with one empty line and the client's defaults. Not saved. */
+export function newInvoice(
+  db: Database,
+  { party_id = null, today }: { party_id?: string | null; today: string }
+): DocumentDraft {
+  const party = party_id ? getParty(db, party_id) : null
+  return {
+    type: "invoice",
+    party_id: party?.id ?? null,
+    issue_date: today,
+    due_date: addDays(today, termsDays(db, party?.id ?? null)),
+    currency: party?.currency || getOrganization(db).default_currency,
+    is_exempt: party ? exemptionsFor(party).length > 0 : false,
+    notes: getSetting(db, "notes") || null,
+    terms: getSetting(db, "terms") || null,
+    lines: [
+      {
+        id: crypto.randomUUID(),
+        kind: "item",
+        name: "",
+        quantity: "1",
+        unit_price: null,
+        tax_group_id: party ? (suggestTaxGroup(db, party.id)?.id ?? null) : null,
+      },
+    ],
+  }
+}
+
+const newLines = (lines: DraftLine[]) => lines.map((line) => ({ ...line, id: crypto.randomUUID() }))
+
+/** A new draft like this document, dated today. */
+export function copyDocument(db: Database, id: string, today: string, actor = "local") {
+  const source = getDocument(db, id)
+  if (!source) throw new Error(`No document ${id}`)
+  const draft = draftOf(source)
+  const due = source.type === "invoice" || source.due_date
+  const validFor =
+    source.expires_on && source.issue_date
+      ? (Date.parse(source.expires_on) - Date.parse(source.issue_date)) / 86_400_000
+      : null
+  return saveDraft(
+    db,
+    {
+      ...draft,
+      id: undefined,
+      source_document_id: null,
+      issue_date: today,
+      due_date: due ? addDays(today, termsDays(db, source.party_id)) : null,
+      expires_on: validFor === null ? null : addDays(today, validFor),
+      lines: newLines(draft.lines),
+    },
+    actor
+  )
+}
+
+/** Brings back a deleted draft under new IDs. */
+export function restoreDraft(db: Database, draft: DocumentDraft, actor = "local") {
+  const source = draft.source_document_id
+  return saveDraft(
+    db,
+    {
+      ...draft,
+      id: undefined,
+      source_document_id: source && find(db, "documents", source) ? source : null,
+      lines: newLines(draft.lines),
+    },
+    actor
+  )
+}
+
+export type DocumentEvent = {
+  id: string
+  type: string
+  actor: string
+  data: Record<string, unknown> | null
+  created_at: string
+}
+
+export const documentEventsQuery = (id: string): Query<DocumentEvent[]> => ({
+  key: `events:${id}`,
+  areas: ["events"],
+  read: (db) =>
+    rows<Row>(
+      db,
+      `SELECT id, type, actor, data, created_at FROM events WHERE document_id = ?
+       ORDER BY created_at, id`,
+      [id]
+    ).map((event) => ({
+      ...(event as unknown as DocumentEvent),
+      data: event.data ? JSON.parse(String(event.data)) : null,
+    })),
+})
 
 // A state can turn on payments, receipts (stock and whether an item is tracked) and today's date.
 const READS: Area[] = ["documents", "parties", "payments", "stock", "items"]
@@ -702,7 +963,7 @@ export const documentsQuery = (filter: DocumentFilter = {}): Query<DocumentListI
 
 export const documentQuery = (id: string): Query<DocumentDetails | null> => ({
   key: `document:${id}`,
-  areas: [...READS, "taxes"],
+  areas: [...READS, "taxes", "settings"],
   daily: true,
   read: (db) => getDocument(db, id),
 })

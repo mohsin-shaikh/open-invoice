@@ -1,10 +1,9 @@
 import { screen } from "@testing-library/react"
 import { expect, test } from "vitest"
 import { renderAt } from "../test-utils"
-import { HomePage, ModuleOffPage, NotFoundPage, ReportsPage } from "./pages"
+import { ModuleOffPage, NotFoundPage, ReportsPage } from "./pages"
 
 test.each([
-  ["Home", <HomePage key="p" />],
   ["Reports", <ReportsPage key="p" />],
   ["Page not found", <NotFoundPage key="p" />],
   ["Time is off", <ModuleOffPage name="Time" key="p" />],
@@ -15,7 +14,7 @@ test.each([
 
 test.each([
   ["Go to Home", <NotFoundPage key="p" />, "/next"],
-  ["Go to Settings", <ModuleOffPage name="Time" key="p" />, "/next/settings"],
+  ["Go to Settings", <ModuleOffPage name="Time" key="p" />, "/next/settings/modules"],
 ])("%s leads there", async (name, page, path) => {
   const { user, router } = renderAt(page, "/next/nowhere")
   await user.click(screen.getByRole("link", { name }))

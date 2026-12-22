@@ -1,7 +1,7 @@
 import type { Database } from "sql.js"
 import { columnNames, now, recordTables, rows } from "./query.ts"
 
-const appendOnly = ["payments", "payment_allocations", "stock_movements", "events"]
+const appendOnly = ["payments", "payment_allocations", "stock_movements", "events", "images"]
 
 // The only columns that may change once a document isn't a draft. Every other column, new ones too, is frozen.
 const changeable = [

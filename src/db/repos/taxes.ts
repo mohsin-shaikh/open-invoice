@@ -1,8 +1,9 @@
 import { MoneyError, parseDecimal } from "@open-invoice/shared"
 import type { Database } from "sql.js"
-import { rows } from "../query.ts"
+import { row, rows } from "../query.ts"
 import type { Query } from "../store.ts"
-import { check, find, record, setArchived, syncChildren, upsert, type Problem } from "./common.ts"
+import { check, find, record, setArchived, syncChildren, upsert, type ProblemInput } from "./common.ts"
+import { getParty, type PartyDetails } from "./parties.ts"
 
 export type Jurisdiction = "state" | "county" | "city" | "other"
 
@@ -58,7 +59,7 @@ export const listTaxGroups = (db: Database, filter: TaxFilter = {}): TaxGroup[] 
 
 export function saveTaxRate(db: Database, input: TaxRateInput, actor = "local") {
   const current = input.id ? find(db, "tax_rates", input.id) : undefined
-  const problems: Problem[] = []
+  const problems: ProblemInput[] = []
   if (!String(input.name ?? current?.name ?? "").trim()) {
     problems.push({ field: "name", message: "is required" })
   }
@@ -75,7 +76,7 @@ export function saveTaxRate(db: Database, input: TaxRateInput, actor = "local") 
 export function saveTaxGroup(db: Database, input: TaxGroupInput, actor = "local") {
   const { rate_ids, ...fields } = input
   const current = input.id ? find(db, "tax_groups", input.id) : undefined
-  const problems: Problem[] = []
+  const problems: ProblemInput[] = []
   if (!String(input.name ?? current?.name ?? "").trim()) {
     problems.push({ field: "name", message: "is required" })
   }
@@ -98,6 +99,56 @@ export const archiveTaxRate = (db: Database, id: string, actor = "local", archiv
 
 export const archiveTaxGroup = (db: Database, id: string, actor = "local", archived = true) =>
   setArchived(db, "tax_groups", id, archived, actor)
+
+/** Where the client's goods go: the shipping address, else the billing one. */
+export const shipTo = (party: PartyDetails) =>
+  party.addresses.find((a) => a.kind === "shipping") ??
+  party.addresses.find((a) => a.kind === "billing")
+
+/** The client's exemptions for where they're shipped to; all of them if that state isn't known. */
+export function exemptionsFor(party: PartyDetails) {
+  const state = shipTo(party)?.state?.trim().toUpperCase()
+  return state
+    ? party.exemptions.filter((e) => e.state.trim().toUpperCase() === state)
+    : party.exemptions
+}
+
+const activeGroup = (db: Database, id: string | null) => {
+  const group = id ? getTaxGroup(db, id) : null
+  return group && !group.archived_at ? group : null
+}
+
+/** The tax on the last invoice issued to the same ship-to state, city and ZIP code. */
+function taxLastUsedAt(db: Database, state: string, city: string, postalCode: string) {
+  const at = (field: string) =>
+    `lower(trim(coalesce(CASE WHEN json_type(d.party_snapshot, '$.shipping_address') = 'object'
+       THEN json_extract(d.party_snapshot, '$.shipping_address.${field}')
+       ELSE json_extract(d.party_snapshot, '$.billing_address.${field}') END, '')))`
+  const found = row(
+    db,
+    `SELECT (SELECT l.tax_group_id FROM document_lines l
+             WHERE l.document_id = d.id AND l.tax_group_id IS NOT NULL
+             ORDER BY l.sort_order, l.id LIMIT 1) AS tax_group_id
+     FROM documents d
+     WHERE d.type = 'invoice' AND d.status = 'issued' AND d.is_exempt = 0
+       AND ${at("state")} = lower(?) AND ${at("city")} = lower(?) AND ${at("postal_code")} = lower(?)
+     ORDER BY d.issued_at DESC, d.number DESC LIMIT 1`,
+    [state, city, postalCode]
+  )
+  return (found?.tax_group_id as string | null | undefined) ?? null
+}
+
+export function suggestTaxGroup(db: Database, party_id: string): TaxGroup | null {
+  const party = getParty(db, party_id)
+  if (!party || exemptionsFor(party).length) return null
+  const preferred = activeGroup(db, party.default_tax_group_id)
+  if (preferred) return preferred
+  const address = shipTo(party)
+  const state = address?.state?.trim()
+  if (!state) return null
+  const city = address!.city?.trim() ?? ""
+  return activeGroup(db, taxLastUsedAt(db, state, city, address!.postal_code?.trim() ?? ""))
+}
 
 export const taxRatesQuery = (filter: TaxFilter = {}): Query<TaxRate[]> => ({
   key: `taxRates:${Boolean(filter.includeArchived)}`,

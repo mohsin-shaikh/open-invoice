@@ -18,7 +18,9 @@ const { createDatabase, exportDatabase, openDatabase } = await import("../src/db
 const { row, rows, transaction } = await import("../src/db/query.ts")
 const documents = await import("../src/db/repos/documents.ts")
 const { saveItem } = await import("../src/db/repos/items.ts")
+const { getHome } = await import("../src/db/repos/home.ts")
 const { saveParty } = await import("../src/db/repos/parties.ts")
+const { recordPayment } = await import("../src/db/repos/payments.ts")
 const { seed } = await import("../src/db/repos/settings.ts")
 const { saveTaxGroup, saveTaxRate } = await import("../src/db/repos/taxes.ts")
 
@@ -175,4 +177,14 @@ time(
 )
 let next = 0
 time("issue one", () => documents.issueDocument(db, drafts[next++].id), 20)
+// Most invoices paid and some in part, as a real year would be, so home has balances to add up.
+const sent = documents.listDocuments(db, { status: "issued" })
+transaction(db, () => {
+  sent.forEach(({ id, total }, i) => {
+    if (i % 3 === 0) return
+    const amount = i % 3 === 1 ? total : Math.ceil(total / 2)
+    recordPayment(db, { document_id: id, amount, paid_on: "2026-12-01", method: "Check" })
+  })
+})
+time("home", () => getHome(db, "2026-12-22"), 5)
 console.log(`\ntotal ${((performance.now() - started) / 1000).toFixed(1)} s`)

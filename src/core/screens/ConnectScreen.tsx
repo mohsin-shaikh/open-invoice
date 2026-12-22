@@ -1,12 +1,8 @@
 import { Button } from "@ui-sdk/react/button"
-import { Field, FieldError, FieldLabel } from "@ui-sdk/react/field"
-import { Input } from "@ui-sdk/react/input"
-import { Radio, RadioGroup, RadioIndicator } from "@ui-sdk/react/radio"
 import { useEffect, useState, type ReactNode } from "react"
 import { DatabaseLockedError, type Books } from "../../db/connect"
 import { DatabaseOpenError, type OpenProblem } from "../../db/open"
 import type { Store } from "../../db/store"
-import { presets, type Preset } from "../modules"
 
 type RememberedFile = NonNullable<Awaited<ReturnType<Books["remembered"]>>>
 
@@ -21,6 +17,11 @@ const refused: Record<OpenProblem, Problem> = {
   not_ours: {
     title: "This isn't an Open Invoice database",
     message: "The file hasn't been changed. Choose another one, or create a new database.",
+  },
+  older_version: {
+    title: "This file is from an earlier test version",
+    message:
+      "The format changed while this version was being built, so it can't be read any more. The file hasn't been changed. Create a new database to go on.",
   },
   newer_version: {
     title: "This file is from a newer version",
@@ -51,12 +52,6 @@ function explain(error: unknown, retry: () => void): Problem {
   }
 }
 
-const kinds: { value: Preset; label: string; detail: string }[] = [
-  { value: "services", label: "Services", detail: "Quotes, expenses and time" },
-  { value: "shop", label: "Shop", detail: "Expenses and stock" },
-  { value: "both", label: "Both", detail: "Quotes, expenses, time and stock" },
-]
-
 type ConnectScreenProps = {
   books: Books
   reopenOnLoad: boolean
@@ -67,8 +62,6 @@ export function ConnectScreen({ books, reopenOnLoad, onConnect }: ConnectScreenP
   const [remembered, setRemembered] = useState<RememberedFile | null>(null)
   const [problem, setProblem] = useState<Problem | null>(null)
   const [busy, setBusy] = useState(false)
-  const [name, setName] = useState("")
-  const [preset, setPreset] = useState<Preset>("services")
 
   const run = async (connect: () => Promise<Store | null>, live = () => true) => {
     setBusy(true)
@@ -149,43 +142,14 @@ export function ConnectScreen({ books, reopenOnLoad, onConnect }: ConnectScreenP
           </Button>
         </div>
       </section>
-      <form
-        className="nx-section"
-        aria-labelledby="nx-new"
-        onSubmit={(event) => {
-          event.preventDefault()
-          const setup = { name: name.trim(), modules: [...presets[preset]] }
-          void run(() => books.create(setup))
-        }}
-      >
+      <section className="nx-section" aria-labelledby="nx-new">
         <h2 id="nx-new">Start a new one</h2>
-        <Field name="business">
-          <FieldLabel>Business name</FieldLabel>
-          <Input required pattern=".*\S.*" value={name} onValueChange={setName} />
-          <FieldError match="valueMissing">Enter your business name.</FieldError>
-          <FieldError match="patternMismatch">Enter your business name.</FieldError>
-        </Field>
-        <Field name="kind">
-          <FieldLabel>Kind of business</FieldLabel>
-          <RadioGroup value={preset} onValueChange={(value) => setPreset(value as Preset)}>
-            {kinds.map((kind) => (
-              <label data-slot="label" className="nx-choice" key={kind.value}>
-                <Radio value={kind.value}>
-                  <RadioIndicator />
-                </Radio>
-                <span>
-                  {kind.label} <span className="nx-muted">{kind.detail}</span>
-                </span>
-              </label>
-            ))}
-          </RadioGroup>
-        </Field>
         <div>
-          <Button type="submit" disabled={busy}>
+          <Button disabled={busy} onClick={() => void run(() => books.create())}>
             Create database…
           </Button>
         </div>
-      </form>
+      </section>
     </Frame>
   )
 }

@@ -16,11 +16,12 @@ const links = () =>
 const heading = (name: string) => screen.findByRole("heading", { level: 1, name })
 
 test("a module switch updates the nav at once and survives a close and reopen", async () => {
-  const { user } = renderNext()
-  await createDatabase(user, "Shop")
+  const { user, router } = renderNext()
+  await createDatabase(user, "Shop", router)
   expect(links()).toEqual(["Home", "Invoices", "Clients", "Items", "Expenses", "Stock", "Reports", "Settings"])
 
   await user.click(screen.getByRole("link", { name: "Settings" }))
+  await user.click(await screen.findByRole("link", { name: "Modules" }))
   await user.click(await screen.findByRole("switch", { name: "Stock" }))
   await waitFor(() => expect(links()).not.toContain("Stock"))
   await user.click(screen.getByRole("switch", { name: "Quotes" }))
@@ -35,10 +36,10 @@ test("a module switch updates the nav at once and survives a close and reopen", 
 
 test("a page whose module is off says so and links to Settings", async () => {
   const { user, router } = renderNext("/next/time")
-  await createDatabase(user, "Shop")
+  await createDatabase(user, "Shop", router)
   await heading("Time is off")
   await user.click(screen.getByRole("link", { name: "Go to Settings" }))
-  expect(router.state.location.pathname).toBe("/next/settings")
+  expect(router.state.location.pathname).toBe("/next/settings/modules")
   await user.click(await screen.findByRole("switch", { name: "Time" }))
   await waitFor(() => expect(links()).toContain("Time"))
   await user.click(screen.getByRole("link", { name: "Time" }))
@@ -50,15 +51,15 @@ test.each([
   ["/next/reports", "Reports"],
   ["/next/nothing/here", "Page not found"],
 ])("%s shows %s", async (path, title) => {
-  const { user } = renderNext(path)
-  await createDatabase(user)
+  const { user, router } = renderNext(path)
+  await createDatabase(user, "Services", router)
   await heading(title)
 })
 
 test("lists show what the repositories saved", async () => {
   let store!: Store
-  const { user } = renderNext("/next/clients", { onStore: (next) => next && (store = next) })
-  await createDatabase(user)
+  const { user, router } = renderNext("/next/clients", { onStore: (next) => next && (store = next) })
+  await createDatabase(user, "Services", router)
   await screen.findByRole("heading", { name: "No clients yet" })
   await act(() => store.write((db) => saveParty(db, { name: "Globex", is_client: true })))
   expect(await screen.findByRole("cell", { name: "Globex" })).toBeTruthy()
@@ -66,8 +67,8 @@ test("lists show what the repositories saved", async () => {
 
 test("a failed save shows in the footer, keeps the file open, and can be retried", async () => {
   vi.spyOn(console, "error").mockImplementation(() => {})
-  const { user } = renderNext("/next/settings")
-  await createDatabase(user)
+  const { user, router } = renderNext("/next/settings/modules")
+  await createDatabase(user, "Services", router)
   const file = (await (await import("../storage/dbFile")).openFile("books"))!
   const write = vi.spyOn(file, "write").mockRejectedValue(new Error("disk full"))
 
@@ -90,8 +91,8 @@ test("a failed save shows in the footer, keeps the file open, and can be retried
 test("a failed save raises one toast, however often it fails again, and retries from it", async () => {
   vi.spyOn(console, "error").mockImplementation(() => {})
   let store!: Store
-  const { user } = renderNext("/next", { onStore: (next) => next && (store = next) })
-  await createDatabase(user)
+  const { user, router } = renderNext("/next", { onStore: (next) => next && (store = next) })
+  await createDatabase(user, "Services", router)
   await act(() => store.flush())
   const file = (await (await import("../storage/dbFile")).openFile("books"))!
   const write = vi.spyOn(file, "write").mockRejectedValue(new Error("disk full"))
@@ -127,7 +128,7 @@ async function command(user: ReturnType<typeof renderNext>["user"], name: string
 
 test("commands go to each visible page and close the file", async () => {
   const { user, router } = renderNext()
-  await createDatabase(user)
+  await createDatabase(user, "Services", router)
   await waitFor(() => expect(links()).toContain("Time"))
   for (const [name, path] of [
     ["Invoices", "/next/invoices"],
@@ -160,8 +161,8 @@ test("one broken page leaves the shell usable", async () => {
     nav: [{ id: "stock", label: "Stock", path: "stock" }],
     routes: [{ path: "stock", element: <Broken /> }],
   }
-  const { user } = renderNext("/next/stock", { modules: [broken] })
-  await createDatabase(user, "Shop")
+  const { user, router } = renderNext("/next/stock", { modules: [broken] })
+  await createDatabase(user, "Shop", router)
   await heading("This page hit a problem")
   await user.click(screen.getByRole("link", { name: "Reports" }))
   await heading("Reports")
@@ -169,8 +170,8 @@ test("one broken page leaves the shell usable", async () => {
 
 test("coming back to the route finds the file still open", async () => {
   const first = renderNext()
-  await createDatabase(first.user)
+  await createDatabase(first.user, "Services", first.router)
   first.unmount()
   renderNext("/next", { books: first.books })
-  expect(screen.getByRole("navigation", { name: "Main" })).toBeTruthy()
+  expect(await screen.findByRole("navigation", { name: "Main" })).toBeTruthy()
 })

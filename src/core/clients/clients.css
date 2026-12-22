@@ -1,0 +1,62 @@
+.nx-client {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 1.5rem;
+}
+
+.nx-client section {
+  display: grid;
+  gap: 0.5rem;
+  align-content: start;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.nx-client-wide {
+  grid-column: 1 / -1;
+}
+
+.nx-facts,
+.nx-facts dd,
+.nx-people,
+.nx-owed {
+  margin: 0;
+  padding: 0;
+}
+
+.nx-facts {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.nx-facts dt {
+  color: var(--ui-muted-foreground);
+  font-size: 0.8125rem;
+}
+
+.nx-notes {
+  white-space: pre-wrap;
+}
+
+.nx-client address {
+  font-style: normal;
+}
+
+.nx-people,
+.nx-owed {
+  display: grid;
+  gap: 0.5rem;
+  list-style: none;
+}
+
+.nx-owed {
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+
+/* Only in columns: on a phone it sits in the row's text. */
+@media (min-width: 48.01rem) {
+  .nx-table .nx-client-total {
+    text-align: end;
+  }
+}

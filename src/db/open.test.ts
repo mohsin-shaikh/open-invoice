@@ -1,7 +1,7 @@
 import { expect, test } from "vitest"
 import { createDatabase, DatabaseOpenError, exportDatabase, openDatabase } from "./open.ts"
 import { row } from "./query.ts"
-import { APPLICATION_ID } from "./schema.ts"
+import { APPLICATION_ID, SCHEMA_VERSION } from "./schema.ts"
 import { add, loadSql, newDatabase } from "./testing.ts"
 
 test("foreign keys stay on through create, export and open", async () => {
@@ -26,7 +26,9 @@ test("refuses files it shouldn't touch", async () => {
     return db.export()
   }
   const newer = createDatabase(SQL)
-  newer.exec("PRAGMA user_version = 2")
+  newer.exec(`PRAGMA user_version = ${SCHEMA_VERSION + 1}`)
+  const older = createDatabase(SQL)
+  older.exec(`PRAGMA user_version = ${SCHEMA_VERSION - 1}`)
 
   const cases: [Uint8Array, string][] = [
     [file("CREATE TABLE notes (id TEXT)"), "not_ours"],
@@ -35,6 +37,7 @@ test("refuses files it shouldn't touch", async () => {
     [new TextEncoder().encode("not a database ".repeat(100)), "not_ours"],
     [file("CREATE TABLE invoices (id TEXT)"), "old_app"],
     [newer.export(), "newer_version"],
+    [older.export(), "older_version"],
     [file(`PRAGMA application_id = ${APPLICATION_ID}`), "not_ours"],
   ]
   for (const [bytes, reason] of cases) {

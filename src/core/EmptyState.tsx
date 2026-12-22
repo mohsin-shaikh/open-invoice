@@ -1,4 +1,5 @@
 import type { ReactNode } from "react"
+import { useHeadingFocus } from "./useHeadingFocus"
 
 export type EmptyStateProps = {
   title: string
@@ -7,10 +8,17 @@ export type EmptyStateProps = {
   heading?: "h1" | "h2"
 }
 
-export function EmptyState({ title, description, action, heading: Heading = "h2" }: EmptyStateProps) {
+export function EmptyState({ title, description, action, heading = "h2" }: EmptyStateProps) {
+  const ref = useHeadingFocus()
   return (
     <div className="nx-empty">
-      <Heading>{title}</Heading>
+      {heading === "h1" ? (
+        <h1 ref={ref} tabIndex={-1}>
+          {title}
+        </h1>
+      ) : (
+        <h2>{title}</h2>
+      )}
       {description && <p>{description}</p>}
       {action}
     </div>
