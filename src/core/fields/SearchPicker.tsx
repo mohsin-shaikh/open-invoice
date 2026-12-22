@@ -9,7 +9,7 @@ import {
   ComboboxList,
   ComboboxTrigger,
 } from "@ui-sdk/react/combobox"
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { Labelled, type LabelledProps } from "./Labelled"
 
 export type PickerOption = { value: string; label: string; detail?: string }
@@ -59,17 +59,38 @@ export function SearchPicker({
 }: SearchPickerProps) {
   const [query, setQuery] = useState("")
   const [open, setOpen] = useState(false)
+  const [pending, setPending] = useState<string | null>(null)
+  const [byAgent, setByAgent] = useState(false)
   const selected = options.find((option) => option.value === value)
   const matches = search(options, query)
+  const typed = query.trim()
+  const exact = options.some((option) => option.label.toLowerCase() === typed.toLowerCase())
+  // An agent can only choose an option, so a name it searches for is one. A person gets "Create …".
+  const creating = Boolean(byAgent && onCreate && typed && !exact)
   const shown = matches.slice(0, LIMIT)
   if (!query && selected && !shown.includes(selected)) shown.unshift(selected)
+  if (creating) shown.push({ value: typed, label: typed })
+  if (pending && !shown.some((option) => option.value === pending)) shown.push({ value: pending, label: pending })
+  useEffect(() => {
+    if (selected) setPending(null)
+  }, [selected])
 
   return (
     <Labelled {...field}>
       <Combobox
-        value={selected?.value ?? null}
-        onValueChange={(next) => onValueChange(typeof next === "string" ? next : null)}
-        itemToLabel={(item) => options.find((option) => option.value === item)?.label ?? ""}
+        value={selected?.value ?? pending}
+        onValueChange={(next) => {
+          if (typeof next === "string" && creating && next === typed && !options.some((option) => option.value === next)) {
+            setPending(typed)
+            void Promise.resolve(onCreate?.(typed)).finally(() => setPending(null))
+            return
+          }
+          onValueChange(typeof next === "string" ? next : null)
+        }}
+        itemToLabel={(item) =>
+          options.find((option) => option.value === item)?.label ??
+          (item === pending || (creating && item === typed) ? (pending ?? typed) : "")
+        }
         filter={false}
         autoHighlight
         disabled={disabled}
@@ -78,9 +99,13 @@ export function SearchPicker({
           setOpen(next)
           if (!next) setQuery("")
         }}
-        onQueryChange={(next, details) =>
-          setQuery(details.reason === "input-change" ? next : "")
-        }
+        onQueryChange={(next, { reason }) => {
+          // The chosen option's label is written here too, which mustn't filter the list. When the value
+          // changes from outside that's also "imperative", but the list is closed; an agent opens it first.
+          const agent = reason === "imperative" && open
+          setQuery(reason === "input-change" || agent ? next : "")
+          setByAgent(agent)
+        }}
       >
         <div className="nx-picker">
           <ComboboxInput id={id} placeholder={placeholder} />

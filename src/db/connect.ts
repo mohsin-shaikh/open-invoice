@@ -7,6 +7,7 @@ import {
   type DbFile,
   type RememberedFile,
 } from "../storage/dbFile.ts"
+import { canUseOpfs, opfsBooks } from "../storage/opfsFile.ts"
 import { loadSql } from "../storage/sqlite.ts"
 import { createDatabase, exportDatabase, openDatabase } from "./open.ts"
 import { transaction } from "./query.ts"
@@ -71,12 +72,14 @@ async function connect(pick: () => Promise<DbFile | null>, setup?: Setup): Promi
   }
 }
 
-/** Where database files come from. */
 export type FileSource = {
   supported: boolean
+  local?: boolean
   create(): Promise<DbFile | null>
   open(): Promise<DbFile | null>
   remembered(): Promise<RememberedFile | null>
+  savedCopy?(): Promise<{ name: string; bytes: Uint8Array } | null>
+  replaceWith?(bytes: Uint8Array): Promise<DbFile>
 }
 
 export const pickedFiles: FileSource = {
@@ -86,21 +89,48 @@ export const pickedFiles: FileSource = {
   remembered: () => rememberedFile("books"),
 }
 
+const noFiles: FileSource = {
+  supported: false,
+  create: async () => null,
+  open: async () => null,
+  remembered: async () => null,
+}
+
+export function filesInThisBrowser(): FileSource {
+  if (canUseFiles) return pickedFiles
+  if (canUseOpfs()) return opfsBooks
+  return noFiles
+}
+
+async function checkCopy(bytes: Uint8Array) {
+  const SQL = await loadSql()
+  openDatabase(SQL, bytes).close()
+}
+
 // `create`, `open` and `reopen` resolve to null if the picker or the permission prompt is dismissed,
 // and reject with `DatabaseLockedError` or `DatabaseOpenError`.
 export function booksFrom(source: FileSource) {
   return {
     supported: source.supported,
+    local: source.local === true,
     create: (setup: Setup = {}) => connect(source.create, setup),
     open: () => connect(source.open),
     reopen: (remembered: RememberedFile) => connect(() => remembered.reopen()),
     remembered: () => source.remembered(),
+    savedCopy: () => source.savedCopy?.() ?? Promise.resolve(null),
+    checkCopy,
+    openCopy: source.replaceWith
+      ? async (bytes: Uint8Array) => {
+          await checkCopy(bytes)
+          return connect(() => source.replaceWith!(bytes))
+        }
+      : undefined,
   }
 }
 
 export type Books = ReturnType<typeof booksFrom>
 
-export const books = booksFrom(pickedFiles)
+export const books = booksFrom(filesInThisBrowser())
 
 export const createBooks = (setup: Setup = {}) => books.create(setup)
 

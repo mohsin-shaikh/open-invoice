@@ -5,6 +5,7 @@ import { Radio, RadioGroup, RadioIndicator } from "@ui-sdk/react/radio"
 import { useState } from "react"
 import { useNavigate } from "react-router"
 import { useStore } from "../../db/hooks"
+import { downloadBooks } from "../../db/downloadBooks"
 import { ValidationError } from "../../db/repos/common"
 import { setSetting, updateOrganization } from "../../db/repos/settings"
 import { saveTaxGroup, saveTaxRate } from "../../db/repos/taxes"
@@ -202,6 +203,7 @@ export function SetupPage({ modules, enabled, onClose }: SetupPageProps) {
           <Button type="submit" data-variant="solid" disabled={saving}>
             Create first invoice
           </Button>
+          <Button onClick={() => void downloadBooks(store)}>Download a copy</Button>
           <Button onClick={onClose}>Close file</Button>
         </div>
       </form>

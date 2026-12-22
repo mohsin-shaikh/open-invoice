@@ -6,6 +6,8 @@ export type DbFile = {
   remember?(): Promise<void>
   /** Only for a slot's files, where folders can be picked. */
   receipts?: ReceiptFolder
+  /** Only in the browser's own storage: whether the browser promised not to clear it. */
+  protected?(): Promise<boolean>
 }
 
 /** The folder a database file is in, which its receipts go under. */

@@ -5,6 +5,8 @@ import type { ReceiptFolder } from "../storage/dbFile"
 
 type Entries = Map<string, Uint8Array<ArrayBuffer> | Entries>
 
+const written = new WeakMap<Uint8Array, number>()
+
 const notFound = () => new DOMException("NotFoundError", "NotFoundError")
 const mismatch = () => new DOMException("Wrong kind", "TypeMismatchError")
 
@@ -28,7 +30,7 @@ function directory(entries: Entries, failure: () => DOMException | null) {
       return {
         getFile: async () => {
           const bytes = entries.get(name) as Uint8Array<ArrayBuffer>
-          return new File([bytes], name)
+          return new File([bytes], name, { lastModified: written.get(bytes) ?? 0 })
         },
         async createWritable() {
           let next = new Uint8Array()
@@ -38,13 +40,35 @@ function directory(entries: Entries, failure: () => DOMException | null) {
               if (error) throw error
               next = new Uint8Array(bytes)
             },
-            close: async () => void entries.set(name, next),
+            close: async () => {
+              written.set(next, Date.now())
+              entries.set(name, next)
+            },
             abort: async () => {},
           }
         },
       }
     },
     removeEntry: async (name: string) => void entries.delete(name),
+    async *keys() {
+      yield* entries.keys()
+    },
+    async *values() {
+      for (const [name, entry] of entries) {
+        yield entry instanceof Map
+          ? directory(entry, failure)
+          : ((await handle.getFileHandle(name)) as unknown as FileSystemFileHandle)
+      }
+    },
+    async *entries() {
+      for (const name of entries.keys()) {
+        const value =
+          entries.get(name) instanceof Map
+            ? directory(entries.get(name) as Entries, failure)
+            : ((await handle.getFileHandle(name)) as unknown as FileSystemFileHandle)
+        yield [name, value] as [string, FileSystemHandle]
+      }
+    },
   }
   return handle as unknown as FileSystemDirectoryHandle
 }

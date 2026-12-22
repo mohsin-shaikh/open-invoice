@@ -26,6 +26,7 @@ export const ACTIONS = new Set([
   "open",
   "close",
   "expect",
+  "run",
 ])
 
 export const isSay = (plan: Plan): plan is SayPlan => "say" in plan
@@ -188,7 +189,7 @@ function normaliseArg(step: PlanStep, arg: StepArg, today: Date): StepArg {
   if (arg !== null && typeof arg === "object") return addDays(today, arg.inDays)
   if (step.action !== "setValue") return arg
 
-  if (/\btax\b/i.test(step.ref)) {
+  if (/\btax rate\b/i.test(step.ref)) {
     const percent = typeof arg === "string" && arg.trim().endsWith("%")
     const number = typeof arg === "number" ? arg : typeof arg === "string" ? toNumber(arg) : undefined
     if (number === undefined) return arg
@@ -217,7 +218,7 @@ export function segments(steps: PlanStep[]): PlanStep[][] {
   const parts: PlanStep[][] = [[]]
   for (const step of steps) {
     parts[parts.length - 1].push(step)
-    if (step.action === "press") parts.push([])
+    if (step.action === "press" || step.action === "run") parts.push([])
   }
   return parts.filter((part) => part.length > 0)
 }

@@ -6,7 +6,9 @@ import {
   booksFrom,
   createBooks,
   DatabaseLockedError,
+  filesInThisBrowser,
   openBooks,
+  pickedFiles,
   rememberedBooks,
   reopenBooks,
 } from "./connect.ts"
@@ -169,6 +171,10 @@ test("history replays into the same data, and the saved bytes hold it", async ()
   const replayed = createDatabase(await loadSql())
   replayChanges(replayed, changes)
   expect(dump(replayed)).toEqual(live)
+})
+
+test("a browser with pickers still uses the picker path", () => {
+  expect(filesInThisBrowser()).toBe(pickedFiles)
 })
 
 test("files can come from somewhere other than the picker", async () => {

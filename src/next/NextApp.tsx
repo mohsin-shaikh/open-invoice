@@ -6,9 +6,10 @@ import {
   ToastRegion,
   ToastTitle,
 } from "@ui-sdk/react/toast"
-import { useState } from "react"
+import { lazy, Suspense, useState } from "react"
 import { useLocation, useNavigate, useRoutes } from "react-router"
 import { AgentApproval } from "../agent/AgentApproval"
+import { assistantEnabled } from "../assistant/flag"
 import type { CommandSection } from "../core/CommandMenu"
 import { ErrorBoundary } from "../core/ErrorBoundary"
 import { FileStatus } from "../core/FileStatus"
@@ -28,8 +29,9 @@ import { routes as settingsRoutes } from "../core/settings"
 import { routes as statementRoutes } from "../core/statements"
 import { SetupPage } from "../core/settings/SetupPage"
 import { Shell } from "../core/Shell"
-import { books as pickedBooks, type Books } from "../db/connect"
+import { books as defaultBooks, type Books } from "../db/connect"
 import { useQuery, useStore } from "../db/hooks"
+import { downloadBooks } from "../db/downloadBooks"
 import { modulesQuery, organizationQuery } from "../db/repos/settings"
 import type { Store } from "../db/store"
 import { StoreProvider } from "../db/StoreProvider"
@@ -38,6 +40,8 @@ import { SidebarTimer, StartTimerDialog, TopbarTimer } from "../modules/time/Tim
 import "../styles/next.css"
 import { DueDraftsCreator } from "./DueDrafts"
 import { findRecords } from "./findRecords"
+
+const AssistantPanel = import.meta.env.DEV ? lazy(() => import("../assistant/AssistantPanel")) : null
 
 const coreRoutes = [
   ...homeRoutes,
@@ -147,7 +151,14 @@ function Workspace({ modules, onClosed }: WorkspaceProps) {
     },
     {
       label: "File",
-      commands: [{ id: "close", label: "Close file", run: () => void close() }],
+      commands: [
+        {
+          id: "download",
+          label: "Download a copy",
+          run: () => void downloadBooks(store),
+        },
+        { id: "close", label: "Close file", run: () => void close() },
+      ],
     },
   ]
 
@@ -198,7 +209,7 @@ export type NextAppProps = {
   onStore?: (store: Store | null) => void
 }
 
-export function NextApp({ books = pickedBooks, modules = allModules, onStore }: NextAppProps) {
+export function NextApp({ books = defaultBooks, modules = allModules, onStore }: NextAppProps) {
   const [store, setStore] = useState(() => sessions.get(books) ?? null)
   const [closedOnce, setClosedOnce] = useState(false)
 
@@ -219,6 +230,11 @@ export function NextApp({ books = pickedBooks, modules = allModules, onStore }: 
       {store ? (
         <StoreProvider store={store}>
           <Workspace modules={modules} onClosed={closed} />
+          {AssistantPanel && assistantEnabled() && (
+            <Suspense>
+              <AssistantPanel />
+            </Suspense>
+          )}
         </StoreProvider>
       ) : (
         <ConnectScreen books={books} reopenOnLoad={!closedOnce} onConnect={connected} />

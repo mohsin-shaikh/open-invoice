@@ -3,6 +3,8 @@ import type { ReceiptFolder } from "../storage/dbFile.ts"
 export type Receipts = {
   supported: boolean
   status(): Promise<"ready" | "choose" | "permission">
+  /** The folder a connected database is in, or what `connect` has to do first. Never prompts. */
+  directory(): Promise<FileSystemDirectoryHandle | "choose" | "permission">
   /** On a click: opens the folder picker or the permission prompt. */
   connect(): Promise<"ready" | "cancelled" | "wrong_folder" | "denied">
   /** Resolves to the path to keep. Never overwrites. */
@@ -167,6 +169,7 @@ export function receiptsIn(source: ReceiptFolder): Receipts {
         const folder = await source.directory()
         return typeof folder === "string" ? folder : "ready"
       }),
+    directory: () => reporting(() => source.directory()),
     connect: () => reporting(() => source.connect()),
     save: (file, hint) =>
       reporting(async () => {
@@ -209,6 +212,7 @@ const refuse = async (): Promise<never> => {
 export const noReceipts: Receipts = {
   supported: false,
   status: async () => "choose",
+  directory: async () => "choose",
   connect: refuse,
   save: refuse,
   open: refuse,

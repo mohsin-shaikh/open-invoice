@@ -2,7 +2,7 @@ import type { LabelledProps } from "./Labelled"
 import { SearchPicker, type PickerOption } from "./SearchPicker"
 
 const names = new Intl.DisplayNames("en-US", { type: "currency" })
-const COMMON = ["USD", "EUR", "GBP", "CAD", "AUD"]
+const COMMON = ["USD", "EUR", "GBP", "INR", "CAD", "AUD"]
 const currencies: PickerOption[] = [
   ...COMMON,
   ...Intl.supportedValuesOf("currency").filter((code) => !COMMON.includes(code)),

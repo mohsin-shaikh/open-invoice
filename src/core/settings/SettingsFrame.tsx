@@ -14,6 +14,8 @@ const sections = [
   { path: "settings/numbering", label: "Numbering" },
   { path: "settings/taxes", label: "Taxes" },
   { path: "settings/modules", label: "Modules" },
+  { path: "settings/files", label: "Files" },
+  { path: "settings/import", label: "Import" },
 ]
 
 export function SettingsFrame({ children }: { children: ReactNode }) {

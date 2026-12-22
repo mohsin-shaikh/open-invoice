@@ -32,7 +32,7 @@ export function DiscountFields({
         onValueChange={(next) => onChange({ type, value: next })}
       />
       <SelectField
-        label={`${label} type`}
+        label={label === "Discount" ? "Percent or amount" : "Line percent or amount"}
         hideLabel
         value={type}
         options={TYPES}

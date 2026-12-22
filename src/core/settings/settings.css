@@ -72,13 +72,15 @@
   overflow-wrap: anywhere;
 }
 
-.nx-taxes {
+.nx-taxes,
+.nx-backups {
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.nx-taxes li {
+.nx-taxes li,
+.nx-backups li {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -88,7 +90,8 @@
   border-top: 1px solid var(--ui-border);
 }
 
-.nx-taxes li > div:first-child {
+.nx-taxes li > div:first-child,
+.nx-backups li > p:first-child {
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -116,6 +119,11 @@
 .nx-settings [data-slot="file-input"] {
   align-items: flex-start;
   width: auto;
+}
+
+.nx-settings [data-slot="radio-group"] {
+  display: grid;
+  gap: 0.5rem;
 }
 
 .nx-placeholders,

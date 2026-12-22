@@ -1,4 +1,6 @@
-import { act, screen, waitFor } from "@testing-library/react"
+import { act, render, screen, waitFor } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
+import { createAgent } from "@ui-sdk/react/agent"
 import { toast } from "@ui-sdk/react/toast"
 import { useState } from "react"
 import { afterEach, expect, test, vi } from "vitest"
@@ -13,6 +15,7 @@ import { DecimalInput } from "./DecimalInput"
 import { ItemPicker } from "./ItemPicker"
 import { PartyPicker } from "./PartyPicker"
 import { problemAt, showProblems } from "./problems"
+import { SearchPicker, type PickerOption } from "./SearchPicker"
 
 afterEach(() => {
   toast.dismiss()
@@ -169,4 +172,57 @@ test("a picker finds one item among a thousand by typing", async () => {
   await user.type(input, "Part 987{Enter}")
   expect(input.value).toBe("Part 987")
   expect((await store.write((db) => listItems(db))).length).toBe(1001)
+})
+
+test("a picker opened again after a choice offers every option", async () => {
+  const user = userEvent.setup()
+  const options = [
+    { value: "1", label: "Website" },
+    { value: "2", label: "App" },
+  ]
+  function Picker() {
+    const [value, setValue] = useState<string | null>("1")
+    return <SearchPicker label="Project" value={value} onValueChange={setValue} options={options} />
+  }
+  render(<Picker />)
+  for (const name of ["App", "Website", "App"]) {
+    await user.click(screen.getByRole("combobox", { name: "Project" }))
+    await user.click(await screen.findByRole("option", { name }))
+  }
+})
+
+test("a new name typed in a picker is offered as Create, not as a saved one", async () => {
+  const onCreate = vi.fn(async () => {})
+  const user = userEvent.setup()
+  render(<SearchPicker label="Supplier" value={null} onValueChange={() => {}} options={[]} onCreate={onCreate} />)
+  await user.type(screen.getByRole("combobox", { name: "Supplier" }), "Staples")
+  await screen.findByRole("option", { name: /Create/ })
+  expect(screen.queryByRole("option", { name: "Staples" })).toBeNull()
+  expect(onCreate).not.toHaveBeenCalled()
+})
+
+test("an agent can create by searching for a name and choosing it", async () => {
+  const onCreate = vi.fn()
+  function Picker() {
+    const [value, setValue] = useState<string | null>(null)
+    const [options, setOptions] = useState<PickerOption[]>([])
+    const create = async (name: string) => {
+      onCreate(name)
+      setOptions([{ value: "new", label: name }])
+      setValue("new")
+    }
+    return <SearchPicker label="Supplier" value={value} onValueChange={setValue} options={options} onCreate={create} />
+  }
+  render(<Picker />)
+  const result = await createAgent().act({
+    steps: [
+      { ref: "Supplier", action: "setOpen", args: [true] },
+      { ref: "Supplier", action: "setQuery", args: ["Staples"] },
+      { ref: "Supplier", action: "setValue", args: ["Staples"] },
+    ],
+  })
+  expect(onCreate, JSON.stringify(result)).toHaveBeenCalledExactlyOnceWith("Staples")
+  await waitFor(() =>
+    expect(screen.getByRole<HTMLInputElement>("combobox", { name: "Supplier" }).value).toBe("Staples"),
+  )
 })
