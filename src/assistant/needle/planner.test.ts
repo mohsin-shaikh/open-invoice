@@ -282,6 +282,24 @@ describe("planWithNeedle", () => {
     })
   })
 
+  test.each([
+    ["initech invoice: design, 3 x 120", "update_client", { name: "initech", address: "3 x 120" }],
+    ["Make Acme an invoice for logo design, ₹5,000", "add_client", { name: "Acme", address: "" }],
+    ["change the invoice for Initech to 3 x 120", "add_client", { name: "Initech", address: "3 x 120" }],
+  ])("%j never adds or changes a client", async (command, name, args) => {
+    expect(await plan(command, clientsPage, [{ name, arguments: args }])).toMatchObject({
+      plan: { say: expect.stringContaining("I left your clients alone") },
+    })
+  })
+
+  test.each([
+    ["add a client called Bill", "add_client", { name: "Bill" }],
+    ["change Bill's name to William", "update_client", { client: "Bill", name: "William" }],
+    ["set the invoice email for Initech to ap@initech.com", "update_client", { client: "Initech", email: "ap@initech.com" }],
+  ])("%j is still about a client", async (command, name, args) => {
+    expect(await plan(command, clientsPage, [{ name, arguments: args }])).toContainEqual({ ref: "Save", action: "press" })
+  })
+
   test("on the old pages it says where it works, without asking Needle", async () => {
     const needle = scripted([reply([])])
     const planned = await planWithNeedle("make an invoice for Acme", { path: "/invoices", labels: [] }, needle.complete, { today })

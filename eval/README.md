@@ -113,10 +113,14 @@ The rows before 2026-12-23 were scored on the old pages, so they compare only lo
 Needle 3's misses on the `/next` run:
 
 - `#1` "invocie for acme" (typo; it did nothing)
-- `#2` "Please bill Initech for 3 hours of design work at 120 an hour" (right, except that the line is named "design work", not "design") and "initech invoice: design, 3 x 120" (it changed the client's address)
+- `#2` "Please bill Initech for 3 hours of design work at 120 an hour" (right, except that the line is named "design work", not "design") and "initech invoice: design, 3 x 120" (it changed the client's address; since fixed, see below)
 - `#5` "bill this in rupees"
 - `#8` "delte inv-0003" (typo; it opened the invoice)
 - Extra cases: `#15` one wording lost the email, `#16` two, `#20` one, `#22` two
+
+After that run, a request about an invoice can no longer add or change a client: the assistant says
+it left the clients alone instead. The end-to-end check now also fails a run that changes a saved
+client unasked. Scored again the same day: still 37 of 42 and 24 of 30, with no client changed.
 
 Its misses on the first 35-of-42 run, on the old pages:
 

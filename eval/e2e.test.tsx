@@ -103,6 +103,10 @@ async function problemWith(check: Check, plan: Plan, before: Before, approval: A
   // Only what the case asks for may change.
   if (!check.newInvoice && !check.form) expect(!addedInvoices.length, "An invoice was made that wasn't asked for.")
   if (!check.newInvoice && !check.newClient) expect(!addedClients.length, "A client was made that wasn't asked for.")
+  if (!check.clientUpdated && !check.archived) {
+    const kept = clients.filter((client) => !addedClients.includes(client))
+    expect(same(kept, before.clients), "A saved client was changed without being asked for.")
+  }
   expect(!addedInvoices.some((invoice) => invoice.status !== "draft"), "An invoice was issued without being asked for.")
 
   if (check.unchanged) {

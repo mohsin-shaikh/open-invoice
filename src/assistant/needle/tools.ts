@@ -356,7 +356,20 @@ function capitalisedClient(command: string): string | undefined {
   return undefined
 }
 
+// Needle can take an invoice request for a client one: "initech invoice: design, 3 x 120" came back
+// as a new address, "3 x 120". Words about an invoice, with none about a client's details, never
+// add or change a client.
+function onlyAboutInvoice(cursor: Cursor, call: string) {
+  const { command } = cursor
+  const invoice = /\b(?:invoices?|invocie|bill)\b/i.test(command)
+  const client = /\b(?:clients?|customers?|e-?mail|address|rename|name\s+(?:to|as))\b/i.test(command) || emailIn(command)
+  if (!invoice || client) return false
+  cursor.notes.push(`${call}: that sounds like an invoice, so I left your clients alone. Try "make an invoice for" and the client's name.`)
+  return true
+}
+
 function updateClient(cursor: Cursor, args: Record<string, unknown>, call = "update_client"): PlanStep[] {
+  if (onlyAboutInvoice(cursor, call)) return []
   const steps: PlanStep[] = []
   const name = value(args, "name")
   const renaming = /\brename\b/i.test(cursor.command) || /\bname\b.+\b(?:to|as)\b/i.test(cursor.command)
@@ -590,6 +603,7 @@ export function stepsFor(call: ToolCall, cursor: Cursor): PlanStep[] {
     }
     case "add_client": {
       if (asksToChange(cursor.command)) return [...steps, ...updateClient(cursor, args, "add_client")]
+      if (onlyAboutInvoice(cursor, call.name)) return steps
       if (cursor.path !== "/next" && cursor.path !== "/next/clients" && cursor.path !== "/next/clients/new") steps.push(...goTo(cursor, "clients"))
       if (cursor.path !== "/next/clients/new") steps.push(press("New client"))
       steps.push(set("Client name", value(args, "name") ?? ""))
