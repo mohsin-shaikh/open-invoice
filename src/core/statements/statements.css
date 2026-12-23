@@ -1,0 +1,85 @@
+.nx-statement-page {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.nx-statement-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+.nx-statement-tools > * {
+  width: min(12rem, 100%);
+}
+
+/* Wide enough for a period, so the labels line up beside it. */
+.nx-statement[data-layout="classic"] .nx-paper-facts dd {
+  min-width: 13rem;
+}
+
+/* The invoice table gives its first column the room; here the first is a date. */
+.nx-paper .nx-statement-lines tr:not(.nx-statement-total) > :first-child {
+  width: 16%;
+}
+
+.nx-paper .nx-statement-lines tr:not(.nx-statement-total) > :nth-child(2) {
+  width: 30%;
+  text-align: start;
+}
+
+.nx-paper .nx-statement-lines tr:not(.nx-statement-total) > :nth-child(n + 3) {
+  width: 18%;
+}
+
+.nx-paper .nx-statement-open :is(th, td):first-child {
+  width: 30%;
+}
+
+.nx-paper .nx-statement-credit :is(th, td):first-child {
+  width: 60%;
+}
+
+.nx-paper .nx-statement-total :is(th, td) {
+  font-weight: 700;
+}
+
+.nx-paper .nx-statement-total th {
+  border-bottom: 1px solid #ddd;
+  font-size: inherit;
+  text-align: start;
+}
+
+.nx-paper .nx-statement-aging dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 2rem;
+}
+
+.nx-paper a {
+  color: var(--nx-paper-accent);
+}
+
+.nx-statement-plain {
+  display: none;
+}
+
+@media print {
+  .nx-statement-link,
+  .nx-statement-tools {
+    display: none !important;
+  }
+
+  .nx-statement-plain {
+    display: inline;
+  }
+
+  .nx-statement-aging {
+    break-inside: avoid;
+  }
+
+  /* The amount due never starts a page without what leads up to it. */
+  .nx-statement .nx-paper-totals {
+    break-before: avoid;
+  }
+}

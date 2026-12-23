@@ -1,0 +1,702 @@
+@import "@ui-sdk/core/layer.css";
+
+[data-color-scheme="light"] {
+  color-scheme: light;
+}
+
+[data-color-scheme="dark"] {
+  color-scheme: dark;
+}
+
+.nx-shell {
+  display: grid;
+  grid-template-columns: 13rem minmax(0, 1fr);
+  min-height: 100vh;
+  background: var(--ui-muted);
+  color: var(--ui-foreground);
+  font-family: var(--ui-font-sans);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.nx-shell :is(h1, h2, p) {
+  margin: 0;
+}
+
+.nx-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.nx-skip {
+  position: fixed;
+  inset-block-start: 0.5rem;
+  inset-inline-start: 0.5rem;
+  z-index: 40;
+  padding: 0.5rem 0.75rem;
+  background: var(--ui-background);
+  border: 1px solid var(--ui-input);
+  translate: 0 -200%;
+}
+
+.nx-skip:focus {
+  translate: none;
+}
+
+.nx-sidebar {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  height: 100vh;
+  box-sizing: border-box;
+  padding: 1rem 0.75rem;
+  overflow-y: auto;
+  border-inline-end: 1px solid var(--ui-border);
+  background: var(--ui-background);
+}
+
+.nx-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  padding-inline: 0.5rem;
+  font-size: 1rem;
+  font-weight: 650;
+}
+
+.nx-command-trigger[data-slot="dialog-trigger"] {
+  flex-shrink: 0;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.nx-nav :is([data-slot="navigation-menu-list"]) {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nx-nav [data-slot="navigation-menu-link"] {
+  display: block;
+  padding: 0.35rem 0.5rem;
+  color: inherit;
+  text-decoration: none;
+}
+
+.nx-nav [data-slot="navigation-menu-link"]:hover {
+  background: var(--ui-muted);
+}
+
+.nx-nav [data-slot="navigation-menu-link"][aria-current="page"] {
+  background: var(--ui-primary);
+  box-shadow: none;
+  color: var(--ui-primary-foreground);
+  font-weight: 600;
+}
+
+.nx-sidebar-end {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-block-start: auto;
+}
+
+.nx-footer {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--ui-muted-foreground);
+  font-size: 0.8125rem;
+}
+
+.nx-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid var(--ui-border);
+  background: var(--ui-background);
+}
+
+.nx-topbar .nx-command-trigger {
+  margin-inline-start: auto;
+}
+
+.nx-drawer[data-slot="drawer-content"] {
+  overflow-y: auto;
+  padding: 1rem 0.75rem;
+}
+
+.nx-drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.nx-command-dialog[data-slot="dialog-content"] {
+  padding: 0;
+  gap: 0;
+}
+
+.nx-command-dialog [data-slot="command"] {
+  width: 100%;
+  border: 0;
+}
+
+.nx-command-hint {
+  margin-inline-start: auto;
+  color: var(--ui-muted-foreground);
+  font-size: 0.75rem;
+}
+
+.nx-main {
+  min-width: 0;
+  padding: 1.25rem 1.5rem 3rem;
+  outline: none;
+}
+
+.nx-page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  align-content: start;
+  max-width: 80rem;
+}
+
+.nx-head,
+.nx-title,
+.nx-head-actions,
+.nx-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.nx-head {
+  justify-content: space-between;
+}
+
+.nx-shell h1 {
+  font-size: 1.25rem;
+}
+
+.nx-shell h2 {
+  font-size: 1rem;
+}
+
+.nx-tools {
+  justify-content: space-between;
+}
+
+/* Headings take focus only when a page opens, and nothing can be done with them. */
+.nx-shell h1:focus,
+.nx-connect h1:focus {
+  outline: none;
+}
+
+.nx-search {
+  width: min(18rem, 100%);
+  margin-inline-start: auto;
+}
+
+.nx-table-wrap,
+.nx-empty,
+.nx-section,
+.nx-document,
+.nx-aside {
+  border: 1px solid var(--ui-border);
+  background: var(--ui-background);
+}
+
+.nx-table-wrap {
+  overflow-x: auto;
+}
+
+.nx-pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.nx-count {
+  font-variant-numeric: tabular-nums;
+}
+
+.nx-pager [data-slot="pagination-link"],
+.nx-pager [data-slot="pagination-previous"],
+.nx-pager [data-slot="pagination-next"] {
+  min-width: 2rem;
+  height: 2rem;
+  padding-inline: 0.5rem;
+  border: 1px solid var(--ui-border);
+  background: var(--ui-background);
+  color: var(--ui-foreground);
+  font-size: 0.8125rem;
+}
+
+.nx-pager [data-slot="pagination-link"][data-current] {
+  background: var(--ui-primary);
+  border-color: var(--ui-primary);
+  color: var(--ui-primary-foreground);
+}
+
+.nx-pager [aria-disabled="true"] {
+  opacity: 0.5;
+}
+
+.nx-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.nx-table :is(th, td) {
+  padding: 0.4rem 0.75rem;
+  border-bottom: 1px solid var(--ui-border);
+  text-align: start;
+  white-space: nowrap;
+}
+
+.nx-table th {
+  color: var(--ui-muted-foreground);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.nx-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.nx-table .nx-num {
+  text-align: end;
+}
+
+.nx-table .nx-sort[data-slot="button"] {
+  height: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-weight: inherit;
+}
+
+.nx-table .nx-sort[data-slot="button"]:hover {
+  color: var(--ui-foreground);
+  text-decoration: underline;
+}
+
+.nx-row-actions {
+  width: 1%;
+}
+
+.nx-money {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.nx-badge {
+  display: inline-block;
+  padding: 0 0.4rem;
+  border: 1px solid currentColor;
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
+.nx-badge[data-tone="good"] {
+  color: light-dark(#146c2e, #6fd08c);
+}
+
+.nx-badge[data-tone="warning"] {
+  color: light-dark(#855000, #e8b45a);
+}
+
+.nx-badge[data-tone="bad"] {
+  color: var(--ui-destructive);
+  font-weight: 600;
+}
+
+.nx-empty {
+  display: grid;
+  justify-items: start;
+  gap: 0.75rem;
+  padding: 1.5rem;
+}
+
+.nx-muted {
+  color: var(--ui-muted-foreground);
+}
+
+.nx-record {
+  display: grid;
+  gap: 1rem;
+  align-items: start;
+}
+
+.nx-record[data-aside] {
+  grid-template-columns: minmax(0, 1fr) 18rem;
+}
+
+.nx-document,
+.nx-aside,
+.nx-section {
+  padding: 1.25rem;
+}
+
+.nx-document {
+  overflow-x: auto;
+}
+
+.nx-aside,
+.nx-section {
+  display: grid;
+  gap: 0.75rem;
+  align-content: start;
+}
+
+.nx-form {
+  max-width: 48rem;
+}
+
+.nx-field-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: 0.75rem;
+  align-items: start;
+}
+
+.nx-errors {
+  display: grid;
+  gap: 0.5rem;
+  padding: 1rem 1.25rem;
+  border: 2px solid var(--ui-destructive);
+  background: var(--ui-background);
+}
+
+.nx-errors ul {
+  margin: 0;
+  padding-inline-start: 1.25rem;
+}
+
+.nx-savebar {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  padding: 0.75rem 0;
+  border-top: 1px solid var(--ui-border);
+  background: var(--ui-muted);
+}
+
+.nx-modules {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nx-modules li {
+  padding-block: 0.75rem;
+  border-top: 1px solid var(--ui-border);
+}
+
+.nx-module[data-slot="field"] {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+@media (max-width: 64rem) {
+  .nx-record[data-aside] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 48rem) {
+  .nx-shell {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+  }
+
+  .nx-topbar .nx-brand {
+    padding: 0;
+  }
+
+  .nx-main {
+    padding: 1rem 0.75rem 2rem;
+  }
+
+  .nx-search {
+    width: 100%;
+  }
+}
+
+/* Below the description, so the title and dismiss button share the first line. */
+.nx-toast [data-slot="toast-action"] {
+  order: 2;
+}
+
+/* Phones: each row is a block, with the first and numeric columns on its first line. */
+@media screen and (max-width: 48rem) {
+  .nx-table,
+  .nx-table :is(thead, tbody) {
+    display: block;
+  }
+
+  .nx-table tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0.75rem;
+    padding: 0.5rem 0.75rem;
+    border-bottom: 1px solid var(--ui-border);
+  }
+
+  .nx-table tbody tr:last-child {
+    border-bottom: 0;
+  }
+
+  .nx-table :is(th, td) {
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  /* Headers stay for sorting; those that can't sort are only read out. */
+  .nx-table th:not(:has(button)) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .nx-table .nx-sort[data-slot="button"] {
+    min-height: 1.75rem;
+  }
+
+  .nx-table td {
+    order: 4;
+  }
+
+  .nx-table td:first-child {
+    order: 0;
+    flex: 1 1 8rem;
+    font-weight: 600;
+  }
+
+  .nx-table td.nx-num {
+    order: 1;
+    margin-inline-start: auto;
+  }
+
+  .nx-table td.nx-row-actions {
+    order: 2;
+    width: auto;
+  }
+
+  .nx-table td[data-label]::before {
+    content: attr(data-label) ": " / "";
+    color: var(--ui-muted-foreground);
+    font-weight: 400;
+  }
+
+  .nx-table td[data-empty] {
+    display: none;
+  }
+
+  /* Ends the first line. */
+  .nx-table tbody tr::after {
+    content: "";
+    order: 3;
+    flex-basis: 100%;
+    margin-block-start: -0.25rem;
+  }
+}
+
+@media (max-width: 48rem), not all and (any-pointer: fine) {
+  .nx-command-trigger [data-slot="dialog-shortcut"] {
+    display: none;
+  }
+}
+
+@media print {
+  :root:has(.nx-shell) {
+    color-scheme: light;
+    background: #fff;
+  }
+
+  .nx-shell {
+    display: block;
+    min-height: 0;
+    background: none;
+  }
+
+  .nx-skip,
+  .nx-sidebar,
+  .nx-topbar,
+  .nx-head-actions,
+  .nx-tools,
+  .nx-row-actions,
+  .nx-pager,
+  .nx-aside,
+  .nx-savebar {
+    display: none;
+  }
+
+  .nx-main {
+    padding: 0;
+  }
+
+  .nx-record[data-aside] {
+    display: block;
+  }
+
+  .nx-document,
+  .nx-table-wrap {
+    border: 0;
+    padding: 0;
+    overflow: visible;
+  }
+}
+
+.nx-connect {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  min-height: 100vh;
+  box-sizing: border-box;
+  padding: 3rem 1rem;
+  background: var(--ui-muted);
+  color: var(--ui-foreground);
+  font-family: var(--ui-font-sans);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.nx-connect .nx-page {
+  width: min(32rem, 100%);
+}
+
+.nx-connect :is(h1, h2, p) {
+  margin: 0;
+}
+
+.nx-connect h1 {
+  font-size: 1.25rem;
+}
+
+.nx-connect h2 {
+  font-size: 1rem;
+}
+
+.nx-choice {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+/* The footer and theme button share the end of the sidebar. */
+.nx-footer {
+  flex: 1;
+}
+
+.nx-file {
+  display: grid;
+  gap: 0.25rem;
+  justify-items: start;
+}
+
+.nx-file-name {
+  color: var(--ui-foreground);
+  font-weight: 600;
+}
+
+.nx-save[data-status="failed"] {
+  color: var(--ui-destructive);
+  font-weight: 600;
+}
+
+.nx-file-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.nx-sidebar-end {
+  align-items: flex-end;
+}
+
+.nx-shell [data-slot="button"]:is(a) {
+  text-decoration: none;
+}
+
+/* The timer, in the sidebar and the top bar. */
+.nx-timer {
+  flex-shrink: 0;
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+  padding: 0.5rem;
+  border: 1px solid var(--ui-input);
+  overflow-wrap: anywhere;
+}
+
+.nx-timer-project {
+  color: inherit;
+  font-weight: 600;
+}
+
+.nx-elapsed {
+  font-variant-numeric: tabular-nums;
+}
+
+.nx-timer .nx-elapsed {
+  font-size: 1.25rem;
+}
+
+.nx-timer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.nx-timer-start[data-slot="button"] {
+  flex-shrink: 0;
+}
+
+.nx-topbar-timer {
+  margin-inline-start: auto;
+  padding: 0.25rem 0.5rem;
+  border: 1px solid var(--ui-input);
+  color: inherit;
+  text-decoration: none;
+}
+
+.nx-topbar-timer + .nx-command-trigger[data-slot="dialog-trigger"] {
+  margin-inline-start: 0;
+}
+
+.nx-topbar .nx-brand {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}

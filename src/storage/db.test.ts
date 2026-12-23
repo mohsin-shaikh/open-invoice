@@ -10,6 +10,7 @@ import {
   invoicePayments,
   listClients,
   listInvoices,
+  listRecurring,
   openInvoiceDb,
   putClient,
   putInvoice,
@@ -80,7 +81,7 @@ describe("invoice database", () => {
     putInvoice(db, invoice)
     deleteInvoice(db, invoice.id)
     expect(listInvoices(db)).toEqual([])
-    expect(db.exec("SELECT count(*) FROM line_items")[0].values[0][0]).toBe(0)
+    expect(db.exec("SELECT count(*) FROM invoice_items")[0].values[0][0]).toBe(0)
   })
 
   test("records, lists and removes payments per invoice", () => {
@@ -89,6 +90,7 @@ describe("invoice database", () => {
     const second: Invoice = {
       ...sample(),
       id: crypto.randomUUID(),
+      number: "INV-0008",
       items: [{ id: crypto.randomUUID(), description: "Other", quantity: 1, rate: 10 }],
     }
     putInvoice(db, first)
@@ -251,5 +253,243 @@ describe("nextNumber", () => {
     expect(nextNumber(["INV-0009", "INV-0002"])).toBe("INV-0010")
     expect(nextNumber(["2026/041"])).toBe("2026/042")
     expect(nextNumber(["Draft", "INV-0003"])).toBe("INV-0004")
+  })
+})
+
+type Db = ReturnType<typeof openInvoiceDb>
+
+function all(db: Db, sql: string) {
+  const [result] = db.exec(sql)
+  return (result?.values ?? []).map((values) =>
+    Object.fromEntries(values.map((value, index) => [result.columns[index], value])),
+  )
+}
+
+const item = (quantity: number | null, rate: number | null) => ({
+  id: crypto.randomUUID(),
+  description: "Work",
+  quantity,
+  rate,
+})
+
+describe("billing schema", () => {
+  // A file as the version before the billing schema wrote it.
+  function version5() {
+    const old = new SQL.Database()
+    old.exec(version1)
+    old.exec(`
+      CREATE TABLE clients (id TEXT PRIMARY KEY, name TEXT NOT NULL, email TEXT NOT NULL,
+        address TEXT NOT NULL, created_at TEXT NOT NULL);
+      ALTER TABLE invoices ADD COLUMN client_id TEXT REFERENCES clients (id);
+      ALTER TABLE invoices ADD COLUMN status TEXT NOT NULL DEFAULT 'draft';
+      CREATE TABLE payments (id TEXT PRIMARY KEY, invoice_id TEXT NOT NULL REFERENCES invoices (id),
+        paid_on TEXT NOT NULL, amount REAL NOT NULL, method TEXT NOT NULL, note TEXT NOT NULL);
+      CREATE TABLE recurring (id TEXT PRIMARY KEY, template TEXT NOT NULL, interval TEXT NOT NULL,
+        interval_count INTEGER NOT NULL DEFAULT 1, next_date TEXT, last_generated TEXT,
+        created_at TEXT NOT NULL);
+      CREATE INDEX line_items_by_invoice ON line_items (invoice_id, position);
+      CREATE INDEX invoices_by_client ON invoices (client_id);
+      CREATE INDEX payments_by_invoice ON payments (invoice_id, paid_on);
+      INSERT INTO clients VALUES ('c', 'Globex', 'ap@globex.test', '1 Main St', '2026-01-01');
+      INSERT INTO invoices VALUES ('one', 'INV-0001', '2026-01-02', '2999-01-01', 'USD', 'Me',
+        'me@me.test', 'Home', 'Globex Ltd', 'old@globex.test', 'Old St', 0.0825, 10.5, 'Thanks',
+        '2026-01-03T00:00:00Z', 'c', 'sent');
+      INSERT INTO invoices VALUES ('two', 'INV-0002', NULL, NULL, 'JPY', 'Me', '', '', '', '', '',
+        NULL, NULL, '', '2026-01-04T00:00:00Z', NULL, 'paid');
+      INSERT INTO line_items VALUES ('b', 'one', 1, 'Hosting', NULL, 9.12345);
+      INSERT INTO line_items VALUES ('a', 'one', 0, 'Design', 1.5, 100.1);
+      INSERT INTO line_items VALUES ('d', 'two', 0, 'Flight', 1, 5000);
+      INSERT INTO payments VALUES ('p', 'one', '2026-01-05', 50.25, 'cash', 'Deposit');
+      INSERT INTO recurring VALUES ('r', '{"number":"INV-0001"}', 'weekly', 2, '2027-01-01', NULL, '');
+      PRAGMA user_version = 5;
+    `)
+    return old
+  }
+
+  test("a version 5 file keeps all of its data", () => {
+    const db = openInvoiceDb(SQL, version5().export())
+    expect(getInvoice(db, "one")).toEqual({
+      id: "one",
+      clientId: "c",
+      number: "INV-0001",
+      issueDate: "2026-01-02",
+      dueDate: "2999-01-01",
+      currency: "USD",
+      status: "sent",
+      fromName: "Me",
+      fromEmail: "me@me.test",
+      fromAddress: "Home",
+      toName: "Globex Ltd",
+      toEmail: "old@globex.test",
+      toAddress: "Old St",
+      items: [
+        { id: "a", description: "Design", quantity: 1.5, rate: 100.1 },
+        { id: "b", description: "Hosting", quantity: null, rate: 9.12345 },
+      ],
+      taxRate: 0.0825,
+      discount: 10.5,
+      notes: "Thanks",
+    })
+    expect(getInvoice(db, "two")).toMatchObject({ status: "paid", taxRate: null, discount: null })
+    expect(listInvoices(db).map(({ id }) => id)).toEqual(["two", "one"])
+    expect(listClients(db)).toEqual([
+      { id: "c", name: "Globex", email: "ap@globex.test", address: "1 Main St", invoiceCount: 1 },
+    ])
+    expect(invoicePayments(db, "one")).toEqual([
+      { id: "p", paidOn: "2026-01-05", amount: 50.25, method: "cash", note: "Deposit" },
+    ])
+    expect(listRecurring(db)).toMatchObject([{ id: "r", interval: "weekly", intervalCount: 2 }])
+
+    // 150.15 - 10.50 = 139.65, plus 8.25% (11.52) = 151.17, less 50.25 paid.
+    expect(
+      all(
+        db,
+        `SELECT subtotal, discount_total, tax_total, grand_total, amount_paid, balance_due, status
+         FROM invoices ORDER BY rowid`,
+      ),
+    ).toEqual([
+      {
+        subtotal: 15015,
+        discount_total: 1050,
+        tax_total: 1152,
+        grand_total: 15117,
+        amount_paid: 5025,
+        balance_due: 10092,
+        status: "partially_paid",
+      },
+      {
+        subtotal: 5000,
+        discount_total: 0,
+        tax_total: 0,
+        grand_total: 5000,
+        amount_paid: 0,
+        balance_due: 0,
+        status: "paid",
+      },
+    ])
+    expect(all(db, "SELECT name FROM sqlite_master WHERE name LIKE 'old%'")).toEqual([])
+    expect(all(db, "PRAGMA foreign_key_check")).toEqual([])
+    expect(all(db, "PRAGMA integrity_check")).toEqual([{ integrity_check: "ok" }])
+
+    const again = openInvoiceDb(SQL, db.export())
+    expect(getInvoice(again, "one")).toEqual(getInvoice(db, "one"))
+  })
+
+  test("an older file with a repeated invoice number opens, and can still be edited", () => {
+    const old = version5()
+    old.exec("UPDATE invoices SET number = 'INV-0001'")
+    const db = openInvoiceDb(SQL, old.export())
+    const two = getInvoice(db, "two")!
+    putInvoice(db, { ...two, notes: "Edited" })
+    expect(getInvoice(db, "two")).toMatchObject({ number: "INV-0001", notes: "Edited" })
+  })
+
+  test("refuses a new or renamed invoice with a number that's taken", () => {
+    const db = openInvoiceDb(SQL)
+    const first = blankInvoice({ number: "INV-0001" })
+    const second = blankInvoice({ number: "INV-0002" })
+    putInvoice(db, first)
+    putInvoice(db, second)
+    expect(() => putInvoice(db, blankInvoice({ number: "INV-0001 " }))).toThrow("already used")
+    expect(() => putInvoice(db, { ...second, number: "INV-0001" })).toThrow("already used")
+    expect(getInvoice(db, second.id)).toEqual(second)
+    expect(listInvoices(db)).toHaveLength(2)
+  })
+
+  test("the status follows payments, the due date and marking it paid", () => {
+    const db = openInvoiceDb(SQL)
+    const invoice = blankInvoice({ status: "sent", dueDate: "2999-01-01", items: [item(1, 100)] })
+    const row = () => all(db, "SELECT status, amount_paid, balance_due FROM invoices")[0]
+    putInvoice(db, { ...invoice, status: "draft" })
+    expect(row()).toEqual({ status: "draft", amount_paid: 0, balance_due: 10000 })
+    putInvoice(db, invoice)
+    expect(row()).toEqual({ status: "sent", amount_paid: 0, balance_due: 10000 })
+
+    const deposit = blankPayment({ amount: 40 })
+    const rest = blankPayment({ amount: 60 })
+    putPayment(db, invoice.id, deposit)
+    expect(row()).toEqual({ status: "partially_paid", amount_paid: 4000, balance_due: 6000 })
+    putPayment(db, invoice.id, rest)
+    expect(row()).toEqual({ status: "paid", amount_paid: 10000, balance_due: 0 })
+    // Paid by its payments isn't the same as marked paid: removing one reopens the invoice.
+    expect(getInvoice(db, invoice.id)?.status).toBe("sent")
+    deletePayment(db, rest.id)
+    expect(row()).toEqual({ status: "partially_paid", amount_paid: 4000, balance_due: 6000 })
+
+    putInvoice(db, { ...invoice, dueDate: "2020-01-01" })
+    expect(row().status).toBe("overdue")
+    putInvoice(db, { ...invoice, status: "paid" })
+    expect(row()).toEqual({ status: "paid", amount_paid: 4000, balance_due: 0 })
+  })
+
+  test("an invoice whose due date passed since the last save is overdue on opening", () => {
+    const db = openInvoiceDb(SQL)
+    putInvoice(db, blankInvoice({ status: "sent", items: [item(1, 100)] }))
+    db.run("UPDATE invoices SET due_date = '2020-01-01'")
+    expect(all(db, "SELECT status FROM invoices")).toEqual([{ status: "sent" }])
+    const reopened = openInvoiceDb(SQL, db.export())
+    expect(all(reopened, "SELECT status FROM invoices")).toEqual([{ status: "overdue" }])
+  })
+
+  test("the lines' tax adds up to the invoice's tax", () => {
+    const db = openInvoiceDb(SQL)
+    putInvoice(
+      db,
+      blankInvoice({ taxRate: 0.1, items: [item(1, 0.35), item(1, 0.35), item(1, 0.35)] }),
+    )
+    const [sums] = all(
+      db,
+      "SELECT sum(tax_amount) AS tax, sum(line_total) AS total FROM invoice_items",
+    )
+    const [invoice] = all(db, "SELECT tax_total AS tax, grand_total AS total FROM invoices")
+    expect(sums).toEqual(invoice)
+  })
+
+  test("changing the currency keeps the payment amounts people entered", () => {
+    const db = openInvoiceDb(SQL)
+    const invoice = blankInvoice({ status: "sent", items: [item(1, 1000)] })
+    putInvoice(db, invoice)
+    putPayment(db, invoice.id, blankPayment({ amount: 400 }))
+    putInvoice(db, { ...invoice, currency: "JPY" })
+    expect(invoicePayments(db, invoice.id)[0].amount).toBe(400)
+    expect(all(db, "SELECT amount, currency FROM payments")).toEqual([
+      { amount: 400, currency: "JPY" },
+    ])
+  })
+
+  test("records what happened to an invoice, and forgets it with the invoice", () => {
+    const db = openInvoiceDb(SQL)
+    const invoice = blankInvoice({ items: [item(1, 100)] })
+    const payment = blankPayment({ amount: 10 })
+    putInvoice(db, invoice)
+    putInvoice(db, { ...invoice, notes: "Hi" })
+    putInvoice(db, { ...invoice, status: "sent" })
+    putPayment(db, invoice.id, payment)
+    deletePayment(db, payment.id)
+    const events = all(db, "SELECT event_type, metadata FROM invoice_events ORDER BY rowid")
+    expect(events.map(({ event_type }) => event_type)).toEqual([
+      "created",
+      "updated",
+      "status_changed",
+      "payment_added",
+      "payment_removed",
+    ])
+    expect(JSON.parse(String(events[2].metadata))).toEqual({ from: "draft", to: "sent" })
+    expect(all(db, "SELECT sent_at FROM invoices")[0].sent_at).toBeTruthy()
+    deleteInvoice(db, invoice.id)
+    expect(all(db, "SELECT * FROM invoice_events")).toEqual([])
+  })
+
+  test("the organization follows the newest invoice", () => {
+    const db = openInvoiceDb(SQL)
+    putInvoice(db, blankInvoice({ number: "ACME-0041", fromName: "Acme", currency: "EUR" }))
+    expect(
+      all(
+        db,
+        "SELECT name, default_currency, invoice_prefix, next_invoice_no FROM organizations",
+      ),
+    ).toEqual([
+      { name: "Acme", default_currency: "EUR", invoice_prefix: "ACME-", next_invoice_no: 42 },
+    ])
   })
 })

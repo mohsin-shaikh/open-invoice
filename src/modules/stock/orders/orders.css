@@ -1,0 +1,67 @@
+.nx-order-items,
+.nx-deliveries,
+.nx-order-items ul {
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.nx-order-items h2,
+.nx-order-items p,
+.nx-order-items ul,
+.nx-deliveries h2,
+.nx-deliveries p {
+  margin: 0;
+  padding: 0;
+}
+
+.nx-order-items ul {
+  list-style: none;
+}
+
+.nx-deliveries {
+  margin-block-start: 1.5rem;
+}
+
+.nx-receive-dialog form {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.nx-receive-line {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0 0 0.5rem;
+  border: 0;
+  border-bottom: 1px solid var(--ui-border);
+}
+
+.nx-receive-line legend {
+  padding: 0;
+  font-weight: 600;
+}
+
+.nx-receive-line p {
+  margin: 0;
+}
+
+.nx-receive-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+  align-items: start;
+}
+
+.nx-receive-more:empty {
+  display: none;
+}
+
+/* Five filters don't fit a phone, so they scroll on their own rather than the page. */
+.nx-tools > [aria-label="Filter purchase orders"] {
+  max-width: 100%;
+  overflow-x: auto;
+}

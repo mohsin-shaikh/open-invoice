@@ -1,0 +1,237 @@
+.nx-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: 1rem;
+}
+
+.nx-tile {
+  display: grid;
+  gap: 0.25rem;
+  align-content: start;
+  min-width: 0;
+  padding: 1rem 1.25rem;
+  border: 1px solid var(--ui-border);
+  background: var(--ui-background);
+  overflow-wrap: anywhere;
+}
+
+.nx-shell .nx-tile h2 {
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.nx-figure {
+  font-size: 1.375rem;
+  font-weight: 650;
+}
+
+.nx-figure .nx-money {
+  white-space: normal;
+}
+
+.nx-shell .nx-tile a,
+.nx-shell .nx-section :is(.nx-ranked, .nx-mini, .nx-totals) a {
+  color: inherit;
+  text-underline-offset: 0.2em;
+}
+
+.nx-currency {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.nx-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(24rem, 100%), 1fr));
+  gap: 1rem;
+  align-items: start;
+}
+
+.nx-columns > *,
+.nx-chart {
+  min-width: 0;
+}
+
+.nx-ranked {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nx-ranked li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.25rem 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.nx-track {
+  grid-column: 1 / -1;
+  height: 0.5rem;
+  background: var(--ui-muted);
+}
+
+.nx-track span,
+.nx-column span {
+  display: block;
+  background: light-dark(#2a78d6, #3987e5);
+  /* Bars are the data, so they print. */
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+.nx-track span {
+  height: 100%;
+}
+
+.nx-scroll {
+  overflow-x: auto;
+}
+
+.nx-mini {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.nx-mini :is(th, td) {
+  padding: 0.35rem 0.75rem 0.35rem 0;
+  border-bottom: 1px solid var(--ui-border);
+  text-align: start;
+  vertical-align: top;
+}
+
+.nx-mini :is(th, td):last-child {
+  padding-inline-end: 0;
+}
+
+.nx-mini thead th {
+  color: var(--ui-muted-foreground);
+  font-size: 0.8125rem;
+}
+
+.nx-mini tbody th {
+  font-weight: 400;
+}
+
+.nx-mini .nx-num {
+  text-align: end;
+}
+
+.nx-mini td > span.nx-muted {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.nx-chart {
+  position: relative;
+  display: grid;
+  grid-template-columns: 3.5rem minmax(0, 1fr);
+  gap: 0.5rem;
+  padding-block-start: 2rem;
+}
+
+.nx-chart-scale {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: 10rem;
+  color: var(--ui-muted-foreground);
+  font-size: 0.75rem;
+  line-height: 0;
+  text-align: end;
+}
+
+.nx-columns-plot {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nx-columns-plot li {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.nx-column {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  height: 10rem;
+  border-bottom: 1px solid var(--ui-input);
+}
+
+.nx-column span {
+  width: min(70%, 2rem);
+  border-radius: 4px 4px 0 0;
+}
+
+.nx-column:hover,
+.nx-column:focus-visible {
+  background: var(--ui-muted);
+}
+
+.nx-column:focus-visible {
+  outline: 2px solid var(--ui-ring);
+}
+
+/* A name wider than its column stays centred under it. */
+.nx-month {
+  display: flex;
+  justify-content: center;
+  color: var(--ui-muted-foreground);
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
+.nx-tip {
+  position: absolute;
+  inset-block-start: 0;
+  max-width: 100%;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.nx-totals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: 0.75rem;
+  margin: 0;
+}
+
+.nx-totals dt {
+  color: var(--ui-muted-foreground);
+  font-size: 0.8125rem;
+}
+
+.nx-totals dd {
+  margin: 0;
+  font-weight: 600;
+}
+
+@media (max-width: 48rem) {
+  .nx-tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .nx-figure {
+    font-size: 1.125rem;
+  }
+
+  /* Twelve names don't fit; every third is enough to read the axis. */
+  .nx-columns-plot li:not(:nth-child(3n)) .nx-month {
+    visibility: hidden;
+  }
+}
+
+.nx-tiles:empty {
+  display: none;
+}

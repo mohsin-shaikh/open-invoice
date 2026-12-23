@@ -1,0 +1,81 @@
+.nx-bill {
+  max-width: 48rem;
+}
+
+.nx-shell .nx-bill h2:focus {
+  outline: none;
+}
+
+.nx-bill-amounts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  margin-inline-start: auto;
+}
+
+.nx-bill-group {
+  display: grid;
+  min-width: 0;
+}
+
+.nx-bill-group ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nx-bill-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 0.75rem;
+  padding-block: 0.5rem;
+  border-bottom: 1px solid var(--ui-border);
+  overflow-wrap: anywhere;
+}
+
+.nx-bill-all {
+  border-bottom-color: var(--ui-input);
+}
+
+.nx-bill-detail {
+  display: block;
+  font-size: 0.8125rem;
+}
+
+.nx-bill-unpriced {
+  color: var(--ui-destructive);
+}
+
+.nx-bill-note {
+  margin: 0.5rem 0 0;
+  overflow-wrap: anywhere;
+}
+
+.nx-bill-bar {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem 1rem;
+  padding: 0.75rem 0;
+  border-top: 1px solid var(--ui-border);
+  background: var(--ui-muted);
+}
+
+.nx-bill-bar p {
+  margin: 0;
+  font-weight: 600;
+}
+
+.nx-bill-bar p:first-child {
+  margin-inline-end: auto;
+}
+
+.nx-bill-bar .nx-bill-failed {
+  flex-basis: 100%;
+  order: -1;
+  color: var(--ui-destructive);
+}

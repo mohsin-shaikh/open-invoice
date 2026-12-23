@@ -1,0 +1,100 @@
+.nx-allocations {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nx-allocations li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 10rem);
+  align-items: start;
+  gap: 0.75rem;
+  padding-block: 0.5rem;
+  border-bottom: 1px solid var(--ui-border);
+  overflow-wrap: anywhere;
+}
+
+.nx-pay-dialog[data-slot] {
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+}
+
+.nx-pay-dialog form {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.nx-summary {
+  font-weight: 600;
+}
+
+.nx-summary[data-over],
+.nx-dialog-problem {
+  color: var(--ui-destructive);
+}
+
+.nx-dialog-problem:empty {
+  display: none;
+}
+
+.nx-facts-list {
+  margin: 0;
+  padding-inline-start: 1.25rem;
+}
+
+/* A payment's page, and the money lists on a client's and a payment's. */
+.nx-money-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nx-money-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 0.75rem;
+  padding-block: 0.5rem;
+  border-bottom: 1px solid var(--ui-border);
+  overflow-wrap: anywhere;
+}
+
+.nx-money-list li:last-child {
+  border-bottom: 0;
+}
+
+.nx-money-list .nx-row-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.nx-payment-page {
+  display: grid;
+  gap: 1.5rem;
+  overflow-wrap: anywhere;
+}
+
+.nx-payment-page section {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.nx-payment-page .nx-facts,
+.nx-payment-page .nx-facts dd {
+  margin: 0;
+}
+
+.nx-payment-page .nx-facts {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.nx-payment-page .nx-facts dt {
+  color: var(--ui-muted-foreground);
+  font-size: 0.8125rem;
+}

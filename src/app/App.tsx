@@ -1,5 +1,5 @@
 import { Preferences } from "@ui-sdk/react/preferences"
-import { useState } from "react"
+import { lazy, Suspense, useState } from "react"
 import { createBrowserRouter, RouterProvider } from "react-router"
 import { ClientList } from "../clients/pages/ClientList"
 import { CreateClient } from "../clients/pages/CreateClient"
@@ -14,7 +14,18 @@ import { InvoiceList } from "../invoices/pages/InvoiceList"
 import { RecurringInvoices } from "../invoices/pages/RecurringInvoices"
 import { NotFound, Root } from "./Root"
 
+// The rewrite, until it replaces the pages below. Loaded only when visited.
+const NextRoute = lazy(() => import("../next/NextRoute"))
+
 const routes = [
+  {
+    path: "next/*",
+    element: (
+      <Suspense>
+        <NextRoute />
+      </Suspense>
+    ),
+  },
   {
     element: <Root />,
     children: [

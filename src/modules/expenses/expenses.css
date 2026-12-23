@@ -1,0 +1,164 @@
+/* The filters take a row of their own under the title, and the total one under them. */
+@media screen {
+  .nx-expenses > .nx-page > .nx-head > .nx-head-actions {
+    display: contents;
+  }
+}
+
+.nx-expenses .nx-head > h1 {
+  margin-inline-end: auto;
+}
+
+.nx-expense-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  width: 100%;
+}
+
+.nx-expense-filters .nx-field {
+  flex: 1 1 10rem;
+  max-width: 14rem;
+}
+
+.nx-expense-total {
+  order: 2;
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.nx-expense-total:empty {
+  position: absolute;
+}
+
+.nx-expenses .nx-table td:first-child {
+  min-width: 10rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.nx-expenses .nx-tools {
+  max-width: 100%;
+}
+
+.nx-expenses .nx-tools > [aria-label="Filter expenses"] {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.nx-expense-locked {
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--ui-input);
+  background: var(--ui-background);
+}
+
+.nx-mileage-total {
+  font-weight: 600;
+}
+
+.nx-mileage-total:empty,
+.nx-receipt-status:empty {
+  position: absolute;
+}
+
+.nx-problem-text {
+  color: var(--ui-destructive);
+  font-weight: 600;
+}
+
+.nx-problem-text p {
+  margin: 0;
+}
+
+.nx-receipt-image {
+  max-width: 100%;
+  max-height: 24rem;
+  justify-self: start;
+  border: 1px solid var(--ui-border);
+}
+
+.nx-receipt-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+.nx-receipt-folder,
+.nx-receipt-problem {
+  display: grid;
+  justify-items: start;
+  gap: 0.5rem;
+}
+
+.nx-receipt-drop[data-slot="file-input-dropzone"] {
+  width: 100%;
+  max-width: none;
+  text-align: start;
+  font-weight: 400;
+  display: grid;
+  justify-items: start;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  border: 1px dashed var(--ui-input);
+}
+
+.nx-receipt-drop[data-dragging] {
+  background: var(--ui-muted);
+}
+
+/* A camera button only where there's likely a camera to take the photo with. */
+@media not all and (any-pointer: coarse) {
+  .nx-camera[data-slot="file-input"] {
+    display: none;
+  }
+}
+
+.nx-expense-settings {
+  display: grid;
+  gap: 1rem;
+  margin-block-start: 0.75rem;
+}
+
+.nx-expense-rate {
+  display: grid;
+  justify-items: start;
+  gap: 0.5rem;
+}
+
+.nx-expense-rate .nx-field {
+  width: 100%;
+}
+
+.nx-categories {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.nx-categories :is(h3, p) {
+  margin: 0;
+}
+
+.nx-categories h3 {
+  font-size: 0.875rem;
+}
+
+.nx-categories ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nx-modules .nx-categories li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-block: 0.5rem;
+}
+
+.nx-categories li > div:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

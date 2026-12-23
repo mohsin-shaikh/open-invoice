@@ -67,8 +67,10 @@ export function lastClientIn(messages: ChatMessage[]): string | undefined {
     if (message.role !== "assistant") continue
     for (const step of [...message.done].reverse()) {
       const value = step.args?.[0]
-      if (step.action === "setValue" && step.ref === "Name" && typeof value === "string" && value.trim()) return value.trim()
-      if (step.action === "press" && /^Edit (?!INV-)/.test(step.ref)) return step.ref.slice(5)
+      if (step.action === "setValue" && step.ref === "Client name" && typeof value === "string" && value.trim()) return value.trim()
+      // Rows of the client list; an invoice's row is named by its number, or as a draft.
+      const row = /^Actions for (?!INV-|draft for )(.+)$/.exec(step.ref)?.[1]
+      if (step.action === "press" && row && (value === "Edit" || value === "Open")) return row
     }
   }
   return undefined

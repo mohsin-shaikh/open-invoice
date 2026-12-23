@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react"
-import { beforeEach, describe, expect, test, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import { agent } from "../agent/agent"
-import { renderApp, savedInvoices } from "../test/app"
+import { closeBooks, renderBooks, savedInvoices } from "../test/books"
 import { assistantChat, createChat, lastClientIn, type ChatMessage } from "./chat"
 import type { PlanStep } from "./plan"
 import type { Bridge, Planner } from "./runner"
@@ -39,26 +39,28 @@ beforeEach(() => {
   localStorage.setItem("assistant", "on")
 })
 
+afterEach(closeBooks)
+
 describe("assistant panel", () => {
   test("runs a command, and the conversation stays when the page changes", async () => {
     script.reply = calls([{ name: "create_invoice", arguments: { client: "Acme", description: "logo", rate: "5000" } }])
-    const { user } = await renderApp("/invoices")
+    const { user } = await renderBooks("/next/invoices")
     await user.type(await screen.findByRole("textbox", { name: "Message the assistant" }), "make an invoice for Acme{Enter}")
 
     await within(conversation()).findByText("Done.", {}, { timeout: 8000 })
     expect(within(conversation()).getByText("make an invoice for Acme")).toBeTruthy()
     expect(within(conversation()).getByText(/^Ran \d+ steps$/)).toBeTruthy()
-    await waitFor(async () => expect((await savedInvoices())[0]).toMatchObject({ toName: "Acme" }))
+    await waitFor(async () => expect((await savedInvoices())[0]).toMatchObject({ party_name: "Acme", status: "draft" }))
     expect(message().value).toBe("")
 
     await user.click(screen.getByRole("link", { name: "Clients" }))
-    await waitFor(() => expect(window.location.pathname).toBe("/clients"))
+    await waitFor(() => expect(window.location.pathname).toBe("/next/clients"))
     expect(within(conversation()).getByText("make an invoice for Acme")).toBeTruthy()
     expect(within(conversation()).getByText("Done.")).toBeTruthy()
   }, 15_000)
 
   test("Shift+Enter starts a new line instead of sending", async () => {
-    const { user } = await renderApp("/invoices")
+    const { user } = await renderBooks("/next/invoices")
     await user.type(await screen.findByRole("textbox", { name: "Message the assistant" }), "first{Shift>}{Enter}{/Shift}second")
     expect(message().value).toBe("first\nsecond")
     expect(assistantChat.getState().messages).toHaveLength(0)
@@ -66,7 +68,7 @@ describe("assistant panel", () => {
 
   test("shows why a reply couldn't be used, with the raw reply", async () => {
     script.reply = "I am not sure what you mean"
-    const { user } = await renderApp("/invoices")
+    const { user } = await renderBooks("/next/invoices")
     await user.type(await screen.findByRole("textbox", { name: "Message the assistant" }), "do the thing{Enter}")
     await within(conversation()).findByText(/couldn't work out how to do that/)
     expect(within(conversation()).getByText(/Why the reply couldn't be used/)).toBeTruthy()
@@ -75,7 +77,7 @@ describe("assistant panel", () => {
 
   test("Escape collapses it to a button that remembers, and opening it again keeps the chat", async () => {
     script.reply = "Hello there"
-    const { user, unmount } = await renderApp("/invoices")
+    const { user, unmount } = await renderBooks("/next/invoices")
     await user.type(await screen.findByRole("textbox", { name: "Message the assistant" }), "hi{Enter}")
     await within(conversation()).findByText(/couldn't work out/)
 
@@ -86,14 +88,14 @@ describe("assistant panel", () => {
     expect(localStorage.getItem("assistant:panel")).toBe("closed")
 
     unmount()
-    const again = await renderApp("/clients")
+    const again = await renderBooks("/next/clients")
     await again.user.click(await screen.findByRole("button", { name: "Open assistant" }))
     expect(document.activeElement).toBe(message())
     expect(within(conversation()).getByText("hi")).toBeTruthy()
   })
 
   test("the agent bridge can't see the panel", async () => {
-    await renderApp("/invoices")
+    await renderBooks("/next/invoices")
     await screen.findByRole("textbox", { name: "Message the assistant" })
     const labels = agent.snapshot().map((entry) => entry.label)
     expect(labels).not.toContain("Message the assistant")
@@ -106,12 +108,12 @@ describe("chat store", () => {
     const reply = (done: PlanStep[]): ChatMessage => ({ id: "r", role: "assistant", status: "done", text: "Done.", done, replies: [] })
     expect(
       lastClientIn([
-        reply([{ ref: "New client", action: "press" }, { ref: "Name", action: "setValue", args: ["example client"] }]),
+        reply([{ ref: "New client", action: "press" }, { ref: "Client name", action: "setValue", args: ["example client"] }]),
         { id: "u", role: "user", text: "open INV-0003", page: "/" },
-        reply([{ ref: "Edit INV-0003", action: "press" }]),
+        reply([{ ref: "Actions for INV-0003", action: "press", args: ["Open"] }]),
       ]),
     ).toBe("example client")
-    expect(lastClientIn([reply([{ ref: "Edit Initech", action: "press" }])])).toBe("Initech")
+    expect(lastClientIn([reply([{ ref: "Actions for Initech", action: "press", args: ["Edit"] }])])).toBe("Initech")
     expect(lastClientIn([])).toBeUndefined()
   })
 

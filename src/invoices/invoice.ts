@@ -33,10 +33,6 @@ export const invoiceStatuses = [
 
 export type InvoiceStatus = (typeof invoiceStatuses)[number]["value"]
 
-export function invoiceStatus(value: unknown): InvoiceStatus {
-  return value === "sent" || value === "paid" ? value : "draft"
-}
-
 export function statusLabel(status: InvoiceStatus) {
   return invoiceStatuses.find((option) => option.value === status)?.label ?? "Draft"
 }
@@ -139,6 +135,25 @@ export function totals(invoice: Invoice) {
   return { subtotal, discount, tax, total: taxable + tax }
 }
 
+function minorDigits(currency: string) {
+  try {
+    const format = new Intl.NumberFormat("en", { style: "currency", currency })
+    return format.resolvedOptions().maximumFractionDigits ?? 2
+  } catch {
+    return 2
+  }
+}
+
+// An amount in its currency's smallest unit (cents for USD, yen for JPY), as the database keeps it.
+// toPrecision drops binary noise first, so 1.005 rounds to 1.01 as formatMoney shows it.
+export function toMinor(value: number, currency: string) {
+  return Math.round(Number((value * 10 ** minorDigits(currency)).toPrecision(15))) || 0
+}
+
+export function fromMinor(value: number, currency: string) {
+  return value / 10 ** minorDigits(currency)
+}
+
 // What the client still owes: the grand total minus payments recorded, floored at zero.
 // Drafts are not billable yet, so they never count as paid.
 export function paidAmount(payments: Payment[]) {
@@ -147,7 +162,10 @@ export function paidAmount(payments: Payment[]) {
 
 export function balanceDue(invoice: Invoice, payments: Payment[] = []) {
   if (invoice.status === "draft") return totals(invoice).total
-  return Math.max(0, totals(invoice).total - paidAmount(payments))
+  // Whole cents, so paying the 33.33 shown for a total of 33.333 settles the invoice.
+  const { currency } = invoice
+  const due = toMinor(totals(invoice).total, currency) - toMinor(paidAmount(payments), currency)
+  return Math.max(0, fromMinor(due, currency))
 }
 
 // "paid" means settled in full once payments exist; a partly paid invoice stays "sent".

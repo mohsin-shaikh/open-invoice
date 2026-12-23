@@ -1,0 +1,27 @@
+.nx-quote-invoicing,
+.nx-quote-settings {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.nx-quote-invoicing h2,
+.nx-quote-invoicing p,
+.nx-quote-invoicing dl,
+.nx-quote-invoicing dd {
+  margin: 0;
+}
+
+.nx-quote-settings {
+  justify-items: start;
+  margin-block-start: 0.75rem;
+}
+
+.nx-quote-settings .nx-field {
+  width: 100%;
+}
+
+/* Eight filters don't fit a phone, so they scroll on their own rather than the page. */
+.nx-tools > [aria-label="Filter quotes"] {
+  max-width: 100%;
+  overflow-x: auto;
+}

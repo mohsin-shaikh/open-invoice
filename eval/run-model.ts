@@ -38,7 +38,7 @@ const today = new Date()
 const only = values.case?.map(Number)
 const selected = cases.filter((evalCase) => !only || only.includes(evalCase.id))
 
-const pageFor = (start: string) => pages[start.replace(/:INV-\d{4}$/, ":id")]
+const pageFor = (start: string) => pages[start.replace(/:(INV-\d{4}|draft)/, ":id")]
 
 // Per-reply costs from Needle, for the summary.
 const decoding: { newTokens: number; decodeMs: number; prefillMs: number; cutOff: boolean }[] = []

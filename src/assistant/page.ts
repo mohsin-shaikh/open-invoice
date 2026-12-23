@@ -12,7 +12,7 @@ export type PageContext = {
 type SnapshotEntry = { label?: unknown; actions?: unknown; offPage?: unknown; component?: unknown }
 
 // Components that aren't part of any task.
-const ignored = new Set(["Theme", "Show table", "Main", "Notifications"])
+const ignored = new Set(["Theme", "Show table", "Main", "Notifications", "Download a copy", "Close file"])
 
 export function pageFromSnapshot(path: string, snapshot: readonly unknown[]): PageContext {
   const labels: string[] = []
@@ -33,32 +33,31 @@ export function pageFromSnapshot(path: string, snapshot: readonly unknown[]): Pa
   return { path: templatePath(path), labels }
 }
 
-// "/invoices/3f2…" → "/invoices/:id", so the eval's page file doesn't carry ids.
+/** The pages the assistant's tools are for. The ones outside are on their way out. */
+export const isNewApp = (path: string) => path === "/next" || path.startsWith("/next/")
+
+// "/next/invoices/3f2…/edit" → "/next/invoices/:id/edit", so the eval's page file has no ids.
 export function templatePath(path: string) {
-  return path.replace(/^\/(invoices|clients)\/(?!new$)[^/]+$/, "/$1/:id")
+  return path.replace(/\/$/, "").replace(/^\/next\/(invoices|clients)\/(?!new$)[^/]+/, "/next/$1/:id")
 }
 
 // Labels on the forms that Needle's tools fill in (needle/tools.ts). A test checks they match the
 // real pages, so a renamed label can't silently break the tools.
 export const FORM_LABELS = {
-  "/invoices/new": [
-    "Invoice number",
+  "/next/invoices/new": [
+    "Client",
     "Currency",
-    "Issue date",
     "Due date",
-    "Saved client",
-    "Client name",
-    "Client email",
-    "Client address",
-    "Item 1 description",
-    "Item 1 quantity",
-    "Item 1 rate",
-    "Add line item",
+    "Remove line 1",
+    "Name",
+    "Quantity",
+    "Unit price",
+    "Tax",
+    "Add line",
     "Discount",
-    "Tax rate",
+    "Percent or amount",
     "Notes",
-    "Status",
-    "Create invoice",
   ],
-  "/clients/new": ["Name", "Email", "Address", "Add client"],
+  "/next/invoices/:id/edit": ["Done", "Client", "Discount", "Notes"],
+  "/next/clients/new": ["Client name", "Client email", "Billing address line 1", "Save"],
 } as const

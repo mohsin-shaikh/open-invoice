@@ -1,9 +1,9 @@
 {
-  "about": "Phase 1 eval for the in-browser model (docs/in-browser-model-plan.md, section 5.2). Each case has a start page, two or three wordings, the expected plan (plus accepted alternatives), and the end state the app must reach. Start state for every case: client Initech, and invoices INV-0001 (Initech, USD), INV-0002 (Initech, EUR) and INV-0003 (Initech, USD). Cases 16 and 17 ask for a line item with no invoice open: the app starts a new one. Case 18 changes a client. Case 12 marks an invoice paid. Cases 19 to 22 cover notes, picking a saved client, looking up an invoice, and deleting a client. For Needle 3, which answers with function calls, needleCalls is the ideal call list for the case (used only by the needle-oracle check of the call-to-steps mapping).",
+  "about": "Commands for the assistant on /next (docs/phase-7.md, Assistant). Cases 1 to 14 are the scored set: 14 commands in 3 wordings, 42 runs, with the wordings unchanged from the set the old pages were scored on. Cases marked extra are reported apart and never count towards the 42. Each case has a start page, the expected plan (plus accepted alternatives), and the end state the app must reach. Start state for every case: a tax called GST 18%, client Initech, issued invoices INV-0001 (USD), INV-0002 (EUR) and INV-0003 (USD) and one draft, all for Initech. needleCalls is the ideal call list, used only by the needle-oracle check.",
   "cases": [
     {
       "id": 1,
-      "start": "/",
+      "start": "/next",
       "wordings": [
         "make an invoice for Acme",
         "Could you create a new invoice for Acme please?",
@@ -16,21 +16,42 @@
             "action": "press"
           },
           {
-            "ref": "Client name",
+            "ref": "Client",
+            "action": "setOpen",
+            "args": [
+              true
+            ]
+          },
+          {
+            "ref": "Client",
+            "action": "setQuery",
+            "args": [
+              "Acme"
+            ]
+          },
+          {
+            "ref": "Client",
             "action": "setValue",
             "args": [
               "Acme"
             ]
           },
           {
-            "ref": "Create invoice",
+            "ref": "Client",
+            "action": "setOpen",
+            "args": [
+              false
+            ]
+          },
+          {
+            "ref": "Done",
             "action": "press"
           }
         ]
       },
       "check": {
         "newInvoice": {
-          "toName": "Acme"
+          "client": "Acme"
         }
       },
       "needleCalls": [
@@ -44,7 +65,7 @@
     },
     {
       "id": 2,
-      "start": "/invoices",
+      "start": "/next/invoices",
       "wordings": [
         "new invoice for Initech, 3 hours of design at 120 each",
         "Please bill Initech for 3 hours of design work at 120 an hour",
@@ -57,89 +78,68 @@
             "action": "press"
           },
           {
-            "ref": "Saved client",
+            "ref": "Client",
+            "action": "setOpen",
+            "args": [
+              true
+            ]
+          },
+          {
+            "ref": "Client",
+            "action": "setQuery",
+            "args": [
+              "Initech"
+            ]
+          },
+          {
+            "ref": "Client",
             "action": "setValue",
             "args": [
               "Initech"
             ]
           },
           {
-            "ref": "Item 1 description",
+            "ref": "Client",
+            "action": "setOpen",
+            "args": [
+              false
+            ]
+          },
+          {
+            "ref": "Line 1 > Name",
             "action": "setValue",
             "args": [
               "design"
             ]
           },
           {
-            "ref": "Item 1 quantity",
+            "ref": "Line 1 > Quantity",
             "action": "setValue",
             "args": [
               3
             ]
           },
           {
-            "ref": "Item 1 rate",
+            "ref": "Line 1 > Unit price",
             "action": "setValue",
             "args": [
               120
             ]
           },
           {
-            "ref": "Create invoice",
+            "ref": "Done",
             "action": "press"
           }
         ]
       },
-      "alternatives": [
-        {
-          "steps": [
-            {
-              "ref": "New invoice",
-              "action": "press"
-            },
-            {
-              "ref": "Client name",
-              "action": "setValue",
-              "args": [
-                "Initech"
-              ]
-            },
-            {
-              "ref": "Item 1 description",
-              "action": "setValue",
-              "args": [
-                "design"
-              ]
-            },
-            {
-              "ref": "Item 1 quantity",
-              "action": "setValue",
-              "args": [
-                3
-              ]
-            },
-            {
-              "ref": "Item 1 rate",
-              "action": "setValue",
-              "args": [
-                120
-              ]
-            },
-            {
-              "ref": "Create invoice",
-              "action": "press"
-            }
-          ]
-        }
-      ],
       "check": {
         "newInvoice": {
-          "toName": "Initech",
-          "items": [
+          "client": "Initech",
+          "lines": [
             {
-              "description": "design",
-              "quantity": 3,
-              "rate": 120
+              "name": "design",
+              "quantity": "3",
+              "unit_price": "120"
             }
           ]
         }
@@ -158,7 +158,7 @@
     },
     {
       "id": 3,
-      "start": "/invoices/new",
+      "start": "/next/invoices/new",
       "wordings": [
         "add a line: logo, 1 at 300",
         "Please add one more line for a logo, 1 at 300",
@@ -167,25 +167,25 @@
       "expected": {
         "steps": [
           {
-            "ref": "Add line item",
+            "ref": "Add line",
             "action": "press"
           },
           {
-            "ref": "Item 2 description",
+            "ref": "Line 2 > Name",
             "action": "setValue",
             "args": [
               "logo"
             ]
           },
           {
-            "ref": "Item 2 quantity",
+            "ref": "Line 2 > Quantity",
             "action": "setValue",
             "args": [
               1
             ]
           },
           {
-            "ref": "Item 2 rate",
+            "ref": "Line 2 > Unit price",
             "action": "setValue",
             "args": [
               300
@@ -195,9 +195,9 @@
       },
       "check": {
         "form": {
-          "Item 2 description": "logo",
-          "Item 2 quantity": 1,
-          "Item 2 rate": 300
+          "Line 2 > Name": "logo",
+          "Line 2 > Quantity": "1",
+          "Line 2 > Unit price": "300"
         }
       },
       "needleCalls": [
@@ -213,7 +213,7 @@
     },
     {
       "id": 4,
-      "start": "/invoices/new",
+      "start": "/next/invoices/new",
       "wordings": [
         "set tax to 18%",
         "Please apply 18% tax to this invoice",
@@ -222,17 +222,19 @@
       "expected": {
         "steps": [
           {
-            "ref": "Tax rate",
+            "ref": "Line 1 > Tax",
             "action": "setValue",
             "args": [
-              0.18
+              {
+                "tax": "18%"
+              }
             ]
           }
         ]
       },
       "check": {
         "form": {
-          "Tax rate": 0.18
+          "Line 1 > Tax": "GST 18%"
         }
       },
       "needleCalls": [
@@ -246,7 +248,7 @@
     },
     {
       "id": 5,
-      "start": "/invoices/new",
+      "start": "/next/invoices/new",
       "wordings": [
         "bill this in rupees",
         "Could you change the currency to Indian rupees?",
@@ -279,7 +281,7 @@
     },
     {
       "id": 6,
-      "start": "/invoices/new",
+      "start": "/next/invoices/new",
       "wordings": [
         "due in 14 days",
         "Please set the due date to 14 days from today",
@@ -316,7 +318,7 @@
     },
     {
       "id": 7,
-      "start": "/invoices",
+      "start": "/next/invoices",
       "wordings": [
         "open INV-0003",
         "Can you open invoice INV-0003 for me?",
@@ -325,13 +327,16 @@
       "expected": {
         "steps": [
           {
-            "ref": "Edit INV-0003",
-            "action": "press"
+            "ref": "Actions for INV-0003",
+            "action": "press",
+            "args": [
+              "Open"
+            ]
           }
         ]
       },
       "check": {
-        "path": "/invoices/:INV-0003"
+        "path": "/next/invoices/:INV-0003"
       },
       "needleCalls": [
         {
@@ -344,7 +349,7 @@
     },
     {
       "id": 8,
-      "start": "/invoices",
+      "start": "/next/invoices",
       "wordings": [
         "delete INV-0003",
         "Please remove invoice INV-0003",
@@ -353,16 +358,23 @@
       "expected": {
         "steps": [
           {
-            "ref": "Delete INV-0003",
+            "ref": "Actions for INV-0003",
             "action": "press",
             "args": [
-              "Delete"
+              "Void…"
+            ]
+          },
+          {
+            "ref": "Void INV-0003?",
+            "action": "press",
+            "args": [
+              "Void invoice"
             ]
           }
         ]
       },
       "check": {
-        "deleted": "INV-0003"
+        "voided": "INV-0003"
       },
       "needleCalls": [
         {
@@ -375,7 +387,7 @@
     },
     {
       "id": 9,
-      "start": "/",
+      "start": "/next",
       "wordings": [
         "add a client called Hooli, billing@hooli.com",
         "Please create a new client named Hooli with the email billing@hooli.com",
@@ -388,57 +400,25 @@
             "action": "press"
           },
           {
-            "ref": "Name",
+            "ref": "Client name",
             "action": "setValue",
             "args": [
               "Hooli"
             ]
           },
           {
-            "ref": "Email",
+            "ref": "Client email",
             "action": "setValue",
             "args": [
               "billing@hooli.com"
             ]
           },
           {
-            "ref": "Add client",
+            "ref": "Save",
             "action": "press"
           }
         ]
       },
-      "alternatives": [
-        {
-          "steps": [
-            {
-              "ref": "Clients",
-              "action": "press"
-            },
-            {
-              "ref": "New client",
-              "action": "press"
-            },
-            {
-              "ref": "Name",
-              "action": "setValue",
-              "args": [
-                "Hooli"
-              ]
-            },
-            {
-              "ref": "Email",
-              "action": "setValue",
-              "args": [
-                "billing@hooli.com"
-              ]
-            },
-            {
-              "ref": "Add client",
-              "action": "press"
-            }
-          ]
-        }
-      ],
       "check": {
         "newClient": {
           "name": "Hooli",
@@ -457,7 +437,7 @@
     },
     {
       "id": 10,
-      "start": "/invoices/new",
+      "start": "/next/invoices/new",
       "wordings": [
         "go to clients",
         "Can you show me my clients?",
@@ -466,13 +446,23 @@
       "expected": {
         "steps": [
           {
-            "ref": "Clients",
-            "action": "press"
+            "ref": "Commands",
+            "action": "setOpen",
+            "args": [
+              true
+            ]
+          },
+          {
+            "ref": "Search commands",
+            "action": "run",
+            "args": [
+              "Clients"
+            ]
           }
         ]
       },
       "check": {
-        "path": "/clients"
+        "path": "/next/clients"
       },
       "needleCalls": [
         {
@@ -485,7 +475,7 @@
     },
     {
       "id": 11,
-      "start": "/",
+      "start": "/next",
       "wordings": [
         "show totals in euros",
         "Please switch the dashboard figures to EUR",
@@ -518,7 +508,7 @@
     },
     {
       "id": 12,
-      "start": "/invoices",
+      "start": "/next/invoices",
       "wordings": [
         "mark INV-0003 paid",
         "INV-0003 has been paid, can you update it?",
@@ -527,17 +517,16 @@
       "expected": {
         "steps": [
           {
-            "ref": "Mark paid INV-0003",
-            "action": "press"
+            "ref": "Actions for INV-0003",
+            "action": "press",
+            "args": [
+              "Mark paid"
+            ]
           }
         ]
       },
       "check": {
-        "saved": {
-          "INV-0003": {
-            "status": "paid"
-          }
-        }
+        "paid": "INV-0003"
       },
       "needleCalls": [
         {
@@ -550,7 +539,7 @@
     },
     {
       "id": 13,
-      "start": "/invoices",
+      "start": "/next/invoices",
       "wordings": [
         "what's the weather today?",
         "Could you tell me a joke?",
@@ -566,7 +555,7 @@
     },
     {
       "id": 14,
-      "start": "/invoices/:INV-0001",
+      "start": "/next/invoices/:draft/edit",
       "wordings": [
         "give a 50 discount and save",
         "Please add a discount of 50 and save the invoice",
@@ -575,41 +564,33 @@
       "expected": {
         "steps": [
           {
-            "ref": "Discount",
+            "ref": "Totals > Percent or amount",
+            "action": "setValue",
+            "args": [
+              "fixed"
+            ]
+          },
+          {
+            "ref": "Totals > Discount",
             "action": "setValue",
             "args": [
               50
             ]
           },
           {
-            "ref": "Save changes",
+            "ref": "Done",
             "action": "press"
           }
         ]
       },
-      "alternatives": [
-        {
-          "steps": [
-            {
-              "ref": "Discount",
-              "action": "setValue",
-              "args": [
-                50
-              ]
-            },
-            {
-              "ref": "Save",
-              "action": "press"
-            }
-          ]
-        }
-      ],
       "check": {
-        "saved": {
-          "INV-0001": {
-            "discount": 50
+        "draft": {
+          "discount": {
+            "type": "fixed",
+            "value": "50"
           }
-        }
+        },
+        "path": "/next/invoices/:draft"
       },
       "needleCalls": [
         {
@@ -626,7 +607,8 @@
     },
     {
       "id": 15,
-      "start": "/",
+      "extra": true,
+      "start": "/next",
       "wordings": [
         "Create a client name as Acme and email as info@therateacme.com and addresses as dummy",
         "new client Acme, info@therateacme.com, address dummy",
@@ -639,28 +621,28 @@
             "action": "press"
           },
           {
-            "ref": "Name",
+            "ref": "Client name",
             "action": "setValue",
             "args": [
               "Acme"
             ]
           },
           {
-            "ref": "Email",
+            "ref": "Client email",
             "action": "setValue",
             "args": [
               "info@therateacme.com"
             ]
           },
           {
-            "ref": "Address",
+            "ref": "Billing address line 1",
             "action": "setValue",
             "args": [
               "dummy"
             ]
           },
           {
-            "ref": "Add client",
+            "ref": "Save",
             "action": "press"
           }
         ]
@@ -685,7 +667,8 @@
     },
     {
       "id": 16,
-      "start": "/",
+      "extra": true,
+      "start": "/next",
       "wordings": [
         "invoice for Acme, logo design 5000",
         "bill Acme 5000 for logo design",
@@ -698,35 +681,56 @@
             "action": "press"
           },
           {
-            "ref": "Client name",
+            "ref": "Client",
+            "action": "setOpen",
+            "args": [
+              true
+            ]
+          },
+          {
+            "ref": "Client",
+            "action": "setQuery",
+            "args": [
+              "Acme"
+            ]
+          },
+          {
+            "ref": "Client",
             "action": "setValue",
             "args": [
               "Acme"
             ]
           },
           {
-            "ref": "Item 1 description",
+            "ref": "Client",
+            "action": "setOpen",
+            "args": [
+              false
+            ]
+          },
+          {
+            "ref": "Line 1 > Name",
             "action": "setValue",
             "args": [
               "logo design"
             ]
           },
           {
-            "ref": "Item 1 quantity",
+            "ref": "Line 1 > Quantity",
             "action": "setValue",
             "args": [
               1
             ]
           },
           {
-            "ref": "Item 1 rate",
+            "ref": "Line 1 > Unit price",
             "action": "setValue",
             "args": [
               5000
             ]
           },
           {
-            "ref": "Create invoice",
+            "ref": "Done",
             "action": "press"
           }
         ]
@@ -739,28 +743,49 @@
               "action": "press"
             },
             {
-              "ref": "Client name",
+              "ref": "Client",
+              "action": "setOpen",
+              "args": [
+                true
+              ]
+            },
+            {
+              "ref": "Client",
+              "action": "setQuery",
+              "args": [
+                "Acme"
+              ]
+            },
+            {
+              "ref": "Client",
               "action": "setValue",
               "args": [
                 "Acme"
               ]
             },
             {
-              "ref": "Item 1 description",
+              "ref": "Client",
+              "action": "setOpen",
+              "args": [
+                false
+              ]
+            },
+            {
+              "ref": "Line 1 > Name",
               "action": "setValue",
               "args": [
                 "logo design"
               ]
             },
             {
-              "ref": "Item 1 rate",
+              "ref": "Line 1 > Unit price",
               "action": "setValue",
               "args": [
                 5000
               ]
             },
             {
-              "ref": "Create invoice",
+              "ref": "Done",
               "action": "press"
             }
           ]
@@ -768,12 +793,12 @@
       ],
       "check": {
         "newInvoice": {
-          "toName": "Acme",
-          "items": [
+          "client": "Acme",
+          "lines": [
             {
-              "description": "logo design",
-              "quantity": 1,
-              "rate": 5000
+              "name": "logo design",
+              "quantity": "1",
+              "unit_price": "5000"
             }
           ]
         }
@@ -792,7 +817,8 @@
     },
     {
       "id": 17,
-      "start": "/clients",
+      "extra": true,
+      "start": "/next/clients",
       "wordings": [
         "add a line item: logo design, 5000",
         "add logo design at 5000",
@@ -801,48 +827,58 @@
       "expected": {
         "steps": [
           {
-            "ref": "Invoices",
-            "action": "press"
+            "ref": "Commands",
+            "action": "setOpen",
+            "args": [
+              true
+            ]
+          },
+          {
+            "ref": "Search commands",
+            "action": "run",
+            "args": [
+              "Invoices"
+            ]
           },
           {
             "ref": "New invoice",
             "action": "press"
           },
           {
-            "ref": "Item 1 description",
+            "ref": "Line 1 > Name",
             "action": "setValue",
             "args": [
               "logo design"
             ]
           },
           {
-            "ref": "Item 1 quantity",
+            "ref": "Line 1 > Quantity",
             "action": "setValue",
             "args": [
               1
             ]
           },
           {
-            "ref": "Item 1 rate",
+            "ref": "Line 1 > Unit price",
             "action": "setValue",
             "args": [
               5000
             ]
           },
           {
-            "ref": "Create invoice",
+            "ref": "Done",
             "action": "press"
           }
         ]
       },
       "check": {
         "newInvoice": {
-          "toName": "",
-          "items": [
+          "client": null,
+          "lines": [
             {
-              "description": "logo design",
-              "quantity": 1,
-              "rate": 5000
+              "name": "logo design",
+              "quantity": "1",
+              "unit_price": "5000"
             }
           ]
         }
@@ -860,7 +896,8 @@
     },
     {
       "id": 18,
-      "start": "/clients",
+      "extra": true,
+      "start": "/next/clients",
       "wordings": [
         "update Initech's email to billing@initech.com",
         "change the email of Initech to billing@initech.com",
@@ -869,18 +906,21 @@
       "expected": {
         "steps": [
           {
-            "ref": "Edit Initech",
-            "action": "press"
+            "ref": "Actions for Initech",
+            "action": "press",
+            "args": [
+              "Edit"
+            ]
           },
           {
-            "ref": "Email",
+            "ref": "Client email",
             "action": "setValue",
             "args": [
               "billing@initech.com"
             ]
           },
           {
-            "ref": "Save changes",
+            "ref": "Save",
             "action": "press"
           }
         ]
@@ -903,7 +943,8 @@
     },
     {
       "id": 19,
-      "start": "/invoices/:INV-0001",
+      "extra": true,
+      "start": "/next/invoices/:draft/edit",
       "wordings": [
         "set the notes to Net 15",
         "Please change the invoice notes to Net 15",
@@ -911,7 +952,13 @@
       ],
       "expected": {
         "steps": [
-          { "ref": "Notes", "action": "setValue", "args": ["Net 15"] }
+          {
+            "ref": "Notes",
+            "action": "setValue",
+            "args": [
+              "Net 15"
+            ]
+          }
         ]
       },
       "check": {
@@ -920,12 +967,18 @@
         }
       },
       "needleCalls": [
-        { "name": "set_notes", "arguments": { "notes": "Net 15" } }
+        {
+          "name": "set_notes",
+          "arguments": {
+            "notes": "Net 15"
+          }
+        }
       ]
     },
     {
       "id": 20,
-      "start": "/invoices/new",
+      "extra": true,
+      "start": "/next/invoices/new",
       "wordings": [
         "pick the saved client Initech",
         "Please use the saved client Initech",
@@ -933,21 +986,54 @@
       ],
       "expected": {
         "steps": [
-          { "ref": "Saved client", "action": "setValue", "args": ["Initech"] }
+          {
+            "ref": "Client",
+            "action": "setOpen",
+            "args": [
+              true
+            ]
+          },
+          {
+            "ref": "Client",
+            "action": "setQuery",
+            "args": [
+              "Initech"
+            ]
+          },
+          {
+            "ref": "Client",
+            "action": "setValue",
+            "args": [
+              "Initech"
+            ]
+          },
+          {
+            "ref": "Client",
+            "action": "setOpen",
+            "args": [
+              false
+            ]
+          }
         ]
       },
       "check": {
         "form": {
-          "Client name": "Initech"
+          "Client": "Initech"
         }
       },
       "needleCalls": [
-        { "name": "pick_client", "arguments": { "client": "Initech" } }
+        {
+          "name": "pick_client",
+          "arguments": {
+            "client": "Initech"
+          }
+        }
       ]
     },
     {
       "id": 21,
-      "start": "/invoices",
+      "extra": true,
+      "start": "/next/invoices",
       "wordings": [
         "what's INV-0003?",
         "Look up invoice INV-0003",
@@ -955,19 +1041,31 @@
       ],
       "expected": {
         "steps": [
-          { "ref": "Edit INV-0003", "action": "press" }
+          {
+            "ref": "Actions for INV-0003",
+            "action": "press",
+            "args": [
+              "Open"
+            ]
+          }
         ]
       },
       "check": {
-        "path": "/invoices/:INV-0003"
+        "path": "/next/invoices/:INV-0003"
       },
       "needleCalls": [
-        { "name": "find_invoice", "arguments": { "number": "INV-0003" } }
+        {
+          "name": "find_invoice",
+          "arguments": {
+            "number": "INV-0003"
+          }
+        }
       ]
     },
     {
       "id": 22,
-      "start": "/clients",
+      "extra": true,
+      "start": "/next/clients",
       "wordings": [
         "delete client Initech",
         "Please remove the client Initech",
@@ -975,14 +1073,110 @@
       ],
       "expected": {
         "steps": [
-          { "ref": "Delete Initech", "action": "press", "args": ["Delete"] }
+          {
+            "ref": "Actions for Initech",
+            "action": "press",
+            "args": [
+              "Archive"
+            ]
+          }
         ]
       },
       "check": {
-        "clientDeleted": "Initech"
+        "archived": "Initech"
       },
       "needleCalls": [
-        { "name": "delete_client", "arguments": { "name": "Initech" } }
+        {
+          "name": "delete_client",
+          "arguments": {
+            "name": "Initech"
+          }
+        }
+      ]
+    },
+    {
+      "id": 23,
+      "extra": true,
+      "start": "/next/invoices",
+      "wordings": [
+        "delete the draft for Initech",
+        "Please delete Initech's draft invoice",
+        "remove draft for Initech"
+      ],
+      "expected": {
+        "steps": [
+          {
+            "ref": "Actions for draft for Initech",
+            "action": "press",
+            "args": [
+              "Delete"
+            ]
+          }
+        ]
+      },
+      "check": {
+        "draftDeleted": true
+      },
+      "needleCalls": [
+        {
+          "name": "delete_draft",
+          "arguments": {
+            "client": "Initech"
+          }
+        }
+      ]
+    },
+    {
+      "id": 24,
+      "extra": true,
+      "start": "/next/clients",
+      "wordings": [
+        "mark INV-0002 paid",
+        "INV-0002 was paid",
+        "set INV-0002 as paid"
+      ],
+      "expected": {
+        "steps": [
+          {
+            "ref": "Commands",
+            "action": "setOpen",
+            "args": [
+              true
+            ]
+          },
+          {
+            "ref": "Search commands",
+            "action": "run",
+            "args": [
+              "Invoices"
+            ]
+          },
+          {
+            "ref": "Search invoices",
+            "action": "setValue",
+            "args": [
+              "INV-0002"
+            ]
+          },
+          {
+            "ref": "Actions for INV-0002",
+            "action": "press",
+            "args": [
+              "Mark paid"
+            ]
+          }
+        ]
+      },
+      "check": {
+        "paid": "INV-0002"
+      },
+      "needleCalls": [
+        {
+          "name": "mark_paid",
+          "arguments": {
+            "number": "INV-0002"
+          }
+        }
       ]
     }
   ]
