@@ -829,7 +829,7 @@
 }
 
 /* Dev-only assistant chat (src/assistant/AssistantPanel.tsx). */
-.app {
+:root {
   --assistant-width: 24rem;
 }
 
@@ -848,11 +848,12 @@
 
 /* Wide screens: the page makes room for the panel. Narrower ones: it lies over the page. */
 @media (min-width: 64rem) {
-  .app:has(> .assistant-panel) {
+  .app:has(> .assistant-panel),
+  :is(.nx-shell, .nx-connect):has(~ .assistant-panel) {
     padding-inline-end: var(--assistant-width);
   }
 
-  .app:has(> .assistant-panel) [data-slot="toast-region"] {
+  :root:has(.assistant-panel) [data-slot="toast-region"] {
     margin-inline-end: calc(var(--assistant-width) + 1rem);
   }
 }
@@ -1037,7 +1038,8 @@
     display: none;
   }
 
-  .app:has(> .assistant-panel) {
+  .app:has(> .assistant-panel),
+  :is(.nx-shell, .nx-connect):has(~ .assistant-panel) {
     padding-inline-end: 0;
   }
 }
