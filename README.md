@@ -38,3 +38,7 @@ If you are developing a production application, we recommend enabling type-aware
 ```
 
 See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+
+## License
+
+Copyright (c) 2026 Mohsin Shaikh. Licensed under the [GNU Affero General Public License, version 3](LICENSE) (AGPL-3.0-only).
