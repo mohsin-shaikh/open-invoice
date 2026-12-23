@@ -1,12 +1,4 @@
 import { addDecimals, parseDecimal, type Decimal } from "@open-invoice/shared"
-import type { Jurisdiction } from "../../db/repos/taxes"
-
-export const jurisdictions: { value: Jurisdiction; label: string }[] = [
-  { value: "state", label: "State" },
-  { value: "county", label: "County" },
-  { value: "city", label: "City" },
-  { value: "other", label: "Other" },
-]
 
 /** The sum of percent rates such as "6.25" and "1.125", as a decimal string. */
 export function combinedRate(rates: readonly string[]) {

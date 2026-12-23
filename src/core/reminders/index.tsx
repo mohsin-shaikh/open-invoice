@@ -24,6 +24,7 @@ import { href } from "../modules"
 import { today, useRead } from "../read"
 import { fillReminder, mailtoHref, MAILTO_LIMIT, reminderValues } from "./text"
 import "./reminders.css"
+import { formatDateTime } from "@open-invoice/shared"
 
 export type ReminderDialogProps = {
   /** Null when closed. */
@@ -100,8 +101,6 @@ function Frame({
   )
 }
 
-const when = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short" })
-
 type ComposeProps = { invoice: DocumentDetails; start: Start; onClose: () => void }
 
 function Compose({ invoice, start, onClose }: ComposeProps) {
@@ -158,7 +157,7 @@ function Compose({ invoice, start, onClose }: ComposeProps) {
         .
       </p>
       {opened && (
-        <p className="nx-muted">Last opened {when.format(new Date(opened.created_at))}.</p>
+        <p className="nx-muted">Last opened {formatDateTime(new Date(opened.created_at))}.</p>
       )}
       {tooLong && (
         <p role="alert">

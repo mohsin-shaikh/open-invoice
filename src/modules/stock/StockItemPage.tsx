@@ -22,6 +22,7 @@ import {
 import { Pager, PAGE_SIZE } from "./Pager"
 import { AdjustDialog, CountDialog } from "./StockDialogs"
 import { StockStatus } from "./StockPage"
+import { formatDateTime } from "@open-invoice/shared"
 
 const REASONS: Record<Exclude<MovementReason, "void">, string> = {
   sale: "Sold",
@@ -37,8 +38,6 @@ function reasonText({ reason, document, quantity }: StockMovement) {
   if (!document || document.type === "purchase_order") return "Undo"
   return quantity.startsWith("-") ? "Taken out by voiding" : "Put back by voiding"
 }
-
-const times = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short" })
 
 function Movements({ movements, currency }: { movements: StockMovement[]; currency: string }) {
   const store = useStore()
@@ -104,7 +103,7 @@ function Movements({ movements, currency }: { movements: StockMovement[]; curren
           <tbody role="rowgroup">
             {shown.map((movement) => {
               const what = reasonText(movement)
-              const when = times.format(new Date(movement.created_at))
+              const when = formatDateTime(new Date(movement.created_at))
               const { document: source } = movement
               return (
                 <tr key={movement.id} role="row" data-movement={movement.id} tabIndex={-1}>

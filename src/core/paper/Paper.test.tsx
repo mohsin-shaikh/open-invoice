@@ -1,5 +1,6 @@
+import { COUNTRY_PACKS, countryPack, type CountryPack } from "@open-invoice/shared"
 import { render, screen, within } from "@testing-library/react"
-import { describe, expect, test } from "vitest"
+import { describe, expect, onTestFinished, test } from "vitest"
 import { business, client, documentOf, fixtures } from "./fixtures.ts"
 import { Paper } from "./Paper.tsx"
 import { PaperSheet } from "./PaperSheet.tsx"
@@ -273,3 +274,31 @@ test.each(["classic", "modern"] as const)(
     expect(value("Credit remaining")).toBe("$15.00")
   },
 )
+
+test("labels the business's tax ID by its tax country", () => {
+  const document = documentOf({ business: { name: "Solo" }, client, lines: [{ name: "Work", price: "10" }] })
+  const draft = { ...document, status: "draft" as const, organization_snapshot: null, party_snapshot: null }
+  const sender = (tax_country: string | null) =>
+    show({ document: draft, client, business: { name: "Solo", tax_id: "12-3456789", tax_country } })
+  const known = sender("US")
+  expect(known.text).toContain("EIN 12-3456789")
+  known.unmount()
+  expect(sender(null).text).toContain("Tax ID 12-3456789")
+})
+
+test("prints the client's tax ID only when the business's country pack says so", () => {
+  const taxed = { ...client, tax_id: "98-7654321" }
+  const issued = documentOf({ client: taxed, lines: [{ name: "Work", price: "10" }] })
+  const us = show({ document: issued })
+  expect(us.text).not.toContain("98-7654321")
+  us.unmount()
+
+  const packs = COUNTRY_PACKS as CountryPack[]
+  packs.push({ ...countryPack("US"), code: "ZZ", prints_client_tax_id: true })
+  onTestFinished(() => {
+    packs.length = 1
+  })
+  const snapshot = { ...issued.organization_snapshot!, tax_country: "ZZ" }
+  const abroad = show({ document: { ...issued, organization_snapshot: snapshot } })
+  expect(abroad.text).toContain("Tax ID 98-7654321")
+})

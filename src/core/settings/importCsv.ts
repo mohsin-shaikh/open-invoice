@@ -1,7 +1,7 @@
 import { minorDigits, MoneyError, parseDecimal } from "@open-invoice/shared"
 import type { Database } from "sql.js"
 import { listItems, saveItem, type ItemInput } from "../../db/repos/items"
-import { listParties, saveParty, type PartyInput } from "../../db/repos/parties"
+import { listParties, partyTaxIdProblem, saveParty, type PartyInput } from "../../db/repos/parties"
 import { getOrganization } from "../../db/repos/settings"
 import { CsvError, fromCsv } from "../csv"
 
@@ -93,6 +93,10 @@ function planPartyRow(
     return { line, name, action: "error", reason: "Currency isn't a currency code" }
   }
 
+  const taxId = cell(row, headers.get("tax_id"))
+  const taxIdProblem = partyTaxIdProblem(taxId)
+  if (taxIdProblem) return { line, name, action: "error", reason: `Tax ID ${taxIdProblem}` }
+
   const hasClient = headers.has("client")
   const hasSupplier = headers.has("supplier")
   let is_client = !hasClient && !hasSupplier
@@ -124,6 +128,7 @@ function planPartyRow(
       name,
       email: email || null,
       phone: phone || null,
+      tax_id: taxId || null,
       notes: notes || null,
       currency,
       is_client,

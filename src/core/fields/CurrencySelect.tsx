@@ -1,12 +1,12 @@
 import type { LabelledProps } from "./Labelled"
 import { SearchPicker, type PickerOption } from "./SearchPicker"
+import { currencyName } from "@open-invoice/shared"
 
-const names = new Intl.DisplayNames("en-US", { type: "currency" })
 const COMMON = ["USD", "EUR", "GBP", "INR", "CAD", "AUD"]
 const currencies: PickerOption[] = [
   ...COMMON,
   ...Intl.supportedValuesOf("currency").filter((code) => !COMMON.includes(code)),
-].map((code) => ({ value: code, label: `${code} – ${names.of(code)}` }))
+].map((code) => ({ value: code, label: `${code} – ${currencyName(code)}` }))
 
 export type CurrencySelectProps = Omit<LabelledProps, "label"> & {
   label?: string

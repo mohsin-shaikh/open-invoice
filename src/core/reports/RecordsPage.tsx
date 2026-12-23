@@ -14,6 +14,7 @@ import { ReportFrame } from "./ReportFrame"
 import { ReportTable } from "./ReportTable"
 import { badAddress, REPORTS, specFor, useReportState, type ReportState } from "./state"
 import { formatAmount, plainAmount } from "./values"
+import { formatCount } from "@open-invoice/shared"
 
 const PAGE = 50
 
@@ -115,7 +116,7 @@ function Records({ found, currency }: { found: FigureRecords; currency: string }
         <tfoot>
           <tr data-row="total">
             <th scope="row" colSpan={5}>
-              {records.length === 1 ? "Total of 1 record" : `Total of ${records.length.toLocaleString("en-US")} records`}
+              {records.length === 1 ? "Total of 1 record" : `Total of ${formatCount(records.length)} records`}
             </th>
             <td className="nx-num">{amount(found.total)}</td>
           </tr>

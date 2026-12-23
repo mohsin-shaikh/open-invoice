@@ -167,3 +167,12 @@ test("a supplier is archived with undo", async () => {
   await view.user.click(button("Undo"))
   await waitFor(() => expect(screen.getByRole("button", { name: "Archive" })).toBeTruthy())
 })
+
+test("a supplier's page shows their tax ID", async () => {
+  const { store, router } = await renderRoutes(routes, "suppliers")
+  const id = await store.write((db) =>
+    saveParty(db, { name: "Paper Co", is_supplier: true, tax_id: "12-0000001" }),
+  )
+  await act(() => router.navigate(`/next/suppliers/${id}`))
+  expect((await screen.findByText("Tax ID")).nextElementSibling!.textContent).toBe("12-0000001")
+})

@@ -2,11 +2,12 @@ import type { ReactNode } from "react"
 import { Link } from "react-router"
 import type { DocumentListItem } from "../../db/repos/documents"
 import { type Address, type PartyDetails } from "../../db/repos/parties"
+import { organizationQuery } from "../../db/repos/settings"
 import { documentState } from "../documentStates"
 import { countryName } from "../fields"
 import { Money } from "../Money"
 import { href } from "../modules"
-import { formatDate } from "../read"
+import { formatDate, useRead } from "../read"
 import { StatusBadge } from "../StatusBadge"
 
 export function Facts({ items }: { items: [string, ReactNode][] }) {
@@ -24,10 +25,10 @@ export function Facts({ items }: { items: [string, ReactNode][] }) {
   )
 }
 
-function AddressText({ address }: { address: Address }) {
+function AddressText({ address, home }: { address: Address; home?: string }) {
   const { line1, line2, city, state, postal_code, country_code } = address
   const place = [city, [state, postal_code].filter(Boolean).join(" ")].filter(Boolean).join(", ")
-  const country = country_code && country_code !== "US" ? countryName(country_code) : null
+  const country = home && country_code && country_code !== home ? countryName(country_code) : null
   return (
     <address>
       {[line1, line2, place, country].filter(Boolean).map((line) => (
@@ -58,12 +59,13 @@ export function Contacts({ party }: { party: PartyDetails }) {
 }
 
 export function Addresses({ addresses }: { addresses: readonly Address[] }) {
+  const home = useRead(organizationQuery)?.tax_country
   return addresses.map((address) => (
     <section key={address.id} aria-labelledby={`client-${address.kind}`}>
       <h2 id={`client-${address.kind}`}>
         {address.kind === "billing" ? "Billing address" : "Ship-to address"}
       </h2>
-      <AddressText address={address} />
+      <AddressText address={address} home={home} />
     </section>
   ))
 }

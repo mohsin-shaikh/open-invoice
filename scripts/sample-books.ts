@@ -78,7 +78,7 @@ const built = transaction(db, () => {
     email: "hello@northline.test",
     phone: "512-555-0148",
     website: "https://northline.test",
-    ein: "12-3456789",
+    tax_id: "12-3456789",
     address_line1: "418 Congress Ave",
     address_line2: "Suite 200",
     city: "Austin",
@@ -109,6 +109,7 @@ const built = transaction(db, () => {
     name: "Harbor & Pine",
     is_client: true,
     email: "accounts@harborpine.test",
+    tax_id: "84-1029384",
     phone: "512-555-0190",
     default_tax_group_id: austin,
     contacts: [{ name: "Lena Ortiz", email: "lena@harborpine.test", role: "Owner", is_primary: true }],
@@ -157,12 +158,14 @@ const built = transaction(db, () => {
     is_supplier: true,
     is_contractor_1099: true,
     email: "jobs@lonestarprint.test",
+    tax_id: "74-5550123",
     addresses: [{ kind: "billing", line1: "200 Industrial Blvd", city: "Austin", state: "TX", postal_code: "78745", country_code: "US" }],
   })
   const metro = saveParty(db, {
     name: "Metro Office Supply",
     is_supplier: true,
     email: "orders@metrooffice.test",
+    tax_id: "75-5550456",
     addresses: [{ kind: "billing", line1: "9 Warehouse Rd", city: "Austin", state: "TX", postal_code: "78744", country_code: "US" }],
   })
   const casey = saveParty(db, {

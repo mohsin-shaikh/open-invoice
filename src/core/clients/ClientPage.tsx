@@ -1,3 +1,4 @@
+import { findCountryPack } from "@open-invoice/shared"
 import { Button } from "@ui-sdk/react/button"
 import { useState } from "react"
 import { Link, useParams } from "react-router"
@@ -11,10 +12,9 @@ import {
   type PaymentListItem,
 } from "../../db/repos/payments"
 import { schedulesQuery } from "../../db/repos/schedules"
-import { modulesQuery } from "../../db/repos/settings"
+import { modulesQuery, organizationQuery } from "../../db/repos/settings"
 import { taxGroupsQuery } from "../../db/repos/taxes"
 import { documentState, scheduleStates } from "../documentStates"
-import { US_STATES } from "../fields"
 import { Money } from "../Money"
 import { href } from "../modules"
 import { money } from "../payments/amounts"
@@ -225,7 +225,8 @@ function Client({ party }: { party: PartyDetails }) {
   const owed = owedByCurrency(invoices ?? [])
   const { archived, toggle } = useArchive(party)
 
-  const state = (code: string) => US_STATES.find((other) => other.value === code)?.label ?? code
+  const states = findCountryPack(useRead(organizationQuery)?.tax_country)?.states
+  const state = (code: string) => states?.find((other) => other.value === code)?.label ?? code
 
   return (
     <RecordPage
@@ -290,6 +291,7 @@ function Client({ party }: { party: PartyDetails }) {
             items={[
               ["Email", party.email],
               ["Phone", party.phone],
+              ["Tax ID", party.tax_id],
               ["Currency", party.currency],
               ["Payment terms", party.terms_days !== null && `${party.terms_days} days`],
               ["Default tax", taxes?.find((tax) => tax.id === party.default_tax_group_id)?.name],

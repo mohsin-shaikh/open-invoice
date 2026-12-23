@@ -1,5 +1,6 @@
 import { divideRounded, parseDecimal, pow10, toSafeNumber } from "./decimal"
 import { MoneyError } from "./errors"
+import { LOCALE } from "./format"
 
 const digits = new Map<string, number>()
 
@@ -10,7 +11,7 @@ export function minorDigits(currency: string): number {
     if (!/^[A-Z]{3}$/.test(currency)) {
       throw new MoneyError("currency", "must be a three-letter code such as USD")
     }
-    const format = new Intl.NumberFormat("en-US", { style: "currency", currency })
+    const format = new Intl.NumberFormat(LOCALE, { style: "currency", currency })
     found = format.resolvedOptions().maximumFractionDigits ?? 2
     digits.set(currency, found)
   }
@@ -34,9 +35,9 @@ export function minorToDecimal(minor: number, currency: string, field = "amount"
   return `${sign}${text.slice(0, -places)}.${text.slice(-places)}`
 }
 
-export function formatMoney(minor: number, currency: string, locale = "en-US"): string {
+export function formatMoney(minor: number, currency: string): string {
   const places = minorDigits(currency)
-  const format = new Intl.NumberFormat(locale, {
+  const format = new Intl.NumberFormat(LOCALE, {
     style: "currency",
     currency,
     minimumFractionDigits: places,

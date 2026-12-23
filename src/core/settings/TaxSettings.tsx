@@ -1,20 +1,21 @@
+import { findCountryPack, taxLevelLabel } from "@open-invoice/shared"
 import { Button } from "@ui-sdk/react/button"
 import { Switch, SwitchThumb } from "@ui-sdk/react/switch"
 import { toast } from "@ui-sdk/react/toast"
 import { useRef, useState, type ReactNode } from "react"
 import { useStore } from "../../db/hooks"
+import { organizationQuery } from "../../db/repos/settings"
 import {
   archiveTaxGroup,
   archiveTaxRate,
   taxGroupsQuery,
   taxRatesQuery,
   type TaxGroup,
-  type TaxRate,
 } from "../../db/repos/taxes"
 import { undoToast } from "../fields"
 import { useRead } from "../read"
 import { useHeadingFocus } from "../useHeadingFocus"
-import { combinedRate, jurisdictions } from "./rates"
+import { combinedRate } from "./rates"
 import { SettingsFrame } from "./SettingsFrame"
 import { GroupForm, RateForm } from "./TaxForms"
 
@@ -128,9 +129,6 @@ function TaxList<T extends Item>({
   )
 }
 
-const jurisdictionName = (rate: TaxRate) =>
-  jurisdictions.find(({ value }) => value === rate.jurisdiction)?.label
-
 const groupDetail = (group: TaxGroup) =>
   `${combinedRate(group.rates.map(({ rate }) => rate))}%: ${group.rates
     .map((rate) => `${rate.name} ${rate.rate}%${rate.archived_at ? " (archived)" : ""}`)
@@ -139,6 +137,8 @@ const groupDetail = (group: TaxGroup) =>
 export function TaxSettings() {
   const rates = useRead(everyRate)
   const groups = useRead(everyGroup)
+  const organization = useRead(organizationQuery)
+  const pack = organization && findCountryPack(organization.tax_country)
   const heading = useHeadingFocus()
 
   return (
@@ -152,7 +152,7 @@ export function TaxSettings() {
         <p>
           Invoices already issued keep the rates they were issued with. Drafts use the new rate.
         </p>
-        {rates && groups && (
+        {rates && groups && pack && (
           <>
             <TaxList
               title="Taxes"
@@ -171,10 +171,12 @@ export function TaxSettings() {
               kind="rate"
               description="The parts a tax is made of, so each can be reported on its own."
               items={rates}
-              detail={(rate) => `${rate.rate}% · ${jurisdictionName(rate)}`}
+              detail={(rate) => `${rate.rate}% · ${taxLevelLabel(pack, rate.jurisdiction)}`}
               empty="No rates yet."
               archive={archiveTaxRate}
-              form={(rate, onClose) => <RateForm rate={rate} onClose={onClose} />}
+              form={(rate, onClose) => (
+                <RateForm rate={rate} levels={pack.tax_levels} onClose={onClose} />
+              )}
             />
           </>
         )}

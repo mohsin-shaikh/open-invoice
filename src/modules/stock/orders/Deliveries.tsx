@@ -7,10 +7,9 @@ import { useStore } from "../../../db/hooks"
 import { organizationQuery } from "../../../db/repos/settings"
 import { undoMovement, type StockMovement } from "../../../db/repos/stock"
 import { unitPrice } from "../../../core/paper/content"
+import { formatLocalDay } from "@open-invoice/shared"
 
 export const DELIVERIES_ID = "nx-deliveries-title"
-
-const day = new Intl.DateTimeFormat("en-US", { dateStyle: "medium" })
 
 /** What has come in on an order, newest first, each undone on its own. */
 export function Deliveries({ movements }: { movements: readonly StockMovement[] }) {
@@ -66,7 +65,7 @@ export function Deliveries({ movements }: { movements: readonly StockMovement[] 
           </thead>
           <tbody role="rowgroup">
             {received.map((movement) => {
-              const date = day.format(new Date(movement.created_at))
+              const date = formatLocalDay(new Date(movement.created_at))
               const { quantity, item_name, unit_cost } = movement
               return (
                 <tr key={movement.id} role="row">

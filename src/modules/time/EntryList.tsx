@@ -18,17 +18,11 @@ import { formatDuration, type TimeListItem } from "../../db/repos/time"
 import { useTimeActions } from "./actions"
 import { EntryDialog } from "./EntryDialog"
 import { allProjects, invoiceName, isRunning, totalMinutes } from "./shared"
+import { formatCount, formatWeekdayDay } from "@open-invoice/shared"
 
 const PAGE = 50
 
-const dayFormat = new Intl.DateTimeFormat("en-US", {
-  weekday: "short",
-  month: "short",
-  day: "numeric",
-  year: "numeric",
-  timeZone: "UTC",
-})
-const dayName = (date: string) => dayFormat.format(new Date(`${date}T00:00:00Z`))
+const dayName = formatWeekdayDay
 
 type EntryListProps = {
   /** Every entry there is, so that one a link asks to edit is found whatever is shown. */
@@ -159,7 +153,7 @@ export function EntryList({ all, entries, showProject = true, empty, filterKey }
       {pages > 1 && (
         <div className="nx-pager">
           <p className="nx-count nx-muted" aria-live="polite">
-            {`${from + 1}–${Math.min(from + PAGE, entries.length)} of ${entries.length.toLocaleString("en-US")}`}
+            {`${from + 1}–${Math.min(from + PAGE, entries.length)} of ${formatCount(entries.length)}`}
           </p>
           <Pagination
             aria-label="Time entry pages"

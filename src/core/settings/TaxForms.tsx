@@ -1,3 +1,4 @@
+import type { CountryPack } from "@open-invoice/shared"
 import { Button } from "@ui-sdk/react/button"
 import { Checkbox, CheckboxIndicator } from "@ui-sdk/react/checkbox"
 import {
@@ -28,7 +29,7 @@ import {
   useLeaveGuard,
 } from "../fields"
 import type { FormError } from "../FormPage"
-import { combinedRate, jurisdictions } from "./rates"
+import { combinedRate } from "./rates"
 
 const labels = { name: "Name", rate: "Rate", rate_ids: "Rates" }
 
@@ -75,12 +76,14 @@ function DialogForm({ title, dirty, errors, onSubmit, onClose, children }: Dialo
   )
 }
 
-export function RateForm({ rate, onClose }: { rate?: TaxRate; onClose: () => void }) {
+type RateFormProps = { rate?: TaxRate; levels: CountryPack["tax_levels"]; onClose: () => void }
+
+export function RateForm({ rate, levels, onClose }: RateFormProps) {
   const store = useStore()
   const initial = {
     name: rate?.name ?? "",
     rate: rate?.rate ?? "",
-    jurisdiction: rate?.jurisdiction ?? ("state" as Jurisdiction),
+    jurisdiction: rate?.jurisdiction ?? (levels[0].value as Jurisdiction),
     charge: !rate,
   }
   const [values, setValues] = useState(initial)
@@ -128,7 +131,7 @@ export function RateForm({ rate, onClose }: { rate?: TaxRate; onClose: () => voi
       <SelectField
         label="Jurisdiction"
         value={values.jurisdiction}
-        options={jurisdictions}
+        options={levels}
         onValueChange={(next) => set({ jurisdiction: next as Jurisdiction })}
       />
       {!rate && (

@@ -4,8 +4,10 @@ import { row, rows } from "../query.ts"
 import type { Query } from "../store.ts"
 import { check, find, record, setArchived, syncChildren, upsert, type ProblemInput } from "./common.ts"
 import { getParty, type PartyDetails } from "./parties.ts"
+import { businessPack } from "./settings.ts"
 
-export type Jurisdiction = "state" | "county" | "city" | "other"
+/** A value of the country pack's `tax_levels`. */
+export type Jurisdiction = string
 
 export type TaxRate = {
   id: string
@@ -68,6 +70,10 @@ export function saveTaxRate(db: Database, input: TaxRateInput, actor = "local") 
   } catch (error) {
     if (!(error instanceof MoneyError)) throw error
     problems.push({ field: "rate", message: error.message.slice("rate ".length) })
+  }
+  const { jurisdiction } = input
+  if (jurisdiction !== undefined && !businessPack(db).tax_levels.some(({ value }) => value === jurisdiction)) {
+    problems.push({ field: "jurisdiction", message: "isn't a tax level of this country" })
   }
   check(problems)
   return upsert(db, "tax_rates", input.id, input, actor)

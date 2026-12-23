@@ -1,6 +1,7 @@
 import type { Frequency, ScheduleState } from "../../db/repos/schedules"
 import { scheduleStates } from "../../core/documentStates"
 import { formatDate } from "../../core/read"
+import { formatList } from "@open-invoice/shared"
 
 export const UNITS: Record<Frequency, string> = {
   weekly: "week",
@@ -19,6 +20,4 @@ export const scheduleName = (schedule: { name: string; party_name: string }) =>
 
 export const scheduleState = (state: ScheduleState) => scheduleStates[state]
 
-const list = new Intl.ListFormat("en-US")
-
-export const listDates = (dates: readonly string[]) => list.format(dates.map(formatDate))
+export const listDates = (dates: readonly string[]) => formatList(dates.map(formatDate))

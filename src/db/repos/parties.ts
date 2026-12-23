@@ -8,6 +8,7 @@ import {
   record,
   setArchived,
   syncChildren,
+  text,
   upsert,
   type ProblemInput,
 } from "./common.ts"
@@ -44,6 +45,7 @@ export type Party = {
   name: string
   email: string | null
   phone: string | null
+  tax_id: string | null
   is_client: boolean
   is_supplier: boolean
   is_contractor_1099: boolean
@@ -113,6 +115,13 @@ const USES = {
     UNION ALL SELECT 1 FROM expenses WHERE supplier_id = ?1 LIMIT 1`,
 }
 
+/** Why this can't be kept as a client's or supplier's tax ID, or null. */
+export function partyTaxIdProblem(taxId: string | null | undefined) {
+  return /^\d{3}-\d{2}-\d{4}$/.test(taxId?.trim() ?? "")
+    ? "looks like a Social Security number. The books aren't encrypted, so those aren't kept"
+    : null
+}
+
 export function saveParty(db: Database, input: PartyInput, actor = "local") {
   const { contacts, addresses, exemptions, ...fields } = input
   const current = input.id ? row(db, "SELECT * FROM parties WHERE id = ?", [input.id]) : undefined
@@ -133,7 +142,10 @@ export function saveParty(db: Database, input: PartyInput, actor = "local") {
   exemptions?.forEach((exemption, i) => {
     if (!exemption.state) problems.push({ field: `exemptions[${i}].state`, message: "is required" })
   })
+  const taxIdProblem = partyTaxIdProblem(fields.tax_id)
+  if (taxIdProblem) problems.push({ field: "tax_id", message: taxIdProblem })
   check(problems)
+  if (fields.tax_id !== undefined) fields.tax_id = text(fields.tax_id)
 
   const id = upsert(db, "parties", input.id, fields, actor)
   for (const [table, values] of [

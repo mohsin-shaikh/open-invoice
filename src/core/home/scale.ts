@@ -1,4 +1,4 @@
-import { minorDigits } from "@open-invoice/shared"
+import { formatCompactMoney, formatMonth, minorDigits } from "@open-invoice/shared"
 
 /** The top of the axis: a round amount, in minor units, that halves evenly. */
 export function niceMax(value: number, unit: number) {
@@ -15,18 +15,10 @@ export function compactMoney(amount: number, currency: string, compact = true) {
   const point = units.length - digits
   const sign = Math.round(amount) < 0 ? "-" : ""
   const decimal = `${sign}${units.slice(0, point)}.${units.slice(point)}`
-  return new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency,
-    ...(compact && { notation: "compact", minimumFractionDigits: 0, maximumFractionDigits: 1 }),
-  }).format(decimal as `${number}`)
+  return formatCompactMoney(decimal, currency, compact)
 }
 
 /** "2026-03" as "Mar", or "March 2026". */
 export function monthName(month: string, length: "short" | "long") {
-  return new Intl.DateTimeFormat("en-US", {
-    month: length,
-    ...(length === "long" && { year: "numeric" }),
-    timeZone: "UTC",
-  }).format(new Date(`${month}-01T00:00:00Z`))
+  return formatMonth(month, length)
 }

@@ -125,6 +125,7 @@
       "Client name: setValue",
       "Client email: setValue",
       "Client phone: setValue",
+      "Tax ID: setValue",
       "Currency: setValue",
       "Payment terms (days): setValue",
       "Default tax: setValue",

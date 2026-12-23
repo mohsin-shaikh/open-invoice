@@ -1,3 +1,4 @@
+import { countryPack } from "@open-invoice/shared"
 import { useStore } from "../../db/hooks"
 import { ValidationError } from "../../db/repos/common"
 import { organizationQuery, updateOrganization, type Organization } from "../../db/repos/settings"
@@ -16,7 +17,7 @@ import { useRead } from "../read"
 import { SettingsFrame } from "./SettingsFrame"
 import { useSettingsForm } from "./useSettingsForm"
 
-const texts = ["name", "legal_name", "ein", "email", "phone", "website"] as const
+const texts = ["name", "legal_name", "tax_id", "email", "phone", "website"] as const
 
 function businessValues(organization: Organization) {
   const address = {
@@ -33,21 +34,21 @@ function businessValues(organization: Organization) {
       (typeof texts)[number],
       string
     >),
-    address: toAddressValue(blank ? null : address),
+    address: toAddressValue(blank ? null : address, organization.tax_country),
     currency: organization.default_currency,
   }
 }
 
 type Values = ReturnType<typeof businessValues>
 
-function changes(values: Values) {
+function changes(values: Values, home: string) {
   const address = fromAddressValue(values.address)
   // The country that's filled in for you isn't an address by itself.
-  const unused = isBlankAddress(values.address) && address.country_code === "US"
+  const unused = isBlankAddress(values.address) && address.country_code === home
   return {
     name: values.name.trim(),
     legal_name: values.legal_name.trim() || null,
-    ein: values.ein.trim() || null,
+    tax_id: values.tax_id.trim() || null,
     email: values.email.trim() || null,
     phone: values.phone.trim() || null,
     website: values.website.trim() || null,
@@ -68,13 +69,14 @@ function BusinessForm({ organization }: { organization: Organization }) {
     saved: "Business details saved",
     labels: { name: "Business name", default_currency: "Default currency" },
     save: async (values) => {
-      const next = changes(values)
+      const next = changes(values, organization.tax_country)
       if (!next.name) throw new ValidationError([{ field: "name", message: "is required" }])
       await store.write((db, actor) => updateOrganization(db, next, actor))
       return businessValues({ ...organization, ...next })
     },
   })
   const { values, set } = form
+  const pack = countryPack(organization.tax_country)
 
   return (
     <>
@@ -102,12 +104,13 @@ function BusinessForm({ organization }: { organization: Organization }) {
               onValueChange={(value) => set("legal_name", value)}
             />
             <TextField
-              label="EIN"
+              label={pack.tax_id_label}
               autoComplete="off"
-              value={values.ein}
-              onValueChange={(value) => set("ein", value)}
+              value={values.tax_id}
+              onValueChange={(value) => set("tax_id", value)}
             />
           </FieldRow>
+          <p className="nx-muted">Tax country: {pack.name}</p>
           <FieldRow>
             <TextField
               label="Email"

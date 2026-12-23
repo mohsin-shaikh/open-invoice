@@ -7,10 +7,9 @@ import {
   PaginationNext,
   PaginationPrevious,
 } from "@ui-sdk/react/pagination"
+import { formatCount } from "@open-invoice/shared"
 
 export const PAGE_SIZE = 50
-
-const format = (count: number) => count.toLocaleString("en-US")
 
 type PagerProps = { label: string; total: number; page: number; onPageChange: (page: number) => void }
 
@@ -21,7 +20,7 @@ export function Pager({ label, total, page, onPageChange }: PagerProps) {
   return (
     <div className="nx-pager">
       <p className="nx-count nx-muted" aria-live="polite">
-        {`${format(from + 1)}–${format(Math.min(from + PAGE_SIZE, total))} of ${format(total)}`}
+        {`${formatCount(from + 1)}–${formatCount(Math.min(from + PAGE_SIZE, total))} of ${formatCount(total)}`}
       </p>
       <Pagination
         aria-label={label}

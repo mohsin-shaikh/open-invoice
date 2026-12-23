@@ -1,7 +1,8 @@
+import { findCountryPack } from "@open-invoice/shared"
 import { FieldLegend, FieldSet } from "@ui-sdk/react/field"
 import { FieldRow } from "../FormPage"
-import type { AddressValue } from "./address"
-import { COUNTRIES, US_STATES } from "./places"
+import { lowerFirst, type AddressValue } from "./address"
+import { COUNTRIES } from "./places"
 import { SearchPicker } from "./SearchPicker"
 import { SelectField } from "./SelectField"
 import { TextField } from "./TextField"
@@ -25,16 +26,13 @@ export function AddressFields({
   errors = {},
 }: AddressFieldsProps) {
   const set = (key: keyof AddressValue) => (next: string) => onChange({ ...value, [key]: next })
-  // "City" becomes "Billing city", but "ZIP code" keeps its capitals.
-  const lower = (text: string) =>
-    /^[A-Z][a-z]/.test(text) ? text[0].toLowerCase() + text.slice(1) : text
-  const label = (text: string) => (prefix ? `${prefix} ${lower(text)}` : text)
+  const label = (text: string) => (prefix ? `${prefix} ${lowerFirst(text)}` : text)
   const props = (key: keyof AddressValue, text: string) => ({
     label: label(text),
     id: idPrefix ? `${idPrefix}-${key}` : undefined,
     error: errors[key],
   })
-  const us = value.country_code === "US"
+  const pack = findCountryPack(value.country_code)
 
   return (
     <FieldSet className="nx-fieldset">
@@ -44,11 +42,11 @@ export function AddressFields({
         options={COUNTRIES}
         value={value.country_code || null}
         onValueChange={(code) =>
-          // A state from the US list means nothing elsewhere, and the other way round.
+          // A state from one country's list means nothing in another, or in free text.
           onChange({
             ...value,
             country_code: code ?? "",
-            state: (code === "US") === us ? value.state : "",
+            state: findCountryPack(code) === pack ? value.state : "",
           })
         }
       />
@@ -64,17 +62,17 @@ export function AddressFields({
       />
       <FieldRow>
         <TextField {...props("city", "City")} value={value.city} onValueChange={set("city")} />
-        {us ? (
+        {pack ? (
           <SelectField
-            {...props("state", "State")}
+            {...props("state", pack.state_label)}
             value={value.state}
             onValueChange={set("state")}
             options={[
-              { value: "", label: "No state" },
-              ...(value.state && !US_STATES.some((state) => state.value === value.state)
+              { value: "", label: `No ${lowerFirst(pack.state_label)}` },
+              ...(value.state && !pack.states.some((state) => state.value === value.state)
                 ? [{ value: value.state, label: value.state }]
                 : []),
-              ...US_STATES,
+              ...pack.states,
             ]}
           />
         ) : (
@@ -85,7 +83,7 @@ export function AddressFields({
           />
         )}
         <TextField
-          {...props("postal_code", us ? "ZIP code" : "Postal code")}
+          {...props("postal_code", pack?.postal_label ?? "Postal code")}
           value={value.postal_code}
           onValueChange={set("postal_code")}
         />

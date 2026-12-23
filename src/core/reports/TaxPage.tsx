@@ -1,4 +1,6 @@
+import { findCountryPack, taxLevelLabel, type CountryPack } from "@open-invoice/shared"
 import { taxQuery, type TaxReport } from "../../db/repos/reports"
+import { organizationQuery } from "../../db/repos/settings"
 import { EmptyState } from "../EmptyState"
 import { useRead } from "../read"
 import { Figure } from "./Figure"
@@ -6,8 +8,6 @@ import { ReportFrame } from "./ReportFrame"
 import { Notes, ReportTable } from "./ReportTable"
 import { specFor, useReportState, type ReportState } from "./state"
 import { plainAmount } from "./values"
-
-const JURISDICTIONS = { state: "State", county: "County", city: "City", other: "Other" }
 
 const RATE_COLUMNS = [
   ["taxable", "Taxable sales"],
@@ -50,7 +50,9 @@ function StateCells({ row, who }: { row: TaxReport["total"]; who: string }) {
   ))
 }
 
-function Tax({ state, report }: { state: ReportState; report: TaxReport }) {
+type TaxProps = { state: ReportState; report: TaxReport; pack: CountryPack }
+
+function Tax({ state, report, pack }: TaxProps) {
   const cash = state.basis === "cash"
   return (
     <>
@@ -63,7 +65,7 @@ function Tax({ state, report }: { state: ReportState; report: TaxReport }) {
           <ReportTable label="Sales tax by rate">
             <Head first={["Name", "Rate"]} columns={RATE_COLUMNS} />
             {report.jurisdictions.map(({ jurisdiction, tax }) => {
-              const title = JURISDICTIONS[jurisdiction]
+              const title = taxLevelLabel(pack, jurisdiction)
               return (
                 <tbody key={jurisdiction}>
                   <tr data-row="heading">
@@ -141,16 +143,16 @@ function Tax({ state, report }: { state: ReportState; report: TaxReport }) {
   )
 }
 
-function csvRows(report: TaxReport, currency: string) {
+function csvRows(report: TaxReport, currency: string, pack: CountryPack) {
   const money = (sum: { amount: number }) => plainAmount("money", sum.amount, currency)
   const rates = report.jurisdictions.flatMap(({ jurisdiction, tax }) => [
     ...report.rates
       .filter((rate) => rate.jurisdiction === jurisdiction)
       .map((rate) => [
-        "By rate", JURISDICTIONS[jurisdiction], rate.name, rate.rate,
+        "By rate", taxLevelLabel(pack, jurisdiction), rate.name, rate.rate,
         "", money(rate.taxable), money(rate.exempt), "", money(rate.tax), currency,
       ]),
-    ["By rate", JURISDICTIONS[jurisdiction], "Subtotal", "", "", "", "", "", money(tax), currency],
+    ["By rate", taxLevelLabel(pack, jurisdiction), "Subtotal", "", "", "", "", "", money(tax), currency],
   ])
   const states = (name: string, row: TaxReport["total"]) => [
     "By state", "", name, "", ...STATE_COLUMNS.map(([key]) => money(row[key])), currency,
@@ -166,13 +168,15 @@ function csvRows(report: TaxReport, currency: string) {
 
 function Page({ state }: { state: ReportState }) {
   const report = useRead(taxQuery(specFor("tax", state)))
+  const organization = useRead(organizationQuery)
+  const pack = organization && findCountryPack(organization.tax_country)
   return (
     <ReportFrame
       report="tax"
       state={state}
-      csv={report ? () => csvRows(report, state.currency) : null}
+      csv={report && pack ? () => csvRows(report, state.currency, pack) : null}
     >
-      {report && <Tax state={state} report={report} />}
+      {report && pack && <Tax state={state} report={report} pack={pack} />}
     </ReportFrame>
   )
 }

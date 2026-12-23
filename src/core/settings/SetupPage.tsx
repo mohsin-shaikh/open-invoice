@@ -1,3 +1,4 @@
+import { countryPack } from "@open-invoice/shared"
 import { Button } from "@ui-sdk/react/button"
 import { Checkbox, CheckboxIndicator } from "@ui-sdk/react/checkbox"
 import { Field, FieldDescription, FieldLabel } from "@ui-sdk/react/field"
@@ -7,19 +8,20 @@ import { useNavigate } from "react-router"
 import { useStore } from "../../db/hooks"
 import { downloadBooks } from "../../db/downloadBooks"
 import { ValidationError } from "../../db/repos/common"
-import { setSetting, updateOrganization } from "../../db/repos/settings"
+import { organizationQuery, setSetting, updateOrganization } from "../../db/repos/settings"
 import { saveTaxGroup, saveTaxRate } from "../../db/repos/taxes"
 import {
   DecimalInput,
   fieldId,
+  lowerFirst,
   problemAt,
   SelectField,
   showProblems,
   TextField,
-  US_STATES,
 } from "../fields"
 import { FieldRow, FormSection, type FormError } from "../FormPage"
 import { href, presets, type AppModule, type ModuleId, type Preset } from "../modules"
+import { useRead } from "../read"
 import { useHeadingFocus } from "../useHeadingFocus"
 import "./settings.css"
 
@@ -41,7 +43,13 @@ type SetupPageProps = {
   onClose: () => void
 }
 
-export function SetupPage({ modules, enabled, onClose }: SetupPageProps) {
+export function SetupPage(props: SetupPageProps) {
+  const organization = useRead(organizationQuery)
+  return organization ? <SetupForm {...props} country={organization.tax_country} /> : null
+}
+
+function SetupForm({ modules, enabled, onClose, country }: SetupPageProps & { country: string }) {
+  const pack = countryPack(country)
   const store = useStore()
   const navigate = useNavigate()
   const heading = useHeadingFocus()
@@ -58,8 +66,10 @@ export function SetupPage({ modules, enabled, onClose }: SetupPageProps) {
   const [errors, setErrors] = useState<FormError[]>([])
   const [saving, setSaving] = useState(false)
 
-  const stateName = US_STATES.find((option) => option.value === state)?.label
-  const suggested = stateName ? `${stateName} sales tax` : "Sales tax"
+  const stateName = pack.states.find((option) => option.value === state)?.label
+  const suggested = stateName
+    ? `${stateName} ${lowerFirst(pack.sales_tax_name)}`
+    : pack.sales_tax_name
   const tax = taxName ?? (state ? suggested : "")
 
   const finish = async () => {
@@ -75,13 +85,14 @@ export function SetupPage({ modules, enabled, onClose }: SetupPageProps) {
       await store.write((db, actor) => {
         updateOrganization(
           db,
-          { name: business, ...(state && { state, country_code: "US" }) },
+          { name: business, ...(state && { state, country_code: pack.code }) },
           actor,
         )
         setSetting(db, "modules", [...on], actor)
         if (rate) {
           const label = tax.trim() || suggested
-          const id = saveTaxRate(db, { name: label, rate, jurisdiction: "state" }, actor)
+          const jurisdiction = pack.tax_levels[0].value
+          const id = saveTaxRate(db, { name: label, rate, jurisdiction }, actor)
           saveTaxGroup(db, { name: label, rate_ids: [id] }, actor)
         }
       })
@@ -127,10 +138,10 @@ export function SetupPage({ modules, enabled, onClose }: SetupPageProps) {
             onValueChange={setName}
           />
           <SelectField
-            label="State"
+            label={pack.state_label}
             value={state}
             onValueChange={setState}
-            options={[{ value: "", label: "No state" }, ...US_STATES]}
+            options={[{ value: "", label: `No ${lowerFirst(pack.state_label)}` }, ...pack.states]}
           />
         </FormSection>
         <FormSection title="What you do">

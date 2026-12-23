@@ -1,3 +1,4 @@
+import { countryPack } from "@open-invoice/shared"
 import { Button } from "@ui-sdk/react/button"
 import { Checkbox, CheckboxIndicator } from "@ui-sdk/react/checkbox"
 import { Field, FieldError, FieldLabel } from "@ui-sdk/react/field"
@@ -9,19 +10,19 @@ import { useNavigate, useParams } from "react-router"
 import { useStore } from "../../db/hooks"
 import { ValidationError } from "../../db/repos/common"
 import { partyQuery, saveParty, type PartyDetails } from "../../db/repos/parties"
-import { organizationQuery, settingQuery } from "../../db/repos/settings"
+import { organizationQuery, settingQuery, type Organization } from "../../db/repos/settings"
 import { taxGroupsQuery } from "../../db/repos/taxes"
 import {
   AddressFields,
   CurrencySelect,
   DateField,
   fieldId,
+  lowerFirst,
   problemAt,
   SelectField,
   showProblems,
   TextAreaField,
   TextField,
-  US_STATES,
   useLeaveGuard,
 } from "../fields"
 import { FieldRow, FormPage, FormSection, type FormError } from "../FormPage"
@@ -40,6 +41,7 @@ import {
 import { ROLES, type Role } from "./roles"
 
 const LABELS = {
+  tax_id: "Tax ID",
   terms_days: "Payment terms",
   "contacts[].name": "Contact {n} name",
   "exemptions[].state": "Exemption {n} state",
@@ -74,16 +76,17 @@ function Choice({
   )
 }
 
-function PartyForm({ role, party }: { role: Role; party?: PartyDetails }) {
+type PartyFormProps = { role: Role; party?: PartyDetails; organization: Organization }
+
+function PartyForm({ role, party, organization }: PartyFormProps) {
   const { noun, title, path } = ROLES[role]
   const other = ROLES[role === "client" ? "supplier" : "client"]
   const labels = { ...LABELS, name: `${title} name`, [other.flag]: `Also a ${other.noun}` }
   const store = useStore()
   const navigate = useNavigate()
-  const organization = useRead(organizationQuery)
   const taxes = useRead(allTaxes)
   const terms = useRead(termsQuery)
-  const [initial] = useState(() => clientValues(party, role))
+  const [initial] = useState(() => clientValues(party, role, organization.tax_country))
   const [values, setValues] = useState(initial)
   const [errors, setErrors] = useState<FormError[]>([])
   const [saving, setSaving] = useState(false)
@@ -148,12 +151,13 @@ function PartyForm({ role, party }: { role: Role; party?: PartyDetails }) {
   }
 
   const error = (path: string) => problemAt(errors, path)
+  const { states, state_label } = countryPack(organization.tax_country)
   const exemptState = (state: string) => [
-    { value: "", label: "Choose a state" },
-    ...(state && !US_STATES.some((other) => other.value === state)
+    { value: "", label: `Choose a ${lowerFirst(state_label)}` },
+    ...(state && !states.some((other) => other.value === state)
       ? [{ value: state, label: state }]
       : []),
-    ...US_STATES,
+    ...states,
   ]
 
   return (
@@ -190,6 +194,15 @@ function PartyForm({ role, party }: { role: Role; party?: PartyDetails }) {
               onValueChange={(value) => set("phone", value)}
             />
           </FieldRow>
+          <TextField
+            label="Tax ID"
+            id={fieldId("tax_id")}
+            error={error("tax_id")}
+            description="Don't enter a Social Security number, because the books aren't encrypted."
+            autoComplete="off"
+            value={values.tax_id}
+            onValueChange={(value) => set("tax_id", value)}
+          />
           <Choice
             label={`Also a ${other.noun}`}
             id={fieldId(other.flag)}
@@ -203,7 +216,7 @@ function PartyForm({ role, party }: { role: Role; party?: PartyDetails }) {
           <FieldRow>
             <CurrencySelect
               value={values.currency}
-              defaultOption={`Default (${organization?.default_currency ?? "USD"})`}
+              defaultOption={`Default (${organization.default_currency})`}
               onValueChange={(value) => set("currency", value)}
             />
             {values.is_client && (
@@ -396,19 +409,27 @@ function PartyForm({ role, party }: { role: Role; party?: PartyDetails }) {
   )
 }
 
-export const NewClientPage = () => <PartyForm key="client" role="client" />
+function NewParty({ role }: { role: Role }) {
+  const organization = useRead(organizationQuery)
+  return organization ? <PartyForm role={role} organization={organization} /> : null
+}
 
-export const NewSupplierPage = () => <PartyForm key="supplier" role="supplier" />
+export const NewClientPage = () => <NewParty key="client" role="client" />
+
+export const NewSupplierPage = () => <NewParty key="supplier" role="supplier" />
 
 function EditParty({ role }: { role: Role }) {
   const { title, list, path, flag } = ROLES[role]
   const { id = "" } = useParams()
   const party = useRead(partyQuery(id))
-  if (party === undefined) return null
+  const organization = useRead(organizationQuery)
+  if (party === undefined || !organization) return null
   if (!party?.[flag]) {
     return <RecordNotFound title={`${title} not found`} list={list} path={path} />
   }
-  return <PartyForm key={`${role} ${party.id}`} role={role} party={party} />
+  return (
+    <PartyForm key={`${role} ${party.id}`} role={role} party={party} organization={organization} />
+  )
 }
 
 export const EditClientPage = () => <EditParty role="client" />

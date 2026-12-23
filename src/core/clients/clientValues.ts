@@ -33,6 +33,7 @@ export type ClientValues = {
   name: string
   email: string
   phone: string
+  tax_id: string
   currency: string
   terms: string
   tax: string
@@ -62,7 +63,11 @@ export const newExemption = (): ExemptionRow => ({
   expires_on: "",
 })
 
-export function clientValues(party?: PartyDetails, role: Role = "client"): ClientValues {
+export function clientValues(
+  party: PartyDetails | undefined,
+  role: Role,
+  country: string,
+): ClientValues {
   const billing = party?.addresses.find((address) => address.kind === "billing")
   const shipping = party?.addresses.find((address) => address.kind === "shipping")
   return {
@@ -72,6 +77,7 @@ export function clientValues(party?: PartyDetails, role: Role = "client"): Clien
     name: party?.name ?? "",
     email: party?.email ?? "",
     phone: party?.phone ?? "",
+    tax_id: party?.tax_id ?? "",
     currency: party?.currency ?? "",
     terms: party?.terms_days?.toString() ?? "",
     tax: party?.default_tax_group_id ?? "",
@@ -86,10 +92,10 @@ export function clientValues(party?: PartyDetails, role: Role = "client"): Clien
     })),
     primary: party?.contacts.find((contact) => contact.is_primary)?.id ?? "",
     billingId: billing?.id,
-    billing: toAddressValue(billing),
+    billing: toAddressValue(billing, country),
     shippingId: shipping?.id,
     sameAsBilling: !shipping,
-    shipping: toAddressValue(shipping),
+    shipping: toAddressValue(shipping, country),
     exemptions: (party?.exemptions ?? []).map((exemption) => ({
       key: exemption.id,
       id: exemption.id,
@@ -151,6 +157,7 @@ export function clientInput(values: ClientValues, id?: string): PartyInput {
     }),
     email: text(values.email),
     phone: text(values.phone),
+    tax_id: text(values.tax_id),
     currency: values.currency || null,
     notes: text(values.notes),
     contacts: values.contacts.map(({ key, id, name, email, phone, role }) => ({

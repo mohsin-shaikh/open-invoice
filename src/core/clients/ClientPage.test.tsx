@@ -112,3 +112,23 @@ test("an empty client list offers to add one", async () => {
   await user.click(screen.getAllByRole("link", { name: "New client" })[1])
   expect(router.state.location.pathname).toBe("/next/clients/new")
 })
+
+test("shows the tax ID only when there is one, and an address's country only abroad", async () => {
+  const { store, client, router } = await renderRoutes(routes, "clients")
+  await act(() => router.navigate(`/next/clients/${client}`))
+  await screen.findByRole("heading", { level: 1, name: "Globex" })
+  expect(screen.queryByText("Tax ID")).toBeNull()
+  expect(screen.queryByText("United States")).toBeNull()
+
+  await act(() =>
+    store.write((db) => {
+      saveParty(db, {
+        id: client,
+        tax_id: "98-7654321",
+        addresses: [{ kind: "billing", city: "Toronto", country_code: "CA" }],
+      })
+    }),
+  )
+  expect((await screen.findByText("Tax ID")).nextElementSibling!.textContent).toBe("98-7654321")
+  expect(screen.getByText("Canada")).toBeTruthy()
+})

@@ -85,6 +85,7 @@ function Supplier({ party }: { party: PartyDetails }) {
             items={[
               ["Email", party.email],
               ["Phone", party.phone],
+              ["Tax ID", party.tax_id],
               ["Currency", party.currency],
               ["1099 contractor", party.is_contractor_1099 && "Yes"],
               ["Notes", party.notes && <span className="nx-notes">{party.notes}</span>],

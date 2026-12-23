@@ -1,4 +1,4 @@
-import { minorToDecimal } from "@open-invoice/shared"
+import { formatMonth, minorToDecimal } from "@open-invoice/shared"
 import { Button } from "@ui-sdk/react/button"
 import { toast } from "@ui-sdk/react/toast"
 import { Link, useNavigate, useSearchParams } from "react-router"
@@ -103,8 +103,6 @@ const statuses: { id: string; label: string; matches: (row: ExpenseListItem) => 
   { id: "no-receipt", label: "No receipt", matches: (row) => !row.receipt_path },
 ]
 
-const months = new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric", timeZone: "UTC" })
-
 /** The months and years that have expenses, newest first. */
 function periods(rows: readonly ExpenseListItem[]) {
   const dates = rows.map((row) => row.expense_date)
@@ -114,7 +112,7 @@ function periods(rows: readonly ExpenseListItem[]) {
     { value: "", label: "All dates" },
     ...unique(7).map((value) => ({
       value,
-      label: months.format(new Date(`${value}-01T00:00:00Z`)),
+      label: formatMonth(value, "long"),
     })),
     ...unique(4).map((value) => ({ value, label: `All of ${value}` })),
   ]

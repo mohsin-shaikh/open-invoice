@@ -63,12 +63,19 @@ describe("business", () => {
     await screen.findAllByText("Business details saved")
     expect(await read(store, getOrganization)).toMatchObject({
       name: "Initech",
-      ein: "12-3456789",
+      tax_id: "12-3456789",
       city: "Austin",
       country_code: "US",
       default_currency: "USD",
     })
     expect(screen.getByText("A new currency applies to new records only.")).toBeTruthy()
+  })
+
+  test("names the tax ID and the tax country from the country pack", async () => {
+    await open("settings/business")
+    expect(await box("EIN")).toBeTruthy()
+    const country = screen.getByText("Tax country: United States")
+    expect(country.querySelector("input, button")).toBeNull()
   })
 
   test.each(["", "   "])("refuses a name of %j beside its field", async (name) => {

@@ -9,7 +9,8 @@ export type PaperBusiness = {
   email?: string | null
   phone?: string | null
   website?: string | null
-  ein?: string | null
+  tax_id?: string | null
+  tax_country?: string | null
   address_line1?: string | null
   address_line2?: string | null
   city?: string | null

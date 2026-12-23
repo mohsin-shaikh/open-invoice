@@ -10,6 +10,8 @@ import {
   type DocumentTotals,
   type DocumentType,
   type Tax,
+  compareTaxLevels,
+  type CountryPack,
 } from "@open-invoice/shared"
 import type { Database, SqlValue } from "sql.js"
 import { insert, row, rows, transaction, update, type Row } from "../query.ts"
@@ -32,6 +34,7 @@ import {
 } from "./common.ts"
 import { getParty, type Address, type Contact, type Exemption } from "./parties.ts"
 import {
+  businessPack,
   formatNumber,
   getOrganization,
   getSetting,
@@ -98,6 +101,7 @@ export type PartySnapshot = {
   name: string
   email: string | null
   phone: string | null
+  tax_id: string | null
   contact: Omit<Contact, "id" | "is_primary"> | null
   billing_address: Omit<Address, "id" | "kind"> | null
   shipping_address: Omit<Address, "id" | "kind"> | null
@@ -330,12 +334,13 @@ function invoiceTaxes(db: Database, { type, source_document_id }: Header) {
        AND l.tax_group_id IS NOT NULL`,
     [source_document_id]
   )
+  const order = byJurisdiction(businessPack(db))
   for (const [id, own] of groupBy(taxes, (tax) => tax.tax_group_id)) {
     // Stored taxes keep no order, and it decides who gets an odd cent: the group's own, as at issue.
-    const order = groupRates(db, id).map((rate) => rate.id)
-    const place = (rate: string) => (order.includes(rate) ? order.indexOf(rate) : order.length)
+    const ids = groupRates(db, id).map((rate) => rate.id)
+    const place = (rate: string) => (ids.includes(rate) ? ids.indexOf(rate) : ids.length)
     const rates = new Map(
-      own.sort(byJurisdiction).map(({ tax_rate_id, name, jurisdiction, rate }) => [
+      own.sort(order).map(({ tax_rate_id, name, jurisdiction, rate }) => [
         tax_rate_id,
         { id: tax_rate_id, name, jurisdiction, rate, archived_at: null },
       ])
@@ -398,15 +403,20 @@ const columns = (totals: DocumentTotals): Totals => ({
   total: totals.total,
 })
 
-const JURISDICTIONS: Jurisdiction[] = ["state", "county", "city", "other"]
-
 // Stored line taxes have no order of their own, and the group they came from can change later.
-const byJurisdiction = (a: LineTax, b: LineTax) =>
-  JURISDICTIONS.indexOf(a.jurisdiction) - JURISDICTIONS.indexOf(b.jurisdiction) ||
-  a.name.localeCompare(b.name)
+function byJurisdiction(pack: CountryPack) {
+  const levels = compareTaxLevels(pack)
+  return (a: LineTax, b: LineTax) => levels(a.jurisdiction, b.jurisdiction) || a.name.localeCompare(b.name)
+}
 
 /** The stored columns of each line that follow from the calculation, and its line taxes. */
-function calculatedLines(totals: DocumentTotals, lines: Calculable[], groups: Map<string, TaxGroup>) {
+function calculatedLines(
+  pack: CountryPack,
+  totals: DocumentTotals,
+  lines: Calculable[],
+  groups: Map<string, TaxGroup>
+) {
+  const order = byJurisdiction(pack)
   return totals.lines.map((line, i) => {
     const group = groups.get(lines[i].tax_group_id ?? "")
     const taxes: LineTax[] = line.taxParts.map((part) => {
@@ -421,7 +431,7 @@ function calculatedLines(totals: DocumentTotals, lines: Calculable[], groups: Ma
         amount: part.amount,
       }
     })
-    taxes.sort(byJurisdiction)
+    taxes.sort(order)
     return {
       amounts: {
         tax_name: group?.rates.length ? group.name : null,
@@ -643,7 +653,7 @@ function organizationSnapshot(db: Database): OrganizationSnapshot {
 }
 
 function partySnapshot(db: Database, partyId: string, exempt: boolean, on: string): PartySnapshot {
-  const { name, email, phone, contacts, addresses, exemptions } = getParty(db, partyId)!
+  const { name, email, phone, tax_id, contacts, addresses, exemptions } = getParty(db, partyId)!
   const address = (kind: Address["kind"]) => {
     const found = addresses.find((candidate) => candidate.kind === kind)
     return found ? omit(found, "id", "kind") : null
@@ -653,6 +663,7 @@ function partySnapshot(db: Database, partyId: string, exempt: boolean, on: strin
     name,
     email,
     phone,
+    tax_id,
     contact: contact
       ? { name: contact.name, email: contact.email, phone: contact.phone, role: contact.role }
       : null,
@@ -881,7 +892,7 @@ export function issueAnyDocument(db: Database, id: string, restock: boolean, act
 
     const header = headerOf(document)
     const { totals, groups } = calculate(db, header, lines)
-    calculatedLines(totals, lines, groups).forEach(({ amounts, taxes }, i) => {
+    calculatedLines(businessPack(db), totals, lines, groups).forEach(({ amounts, taxes }, i) => {
       const line = lines[i]
       const values = { ...amounts, ...lineLabels(db, line) }
       updateChanged(db, "document_lines", line, values, actor)
@@ -1038,13 +1049,14 @@ export function getDocument(db: Database, id: string): DocumentDetails | null {
     (tax) => String(tax.document_line_id)
   )
   const billed = linkedWork(db, id)
+  const order = byJurisdiction(businessPack(db))
   const lines = storedLines(db, id).map((line) => {
     const own = (taxes.get(String(line.id)) ?? []).map(
       (tax) => omit(record<Row>(tax), "id", "document_line_id") as unknown as LineTax
     )
     const fields = omit(record<Row>(line), "document_id") as unknown as DocumentLine
     const work = billed.get(fields.id)
-    return { ...fields, taxes: own.sort(byJurisdiction), ...(work && { billed: work }) }
+    return { ...fields, taxes: own.sort(order), ...(work && { billed: work }) }
   })
 
   if (document.status !== "draft") return { ...document, ...view, lines }
@@ -1056,7 +1068,7 @@ export function getDocument(db: Database, id: string): DocumentDetails | null {
 /** A draft as issuing it now would leave it. */
 function readDraft(db: Database, document: DocumentRecord, lines: DocumentLine[]) {
   const { totals, groups } = calculate(db, document, lines)
-  const calculated = calculatedLines(totals, lines, groups)
+  const calculated = calculatedLines(businessPack(db), totals, lines, groups)
   const { party_id, is_exempt, issue_date } = document
   const known = party_id && find(db, "parties", party_id)
   return {

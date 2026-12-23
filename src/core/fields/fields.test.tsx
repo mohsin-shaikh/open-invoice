@@ -1,14 +1,15 @@
+import { COUNTRY_PACKS, countryPack, type CountryPack } from "@open-invoice/shared"
 import { act, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { createAgent } from "@ui-sdk/react/agent"
 import { toast } from "@ui-sdk/react/toast"
 import { useState } from "react"
-import { afterEach, expect, test, vi } from "vitest"
+import { afterEach, expect, test, vi, onTestFinished } from "vitest"
 import { ValidationError } from "../../db/repos/common"
 import { archiveParty, listParties, saveParty } from "../../db/repos/parties"
 import { listItems, saveItem } from "../../db/repos/items"
 import { renderAt, renderWithStore } from "../test-utils"
-import { emptyAddress, type AddressValue } from "./address"
+import { blankAddress, type AddressValue } from "./address"
 import { AddressFields } from "./AddressFields"
 import { decimalProblem, normalizeDecimal } from "./decimal"
 import { DecimalInput } from "./DecimalInput"
@@ -82,7 +83,7 @@ test("problems are named, numbered and tied to their fields", () => {
 
 test("US states are a list, and other countries take any text", async () => {
   function Example() {
-    const [value, setValue] = useState<AddressValue>(emptyAddress)
+    const [value, setValue] = useState<AddressValue>(blankAddress("US"))
     return <AddressFields value={value} onChange={setValue} prefix="Billing" />
   }
   const { user } = renderAt(<Example />)
@@ -98,6 +99,37 @@ test("US states are a list, and other countries take any text", async () => {
   })
   expect(province.value).toBe("")
   expect(screen.getByRole("textbox", { name: "Billing postal code" })).toBeTruthy()
+})
+
+test("another country's pack gives its states and labels, and a change of pack clears the state", async () => {
+  const packs = COUNTRY_PACKS as CountryPack[]
+  packs.push({
+    ...countryPack("US"),
+    code: "CA",
+    states: [{ value: "ON", label: "Ontario" }],
+    state_label: "Province",
+    postal_label: "Postcode",
+  })
+  onTestFinished(() => {
+    packs.length = 1
+  })
+  function Example() {
+    const [value, setValue] = useState<AddressValue>({ ...blankAddress("CA"), state: "Old" })
+    return <AddressFields value={value} onChange={setValue} />
+  }
+  const { user } = renderAt(<Example />)
+  const province = () => screen.getByRole("combobox", { name: "Province" })
+  expect(province().textContent).toContain("Old")
+  expect(screen.getByRole("textbox", { name: "Postcode" })).toBeTruthy()
+  await user.click(province())
+  expect(await screen.findByRole("option", { name: "No province" })).toBeTruthy()
+  await user.click(screen.getByRole("option", { name: "Ontario" }))
+
+  const country = screen.getByRole("combobox", { name: "Country" })
+  await user.clear(country)
+  await user.type(country, "United States{Enter}")
+  expect(screen.getByRole("combobox", { name: "State" }).textContent).toContain("No state")
+  expect(screen.getByRole("textbox", { name: "ZIP code" })).toBeTruthy()
 })
 
 function Party({ onPick }: { onPick: (id: string | null) => void }) {
@@ -234,7 +266,15 @@ test("an agent can search for a saved name and choose it, without making another
     { value: "id-1", label: "Globex" },
     { value: "id-2", label: "Initech" },
   ]
-  render(<SearchPicker label="Client" value={null} onValueChange={onValueChange} options={options} onCreate={onCreate} />)
+  function Picker() {
+    const [value, setValue] = useState<string | null>(null)
+    const change = (next: string | null) => {
+      onValueChange(next)
+      setValue(next)
+    }
+    return <SearchPicker label="Client" value={value} onValueChange={change} options={options} onCreate={onCreate} />
+  }
+  render(<Picker />)
   await createAgent().act({
     steps: [
       { ref: "Client", action: "setOpen", args: [true] },

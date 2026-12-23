@@ -15,7 +15,7 @@ import {
   yearReport,
 } from "./reportBuild.ts"
 import { ledger, type Period, type Sum } from "./reportEntries.ts"
-import { getOrganization, getSetting, type Basis } from "./settings.ts"
+import { businessPack, getOrganization, getSetting, type Basis } from "./settings.ts"
 
 export type ExportTable = { name: string; rows: string[][] }
 
@@ -63,6 +63,7 @@ function records(db: Database, { from, to }: Period): ExportTable[] {
      WHERE ${DOCUMENTS} ORDER BY ${ORDER}, line`,
     dated
   )
+  const levels = businessPack(db).tax_levels.map((level) => level.value)
   const taxes = all(
     `WITH numbered AS (
        SELECT l.id, d.type, d.number, d.currency, d.issue_date,
@@ -72,8 +73,8 @@ function records(db: Database, { from, to }: Period): ExportTable[] {
      SELECT t.*, n.type, n.number, n.currency, n.line FROM numbered n
      JOIN line_taxes t ON t.document_line_id = n.id
      ORDER BY n.issue_date, n.type, n.number, n.line,
-       instr('state county city other', t.jurisdiction), t.name`,
-    dated
+       coalesce((SELECT key FROM json_each(?) WHERE value = t.jurisdiction), ?), t.jurisdiction, t.name`,
+    [...dated, JSON.stringify(levels), levels.length]
   )
   const payments = all(
     `SELECT p.*, c.name AS party_name,
@@ -184,7 +185,8 @@ function records(db: Database, { from, to }: Period): ExportTable[] {
     ], movements),
     table("clients-and-suppliers", [
       plain("Name", "name"), yes("Client", "is_client"), yes("Supplier", "is_supplier"),
-      yes("1099 contractor", "is_contractor_1099"), plain("Email", "email"), plain("Phone", "phone"),
+      yes("1099 contractor", "is_contractor_1099"), plain("Tax ID", "tax_id"), plain("Email", "email"),
+      plain("Phone", "phone"),
       plain("Currency", "currency"), plain("Address", "line1"), plain("Address line 2", "line2"),
       plain("City", "city"), plain("State", "state"), plain("Postal code", "postal_code"),
       plain("Country", "country_code"), plain("Archived on", "archived_at"),

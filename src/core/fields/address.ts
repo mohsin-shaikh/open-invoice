@@ -7,25 +7,33 @@ export type AddressValue = {
   country_code: string
 }
 
-export const emptyAddress: AddressValue = {
+export const blankAddress = (country: string): AddressValue => ({
   line1: "",
   line2: "",
   city: "",
   state: "",
   postal_code: "",
-  country_code: "US",
-}
+  country_code: country,
+})
 
 type Stored = { [Key in keyof AddressValue]?: string | null }
 
-export const toAddressValue = (stored: Stored | undefined | null): AddressValue => ({
-  line1: stored?.line1 ?? "",
-  line2: stored?.line2 ?? "",
-  city: stored?.city ?? "",
-  state: stored?.state ?? "",
-  postal_code: stored?.postal_code ?? "",
-  country_code: stored ? (stored.country_code ?? "") : "US",
-})
+/** `country` is what a new, blank address starts in. */
+export const toAddressValue = (stored: Stored | undefined | null, country: string): AddressValue =>
+  stored
+    ? {
+        line1: stored.line1 ?? "",
+        line2: stored.line2 ?? "",
+        city: stored.city ?? "",
+        state: stored.state ?? "",
+        postal_code: stored.postal_code ?? "",
+        country_code: stored.country_code ?? "",
+      }
+    : blankAddress(country)
+
+/** For the middle of a sentence: "State" becomes "state", but "ZIP code" keeps its capitals. */
+export const lowerFirst = (text: string) =>
+  /^[A-Z][a-z]/.test(text) ? text[0].toLowerCase() + text.slice(1) : text
 
 /** A country alone isn't an address. */
 export const isBlankAddress = ({ line1, line2, city, state, postal_code }: AddressValue) =>

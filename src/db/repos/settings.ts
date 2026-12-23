@@ -1,4 +1,11 @@
-import { DOCUMENT_TYPES, minorDigits, parseDecimal, type DocumentType } from "@open-invoice/shared"
+import {
+  countryPack,
+  DOCUMENT_TYPES,
+  findCountryPack,
+  minorDigits,
+  parseDecimal,
+  type DocumentType,
+} from "@open-invoice/shared"
 import type { Database } from "sql.js"
 import { insert, row, rows, transaction } from "../query.ts"
 import type { Query } from "../store.ts"
@@ -77,7 +84,9 @@ export type Organization = {
   email: string | null
   phone: string | null
   website: string | null
-  ein: string | null
+  tax_id: string | null
+  /** Whose rules the books follow. Not the country of the address. */
+  tax_country: string
   address_line1: string | null
   address_line2: string | null
   city: string | null
@@ -98,53 +107,34 @@ const PREFIXES: Record<DocumentType, string> = {
   purchase_order: "PO-",
 }
 
-// The expense lines of Schedule C's Part II, 2025.
-const CATEGORIES: [name: string, line: string][] = [
-  ["Advertising", "8"],
-  ["Car and truck", "9"],
-  ["Commissions and fees", "10"],
-  ["Contract labor", "11"],
-  ["Depreciation", "13"],
-  ["Employee benefits", "14"],
-  ["Insurance (not health)", "15"],
-  ["Mortgage interest", "16a"],
-  ["Other interest", "16b"],
-  ["Legal and professional services", "17"],
-  ["Office expense", "18"],
-  ["Pension and profit-sharing", "19"],
-  ["Vehicle and equipment rental", "20a"],
-  ["Property rental", "20b"],
-  ["Repairs and maintenance", "21"],
-  ["Supplies", "22"],
-  ["Taxes and licenses", "23"],
-  ["Travel", "24a"],
-  ["Meals", "24b"],
-  ["Utilities", "25"],
-  ["Wages", "26"],
-  ["Other expenses", "27b"],
-]
-
-export type Setup = { name?: string; currency?: string; modules?: ModuleId[] }
+export type Setup = { name?: string; currency?: string; country?: string; modules?: ModuleId[] }
 
 /** What a new database starts with. */
 export function seed(db: Database, setup: Setup = {}, actor = "local") {
-  const { name = "", currency = "USD", modules = [] } = setup
+  const { name = "", country = "US", modules = [] } = setup
+  const pack = countryPack(country)
+  const currency = setup.currency ?? pack.currency
   minorDigits(currency)
-  const organization_id = insert(db, "organizations", { name, default_currency: currency }, actor)
+  const organization = { name, default_currency: currency, tax_country: pack.code }
+  const organization_id = insert(db, "organizations", organization, actor)
   for (const type of DOCUMENT_TYPES) {
     const sequence = { organization_id, document_type: type, prefix: PREFIXES[type], min_digits: 4 }
     insert(db, "number_sequences", sequence, actor)
   }
-  for (const [category, schedule_c_line] of CATEGORIES) {
-    const values = { organization_id, name: category, schedule_c_line }
+  for (const category of pack.expense_categories) {
+    const values = { organization_id, name: category.name, schedule_c_line: category.line }
     insert(db, "expense_categories", values, actor)
   }
   setSetting(db, "modules", modules, actor)
+  if (pack.paper_size !== DEFAULT_SETTINGS.paper_size) setSetting(db, "paper_size", pack.paper_size, actor)
 }
 
 export function getOrganization(db: Database) {
   return record<Organization>(row(db, "SELECT * FROM organizations")!)
 }
+
+/** The rules of the business's tax country. */
+export const businessPack = (db: Database) => countryPack(getOrganization(db).tax_country)
 
 export function updateOrganization(db: Database, changes: OrganizationChanges, actor = "local") {
   const problems: ProblemInput[] = []
@@ -152,8 +142,16 @@ export function updateOrganization(db: Database, changes: OrganizationChanges, a
   if (changes.default_currency !== undefined && !/^[A-Z]{3}$/.test(changes.default_currency)) {
     problems.push({ field: "default_currency", message: "isn't a currency code" })
   }
-  check(problems)
   const current = row(db, "SELECT * FROM organizations")!
+  const { tax_country } = changes
+  if (tax_country !== undefined && tax_country !== current.tax_country) {
+    if (!findCountryPack(tax_country)) {
+      problems.push({ field: "tax_country", message: "isn't a supported country" })
+    } else if (row(db, "SELECT 1 FROM documents WHERE status <> 'draft' LIMIT 1")) {
+      problems.push({ field: "tax_country", message: "can't change once a document is issued" })
+    }
+  }
+  check(problems)
   updateChanged(db, "organizations", current, changes, actor)
 }
 

@@ -1,4 +1,4 @@
-import { formatMoney } from "@open-invoice/shared"
+import { formatDateTime, formatMoney } from "@open-invoice/shared"
 import type { ReactNode } from "react"
 import { Link } from "react-router"
 import {
@@ -10,8 +10,6 @@ import {
 import { modulesQuery, type ModuleId } from "../../db/repos/settings"
 import { href } from "../modules"
 import { formatDate, useRead } from "../read"
-
-const when = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short" })
 
 type Context = {
   modules: readonly ModuleId[]
@@ -92,7 +90,7 @@ export function History({ id }: { id: string }) {
           {events.map((event) => (
             <li key={event.id}>
               {links(event, { modules, made }) ?? words(event, id)}
-              <div className="nx-muted">{when.format(new Date(event.created_at))}</div>
+              <div className="nx-muted">{formatDateTime(new Date(event.created_at))}</div>
             </li>
           ))}
         </ol>

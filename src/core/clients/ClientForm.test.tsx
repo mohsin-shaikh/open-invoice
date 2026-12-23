@@ -151,3 +151,46 @@ test("an agent can add a client", async () => {
   const names = (await store.write((db) => listParties(db))).map((party) => party.name)
   expect(names).toContain("Hooli")
 })
+
+test("a tax ID is saved, trimmed, and can be cleared again", async () => {
+  const { user, store, client, router } = await renderRoutes(routes, "clients")
+  const stored = async () => (await store.write((db) => getParty(db, client)))!.tax_id
+  await act(() => router.navigate(`/next/clients/${client}/edit`))
+  const input = await screen.findByRole<HTMLInputElement>("textbox", { name: "Tax ID" })
+  expect(input.getAttribute("autocomplete")).toBe("off")
+  expect(screen.getByText(/Don't enter a Social Security number/)).toBeTruthy()
+  await user.type(input, " 98-7654321 ")
+  await user.click(button("Save"))
+  await screen.findByRole("heading", { level: 1, name: "Globex" })
+  expect(await stored()).toBe("98-7654321")
+
+  await act(() => router.navigate(`/next/clients/${client}/edit`))
+  const again = await screen.findByRole<HTMLInputElement>("textbox", { name: "Tax ID" })
+  expect(again.value).toBe("98-7654321")
+  await user.clear(again)
+  await user.click(button("Save"))
+  await screen.findByRole("heading", { level: 1, name: "Globex" })
+  expect(await stored()).toBeNull()
+})
+
+test("a Social Security number is refused on the tax ID field", async () => {
+  const { user, store } = await renderRoutes(routes, "suppliers/new")
+  await user.type(await screen.findByRole("textbox", { name: "Supplier name" }), "Hooli")
+  await user.type(field("Tax ID"), "123-45-6789")
+  await user.click(button("Save"))
+
+  const message =
+    "Tax ID looks like a Social Security number. The books aren't encrypted, so those aren't kept"
+  const link = await screen.findByRole("link", { name: message })
+  expect(field("Tax ID").getAttribute("aria-invalid")).toBe("true")
+  await user.click(link)
+  expect(document.activeElement).toBe(field("Tax ID"))
+  expect(await store.write((db) => listParties(db))).toHaveLength(1)
+})
+
+test("a tax ID alone is an unsaved change", async () => {
+  const { user } = await renderRoutes(routes, "clients/new")
+  await user.type(await screen.findByRole("textbox", { name: "Tax ID" }), "1")
+  await user.click(button("Cancel"))
+  expect(await screen.findByRole("alertdialog", { name: "Leave without saving?" })).toBeTruthy()
+})

@@ -10,6 +10,7 @@ import { ListPage, type Column, type RowAction, type SavedFilter } from "../List
 import { href } from "../modules"
 import { useRead } from "../read"
 import { formatQuantity } from "./stockFormat"
+import { formatCurrencyDecimal } from "@open-invoice/shared"
 
 const allItemsQuery = itemsQuery({ includeArchived: true })
 const allStockQuery = stockQuery({ includeArchived: true })
@@ -31,12 +32,7 @@ const onHandColumn = (stock: ReadonlyMap<string, StockItem>): Column<ItemWithPri
 })
 
 // A unit price can have more decimals than the currency, and is formatted from its string.
-const price = (value: string, currency: string) =>
-  new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency,
-    maximumFractionDigits: 10,
-  }).format(value as `${number}`)
+const price = (value: string, currency: string) => formatCurrencyDecimal(value, currency, 10)
 
 const columns: Column<ItemWithPrices>[] = [
   {

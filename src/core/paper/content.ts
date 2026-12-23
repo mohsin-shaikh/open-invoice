@@ -1,4 +1,12 @@
-import { formatMoney, minorDigits, type DocumentType } from "@open-invoice/shared"
+import {
+  findCountryPack,
+  formatDay,
+  formatDecimal,
+  formatMoney,
+  minorDigits,
+  regionName,
+  type DocumentType,
+} from "@open-invoice/shared"
 import type { DocumentDetails, DocumentLine } from "../../db/repos/documents.ts"
 import { readableAccent } from "./color.ts"
 import type { PaperBusiness, PaperLook, PaperProps } from "./types.ts"
@@ -43,26 +51,12 @@ export type PaperLine = {
   amount: string
 }
 
-/** A decimal string with at least `min` decimals and every one it has: nothing is rounded. */
-function decimalText(value: string, min: number, options: Intl.NumberFormatOptions = {}) {
-  const decimals = (value.split(".")[1] ?? "").replace(/0+$/, "").length
-  const format = new Intl.NumberFormat("en-US", {
-    ...options,
-    minimumFractionDigits: min,
-    maximumFractionDigits: Math.max(min, decimals),
-  })
-  return format.format(value as Intl.StringNumericLiteral)
-}
-
 export const unitPrice = (value: string, currency: string) =>
-  decimalText(value, minorDigits(currency), { style: "currency", currency })
+  formatDecimal(value, minorDigits(currency), { style: "currency", currency })
 
-const percent = (value: string) => `${decimalText(value, 0)}%`
+const percent = (value: string) => `${formatDecimal(value, 0)}%`
 
-export function dateText(value: string) {
-  const format = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "UTC" })
-  return format.format(new Date(`${value}T00:00:00Z`))
-}
+export const dateText = formatDay
 
 type AddressParts = {
   line1?: string | null
@@ -78,7 +72,7 @@ const present = (values: (string | null | undefined)[]) =>
 
 function countryName(code: string) {
   try {
-    return new Intl.DisplayNames("en-US", { type: "region" }).of(code) ?? code
+    return regionName(code) ?? code
   } catch {
     return code
   }
@@ -217,7 +211,9 @@ export function paperContent({ document, logo, business, client, look, source, m
         from.email,
         from.phone,
         from.website,
-        from.ein?.trim() ? `EIN ${from.ein.trim()}` : null,
+        from.tax_id?.trim()
+          ? `${findCountryPack(from.tax_country)?.tax_id_label ?? "Tax ID"} ${from.tax_id.trim()}`
+          : null,
       ])
     : []
 
@@ -234,6 +230,9 @@ export function paperContent({ document, logo, business, client, look, source, m
           ...billing,
           ...new Set(present([to?.email, contact?.email])),
           ...new Set(present([to?.phone, contact?.phone])),
+          findCountryPack(from?.tax_country)?.prints_client_tax_id && to?.tax_id?.trim()
+            ? `Tax ID ${to.tax_id.trim()}`
+            : null,
         ]),
       }
     : null
@@ -262,7 +261,7 @@ export function paperContent({ document, logo, business, client, look, source, m
       name: line.name,
       description: line.description,
       untaxed: mixed && !line.taxes.length,
-      quantity: line.quantity ? decimalText(line.quantity, 0) : "",
+      quantity: line.quantity ? formatDecimal(line.quantity, 0) : "",
       unit: line.unit_label,
       price: line.unit_price ? unitPrice(line.unit_price, currency) : "",
       discount: !line.discount_amount

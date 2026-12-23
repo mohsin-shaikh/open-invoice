@@ -18,7 +18,7 @@ import {
   type Source,
   type Sum,
 } from "./reportEntries.ts"
-import { getOrganization, type Basis } from "./settings.ts"
+import { businessPack, getOrganization, type Basis } from "./settings.ts"
 import { stockAsOf, type MovementReason, type StockChange } from "./stock.ts"
 import type { Jurisdiction } from "./taxes.ts"
 import { groupTime, running, TIME_SELECT, timeAmount, type TimeRow } from "./work.ts"
@@ -515,7 +515,7 @@ export function stockValueReport(db: Database, { on }: Spec<"stock">, book: Ledg
 export type TaxColumns = { sales: Sum; taxable: Sum; exempt: Sum; nontaxable: Sum; tax: Sum }
 
 export type TaxReport = {
-  /** By jurisdiction (state, county, city, other), then name and rate. */
+  /** By jurisdiction, in the pack's order, then name and rate. */
   rates: { jurisdiction: Jurisdiction; name: string; rate: string; taxable: Sum; exempt: Sum; tax: Sum }[]
   /** The tax of each jurisdiction that has a rate. */
   jurisdictions: { jurisdiction: Jurisdiction; tax: Sum }[]
@@ -562,7 +562,7 @@ export function taxReport(db: Database, spec: Spec<"tax">, book: Ledger): TaxRep
     nontaxable: book.sum(key("nontaxable"), of("Sales not taxable"), currency),
     tax: book.sum(key("tax"), of("Sales tax"), currency),
   })
-  const listed = [...rates.values()].sort(byRate)
+  const listed = [...rates.values()].sort(byRate(businessPack(db)))
   return {
     rates: listed.map(({ key, ...found }) => {
       const of = `${found.name} ${found.rate}%`

@@ -11,6 +11,7 @@ const client: PaperClient = {
   name: "Sample client",
   email: "accounts@sample.example",
   phone: null,
+  tax_id: null,
   contact: null,
   billing_address: {
     line1: "100 Example Street",

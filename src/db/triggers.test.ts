@@ -470,3 +470,19 @@ describe("stock movements", () => {
     expect(everything()).toHaveLength(2)
   })
 })
+
+test("the tax country changes only while every document is a draft", async () => {
+  const db = await newDatabase()
+  const change = (country: string) => () =>
+    db.run("UPDATE organizations SET tax_country = ?, revision = revision + 1", [country])
+  const refused = "the tax country can't change once a document is issued"
+  const id = draft(db)
+  expect(change("ZZ")).not.toThrow()
+  issue(db, id)
+  expect(change("US")).toThrow(refused)
+  update(db, "documents", id, { status: "void", voided_at: new Date().toISOString() })
+  expect(change("US")).toThrow(refused)
+  // Writing the same country again, or anything else, is fine.
+  expect(change("ZZ")).not.toThrow()
+  expect(() => update(db, "organizations", "org", { name: "Acme Two" })).not.toThrow()
+})

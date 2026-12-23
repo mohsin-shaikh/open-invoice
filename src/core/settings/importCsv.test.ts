@@ -57,3 +57,33 @@ test("writes only the add rows", async () => {
   writeImport(db, plan.rows, "local")
   expect(listItems(db).map((item) => item.name).sort()).toEqual(["Consulting", "Hosting"])
 })
+
+test("takes a tax ID, and refuses one written like a Social Security number", async () => {
+  const { db } = await books()
+  const plan = planImport(
+    toCsv([
+      ["name", "supplier", "tax_id"],
+      ["Initech", "yes", " 98-7654321 "],
+      ["Casey", "yes", "123-45-6789"],
+      ["Umbrella", "yes", "123456789"],
+    ]),
+    "parties",
+    db,
+  )
+  expect(plan.ok).toBe(true)
+  if (!plan.ok) return
+  expect(plan.rows).toMatchObject([
+    { action: "add", party: { tax_id: "98-7654321" } },
+    {
+      action: "error",
+      reason: "Tax ID looks like a Social Security number. The books aren't encrypted, so those aren't kept",
+    },
+    { action: "add", party: { tax_id: "123456789" } },
+  ])
+  writeImport(db, plan.rows, "local")
+  expect(listParties(db).map((party) => [party.name, party.tax_id])).toEqual([
+    ["Globex", null],
+    ["Initech", "98-7654321"],
+    ["Umbrella", "123456789"],
+  ])
+})

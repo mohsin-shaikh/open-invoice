@@ -1,6 +1,8 @@
 export { allocate } from "./allocate"
+export * from "./countries/index"
 export * from "./currency"
 export * from "./decimal"
 export * from "./documents"
 export * from "./errors"
+export * from "./format"
 export * from "./totals"

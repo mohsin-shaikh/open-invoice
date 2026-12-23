@@ -1,6 +1,7 @@
 import { DateInput } from "@ui-sdk/react/date-input"
 import { useEffect, useRef, useState } from "react"
 import { Labelled, type LabelledProps } from "./Labelled"
+import { LOCALE } from "@open-invoice/shared"
 
 export type DateFieldProps = LabelledProps & {
   /** An ISO date, or "" for none. */
@@ -62,7 +63,7 @@ export function DateField({
       <DateInput
         ref={input}
         id={id}
-        locale="en-US"
+        locale={LOCALE}
         disabled={disabled}
         value={value || null}
         onValueChange={(next) => onValueChange(next ?? "")}

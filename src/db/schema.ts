@@ -5,7 +5,7 @@ import { createTriggers } from "./triggers.ts"
 import { createViews } from "./views.ts"
 
 export const APPLICATION_ID = 0x4f494e56 // "OINV"
-export const SCHEMA_VERSION = 6
+export const SCHEMA_VERSION = 7
 
 export { DOCUMENT_STATUSES, DOCUMENT_TYPES }
 
@@ -14,7 +14,6 @@ const oneOf = (column: string, values: readonly string[]) => `CHECK (${column} I
 const flag = (column: string, initial = 0) =>
   `${column} INTEGER NOT NULL DEFAULT ${initial} CHECK (${column} IN (0, 1))`
 const money = (column: string) => `${column} INTEGER NOT NULL DEFAULT 0 CHECK (${column} >= 0)`
-const jurisdictions = ["state", "county", "city", "other"]
 const discount = `discount_type TEXT ${oneOf("discount_type", ["percent", "fixed"])},
   discount_value TEXT`
 
@@ -64,7 +63,8 @@ const tables = [
   email TEXT,
   phone TEXT,
   website TEXT,
-  ein TEXT,
+  tax_id TEXT,
+  tax_country TEXT NOT NULL DEFAULT 'US',
   address_line1 TEXT,
   address_line2 TEXT,
   city TEXT,
@@ -82,6 +82,7 @@ const tables = [
     `name TEXT NOT NULL,
   email TEXT,
   phone TEXT,
+  tax_id TEXT,
   ${flag("is_client")},
   ${flag("is_supplier")},
   ${flag("is_contractor_1099")},
@@ -137,7 +138,7 @@ const tables = [
     "tax_rates",
     `name TEXT NOT NULL,
   rate TEXT NOT NULL,
-  jurisdiction TEXT NOT NULL DEFAULT 'other' ${oneOf("jurisdiction", jurisdictions)},
+  jurisdiction TEXT NOT NULL DEFAULT 'other',
   archived_at TEXT`
   ),
   table("tax_groups", `name TEXT NOT NULL,\n  archived_at TEXT`),
@@ -212,7 +213,7 @@ const tables = [
     `document_line_id TEXT NOT NULL REFERENCES document_lines (id),
   tax_rate_id TEXT REFERENCES tax_rates (id),
   name TEXT NOT NULL,
-  jurisdiction TEXT NOT NULL DEFAULT 'other' ${oneOf("jurisdiction", jurisdictions)},
+  jurisdiction TEXT NOT NULL DEFAULT 'other',
   rate TEXT NOT NULL,
   ${money("taxable_amount")},
   ${money("exempt_amount")},

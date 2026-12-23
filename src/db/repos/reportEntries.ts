@@ -7,10 +7,12 @@ import {
   parseDecimal,
   type Decimal,
   type DocumentType,
+  compareTaxLevels,
+  type CountryPack,
 } from "@open-invoice/shared"
 import type { Database, SqlValue } from "sql.js"
 import { row } from "../query.ts"
-import type { Basis } from "./settings.ts"
+import { businessPack, type Basis } from "./settings.ts"
 import type { Jurisdiction } from "./taxes.ts"
 
 export type Period = { from: string; to: string }
@@ -201,12 +203,12 @@ type SaleDocument = {
   lines: Line[]
 }
 
-const JURISDICTION_ORDER: Jurisdiction[] = ["state", "county", "city", "other"]
-
-export const byRate = (a: Omit<SaleTax, "amount">, b: Omit<SaleTax, "amount">) =>
-  JURISDICTION_ORDER.indexOf(a.jurisdiction) - JURISDICTION_ORDER.indexOf(b.jurisdiction) ||
-  a.name.localeCompare(b.name) ||
-  a.rate.localeCompare(b.rate)
+/** By jurisdiction in the pack's order, then name and rate. */
+export function byRate(pack: CountryPack) {
+  const levels = compareTaxLevels(pack)
+  return (a: Omit<SaleTax, "amount">, b: Omit<SaleTax, "amount">) =>
+    levels(a.jurisdiction, b.jurisdiction) || a.name.localeCompare(b.name) || a.rate.localeCompare(b.rate)
+}
 
 const stateCode = (value: string | null) => (value ?? "").trim().toUpperCase()
 
@@ -272,9 +274,10 @@ function saleDocuments(db: Database, where: string, params: SqlValue[], withTaxe
     lines.get(lineId)?.taxes.push({ name, jurisdiction, rate, amount })
   }
   // The order decides who gets an odd cent when a payment is split.
+  const order = byRate(businessPack(db))
   for (const document of found.values()) {
     document.lines.sort((a, b) => a.order - b.order || a.id.localeCompare(b.id))
-    for (const line of document.lines) line.taxes.sort((a, b) => byRate(a, b) || a.amount - b.amount)
+    for (const line of document.lines) line.taxes.sort((a, b) => order(a, b) || a.amount - b.amount)
   }
   return found
 }

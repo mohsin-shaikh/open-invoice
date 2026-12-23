@@ -179,6 +179,18 @@ function issuedDocuments(db: Database) {
   }
 }
 
+// Issued documents were made under its rules.
+function taxCountry(db: Database) {
+  refuse(
+    db,
+    "organizations_tax_country",
+    "UPDATE",
+    "organizations",
+    "the tax country can't change once a document is issued",
+    "NEW.tax_country IS NOT OLD.tax_country AND EXISTS (SELECT 1 FROM documents WHERE status <> 'draft')"
+  )
+}
+
 // What an invoice charged for, so it's fixed once the invoice is issued.
 const billed = {
   time_entries: ["project_id", "entry_date", "minutes", "hourly_rate", "is_billable"],
@@ -319,6 +331,7 @@ export function createTriggers(db: Database) {
     }
   }
   issuedDocuments(db)
+  taxCountry(db)
   billedWork(db)
   timers(db)
   stock(db)

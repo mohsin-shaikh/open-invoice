@@ -1,4 +1,4 @@
-import { lineAmount, minorDigits, minorToDecimal } from "@open-invoice/shared"
+import { formatDay, lineAmount, minorDigits, minorToDecimal } from "@open-invoice/shared"
 import type { Database, SqlValue } from "sql.js"
 import { rows, transaction } from "../query.ts"
 import type { Query } from "../store.ts"
@@ -165,13 +165,7 @@ export const linesTotal = (lines: DraftLine[], currency: string) =>
     0
   )
 
-const day = new Intl.DateTimeFormat("en-US", {
-  month: "short",
-  day: "numeric",
-  year: "numeric",
-  timeZone: "UTC",
-})
-const dateText = (date: string) => day.format(new Date(`${date}T00:00:00Z`))
+const dateText = formatDay
 
 /** Each date, or the first and last when there are more than a few. In date order. */
 const datesText = (dates: string[]) =>
