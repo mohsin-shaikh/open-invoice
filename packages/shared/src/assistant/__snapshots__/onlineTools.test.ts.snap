@@ -1,6 +1,6 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`ONLINE_TOOLS > the on-device list is what it was 1`] = `
+exports[`ONLINE_TOOLS > the first tools are what they were 1`] = `
 [
   {
     "name": "create_invoice",

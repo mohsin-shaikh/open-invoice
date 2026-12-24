@@ -1,3 +1,5 @@
+The on-device model was removed on 2026-12-24. See phase-11.md.
+
 # Phase 7 contract
 
 Local reach, in the core. The plan: [app-plan.md](app-plan.md). What it builds on: [phase-0.md](phase-0.md) to

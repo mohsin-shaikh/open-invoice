@@ -1,11 +1,9 @@
-// Turns the online model's calls into steps: each area's file exports its handlers, and this joins
-// them. A tool without one of its own is mapped as the on-device model's is (needle/tools.ts), so
-// the on-device planner never sees anything here.
+// Turns the model's calls into steps: each area's file exports its handlers, and this joins them.
+// A tool without one of its own is mapped by callSteps.ts.
 
 import { TOOLS, type ToolCall } from "@open-invoice/shared"
-import { finishCreate, stepsFor, UnknownCall } from "../needle/tools.ts"
+import { finishCreate, stepsFor, UnknownCall } from "../callSteps.ts"
 import type { PlanStep } from "../plan.ts"
-import type { OnlinePlanning } from "../planCommand.ts"
 import { contactsHandlers } from "./contacts.ts"
 import { documentHandlers } from "./documents.ts"
 import { paymentsHandlers } from "./payments.ts"
@@ -15,7 +13,7 @@ import { settingsHandlers } from "./settings.ts"
 import { stockHandlers } from "./stock.ts"
 import { workHandlers } from "./work.ts"
 import { navigationHandlers } from "./navigate.ts"
-import { beginCursor, leaveEditor, showDraft, type Handlers, type OnlineCursor } from "./shared.ts"
+import { leaveEditor, showDraft, type Handlers, type OnlineCursor } from "./shared.ts"
 
 export const HANDLERS: Handlers = {
   ...navigationHandlers,
@@ -55,7 +53,7 @@ export function mapOnlineCalls(calls: ToolCall[], cursor: OnlineCursor) {
       const handler = Object.hasOwn(HANDLERS, call.name) ? HANDLERS[call.name] : undefined
       if (!handler) steps.push(...stepsFor(call, cursor))
       else {
-        // The mapping the on-device model shares closes a new document by itself.
+        // callSteps.ts closes a new document by itself for the tools it maps.
         if (!shared.has(call.name) && !onSameDocument.has(call.name)) steps.push(...finishCreate(cursor))
         const made = handler(call.arguments, cursor)
         steps.push(...made)
@@ -71,10 +69,4 @@ export function mapOnlineCalls(calls: ToolCall[], cursor: OnlineCursor) {
   steps.push(...finishCreate(cursor))
   const all = steps.map((step) => (step.ref === "Done" && step.action === "press" && !step.resolve ? leaveEditor(step) : step))
   return { steps: inEditor ? [...all, showDraft] : all, skipped }
-}
-
-export const online: OnlinePlanning = {
-  maxSteps: 40,
-  begin: beginCursor,
-  map: (calls, cursor) => mapOnlineCalls(calls, cursor as OnlineCursor),
 }

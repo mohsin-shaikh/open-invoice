@@ -1,5 +1,4 @@
 // Caches the app shell, its scripts, styles, and the sql.js WebAssembly file.
-// Assistant model files stay off this cache; the assistant keeps its own.
 
 const CACHE = "open-invoice-v1"
 const SHELL = ["/index.html", "/favicon.svg", "/manifest.webmanifest"]
@@ -20,7 +19,10 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
       Promise.all(
-        keys.filter((key) => key.startsWith("open-invoice-") && key !== CACHE).map((key) => caches.delete(key)),
+        keys
+          // "needle3-" holds an on-device model's download, which nothing reads any more.
+          .filter((key) => (key.startsWith("open-invoice-") && key !== CACHE) || key.startsWith("needle3-"))
+          .map((key) => caches.delete(key)),
       ),
     ),
   )
@@ -30,10 +32,6 @@ function shouldCache(url) {
   if (url.origin !== self.location.origin) return false
   if (url.pathname === "/sw.js") return false
   if (url.pathname.startsWith("/api/")) return false
-  // The assistant's runtime, which it keeps with its model files.
-  if (/\/ort-wasm[^/]*\.wasm$/.test(url.pathname)) return false
-  if (/\.(?:onnx|cact)$/i.test(url.pathname)) return false
-  if (/needle3/i.test(url.href)) return false
   return true
 }
 

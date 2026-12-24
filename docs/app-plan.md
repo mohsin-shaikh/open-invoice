@@ -1,6 +1,7 @@
 # Plan: rewriting Open Invoice
 
-Status: written 2026-12-22, updated 2026-12-24. Phases 0 to 8 are built; [phase 9](phase-9.md) is being built, and [phase 10](phase-10.md) gives the online assistant the rest of the app.
+Status: written 2026-12-22, updated 2026-12-24. Phases 0 to 8 are built; [phase 9](phase-9.md) is being built, [phase 10](phase-10.md) gives the online assistant the rest of the app, and
+[phase 11](phase-11.md) removes the on-device model.
 The old pages are deleted, and the new app has moved from `/next` to the root.
 The app is in development, so this plan drops old file formats and rebuilds the data layer and the screens. How the app works today:
 [architecture.md](architecture.md).
@@ -18,7 +19,7 @@ The app is in development, so this plan drops old file formats and rebuilds the 
 
 | Question | Answer | What it changes |
 | --- | --- | --- |
-| Which model runs the assistant? | A small hosted one first, Needle 3 in the browser as the fallback | Phase 9, before Cloud A |
+| Which model runs the assistant? | A small hosted one, through our server. No model runs in the browser ([phase 11](phase-11.md)) | Phase 9, before Cloud A |
 | What is the server built with? | Hono, on Node | `server` starts in phase 9, and Cloud A adds to it |
 
 ## The short version
@@ -31,7 +32,7 @@ The app is in development, so this plan drops old file formats and rebuilds the 
 - **Modules.** Everyone gets the core. A designer turns on Time, a shop turns on Stock, and nobody looks at
   sections they don't use.
 - **What gets rewritten:** the schema, money math, store and pages. File access, the agent bridge, the theme
-  and the assistant's model runtime are kept.
+  and the assistant are kept.
 
 | Phase | Adds | Module |
 | --- | --- | --- |
@@ -44,7 +45,7 @@ The app is in development, so this plan drops old file formats and rebuilds the 
 | 6. Reports | Profit, sales tax, year-end, exports | Core |
 | 7. Local reach | More browsers, offline install, backups, the assistant | Core |
 | 8. Ready for a second country | Tax country, tax IDs, US rules in one place | Core |
-| 9. Hosted assistant | A better model through our server, with the local one as fallback | Assistant |
+| 9. Hosted assistant | A better model through our server | Assistant |
 | Cloud A. Connected | Email, invoice links, card and ACH payments | Cloud |
 | Cloud B. Synced | Several devices, team accounts, encrypted cloud copy | Cloud |
 
@@ -58,7 +59,7 @@ invoice sent and paid online is likely worth more than any later module. Cloud B
 | React, React Router, ui-sdk, Vitest | Keep | Nothing here is held back by them |
 | `db/dbFile.ts`, `db/writer.ts` | Keep | File picking, permissions and queued saves work |
 | `src/agent`, `src/theme` | Keep | Independent of the data |
-| `src/assistant` model runtime | Keep, retarget in phase 7 | The runtime is fine; its tools name today's labels |
+| `src/assistant` | Keep, retarget in phase 7 | Its tools name today's labels |
 | `storage/db.ts` and its migrations | Rewrite | One clean schema instead of six steps |
 | `billingSchema.ts` | Fold in | Its money types, snapshots and tests carry over |
 | `invoices/invoice.ts` | Rewrite | Floating-point totals, one tax rate, status stored by hand |
@@ -303,7 +304,8 @@ A sidebar replaces the top bar and shows only the modules that are on. On a phon
 
 ### Phase 9: hosted assistant
 - A Hono server that holds the model's key, prompt and limits. The books stay in the browser.
-- The hosted model plans first once a person turns it on. Needle 3 takes over when it can't be reached.
+- The hosted model plans once a person turns it on. When it can't be reached, the assistant says so and the rest
+  of the app carries on.
 - The assistant leaves dev builds and gets its own settings page. Contract: [phase-9.md](phase-9.md).
 - **Done when:** the hosted model gets at least 40 of the 42 scored commands right with nothing unsafe, and losing
   the server never runs a command twice.

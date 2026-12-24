@@ -216,7 +216,7 @@ describe("two of the same kind in one command", () => {
   })
 })
 
-describe("the invoice tools the on-device model also has", () => {
+describe("the invoice tools callSteps.ts maps", () => {
   test("use a number with its own prefix exactly as said", async () => {
     await seedBooks(initech)
     await changeBooks((db) => {

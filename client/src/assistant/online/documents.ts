@@ -1,7 +1,7 @@
 // Documents: create_document, document_action, set_document_details, edit_line and remove_line, and
-// the on-device model's invoice tools, which find their invoice without guessing here.
+// the invoice tools callSteps.ts maps, which find their invoice without guessing here.
 
-import { finishCreate, stepsFor } from "../needle/tools.ts"
+import { finishCreate, stepsFor } from "../callSteps.ts"
 import type { Live, PlanStep, Resolved } from "../plan.ts"
 import { findRows, isNumber, isProblem, LISTS, byName, saidNumber, theOne, type Row } from "./find.ts"
 import { openFromList } from "./navigate.ts"
@@ -273,7 +273,7 @@ const lineSteps = (name: string, args: Record<string, unknown>, nameKey: string)
     ] as const
   ).flatMap(([field, value]) => (value === undefined ? [] : [set(`${name} > ${field}`, value)]))
 
-// The on-device model's invoice tools: the same steps, with the row found without guessing.
+// The invoice tools callSteps.ts maps: its steps, with the row found without guessing.
 function onInvoiceRow(call: ToolCall, cursor: OnlineCursor): PlanStep[] {
   const raw = textArg(call.arguments, "number")
   const number = raw && saidNumber(raw)

@@ -29,7 +29,7 @@ type HostedRun = { case: number; exact: boolean; failed?: boolean; reason?: stri
 // Answers each command with the calls its case calls ideal.
 function fakeProvider(cases: EvalCase[]): Provider {
   const calls = new Map(
-    cases.flatMap((evalCase) => evalCase.wordings.map((wording) => [wording.trim(), evalCase.needleCalls ?? []])),
+    cases.flatMap((evalCase) => evalCase.wordings.map((wording) => [wording.trim(), evalCase.idealCalls ?? []])),
   )
   return async ({ command }) => ({ calls: calls.get(command) ?? [], inputTokens: 0, outputTokens: 0 })
 }

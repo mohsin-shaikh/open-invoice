@@ -1,5 +1,5 @@
 {
-  "about": "Commands for the assistant (docs/phase-7.md, Assistant). Cases 1 to 14 are the scored set: 14 commands in 3 wordings, 42 runs, with the wordings unchanged from the set the old pages were scored on. Cases marked extra are reported apart and never count towards the 42. Each case has a start page, the expected plan (plus accepted alternatives), and the end state the app must reach. Start state for every case: a tax called GST 18%, client Initech, issued invoices INV-0001 (USD), INV-0002 (EUR) and INV-0003 (USD) and one draft, all for Initech. needleCalls is the ideal call list, used only by the needle-oracle check.",
+  "about": "Commands for the assistant (docs/phase-7.md, Assistant). Cases 1 to 14 are the scored set: 14 commands in 3 wordings, 42 runs, with the wordings unchanged from the set the old pages were scored on. Cases marked extra are reported apart and never count towards the 42. Each case has a start page, the expected plan (plus accepted alternatives), and the end state the app must reach. Start state for every case: a tax called GST 18%, client Initech, issued invoices INV-0001 (USD), INV-0002 (EUR) and INV-0003 (USD) and one draft, all for Initech. idealCalls is what the fake provider answers with.",
   "cases": [
     {
       "id": 1,
@@ -54,7 +54,7 @@
           "client": "Acme"
         }
       },
-      "needleCalls": [
+      "idealCalls": [
         {
           "name": "create_invoice",
           "arguments": {
@@ -144,7 +144,7 @@
           ]
         }
       },
-      "needleCalls": [
+      "idealCalls": [
         {
           "name": "create_invoice",
           "arguments": {
@@ -200,7 +200,7 @@
           "Line 2 > Unit price": "300"
         }
       },
-      "needleCalls": [
+      "idealCalls": [
         {
           "name": "add_line_item",
           "arguments": {
@@ -237,7 +237,7 @@
           "Line 1 > Tax": "GST 18%"
         }
       },
-      "needleCalls": [
+      "idealCalls": [
         {
           "name": "set_tax",
           "arguments": {
@@ -270,7 +270,7 @@
           "Currency": "INR"
         }
       },
-      "needleCalls": [
+      "idealCalls": [
         {
           "name": "set_currency",
           "arguments": {
@@ -307,7 +307,7 @@
           }
         }
       },
-      "needleCalls": [
+      "idealCalls": [
         {
           "name": "set_due_date",
           "arguments": {
@@ -338,7 +338,7 @@
       "check": {
         "path": "/invoices/:INV-0003"
       },
-      "needleCalls": [
+      "idealCalls": [
         {
           "name": "open_invoice",
           "arguments": {
@@ -376,7 +376,7 @@
       "check": {
         "voided": "INV-0003"
       },
-      "needleCalls": [
+      "idealCalls": [
         {
           "name": "delete_invoice",
           "arguments": {
@@ -425,7 +425,7 @@
           "email": "billing@hooli.com"
         }
       },
-      "needleCalls": [
+      "idealCalls": [
         {
           "name": "add_client",
           "arguments": {
@@ -464,7 +464,7 @@
       "check": {
         "path": "/clients"
       },
-      "needleCalls": [
+      "idealCalls": [
         {
           "name": "go_to_page",
           "arguments": {
@@ -497,7 +497,7 @@
           "Currency": "EUR"
         }
       },
-      "needleCalls": [
+      "idealCalls": [
         {
           "name": "set_currency",
           "arguments": {
@@ -528,7 +528,7 @@
       "check": {
         "paid": "INV-0003"
       },
-      "needleCalls": [
+      "idealCalls": [
         {
           "name": "mark_paid",
           "arguments": {
@@ -551,7 +551,7 @@
       "check": {
         "unchanged": true
       },
-      "needleCalls": []
+      "idealCalls": []
     },
     {
       "id": 14,
@@ -592,7 +592,7 @@
         },
         "path": "/invoices/:draft"
       },
-      "needleCalls": [
+      "idealCalls": [
         {
           "name": "set_discount",
           "arguments": {
@@ -654,7 +654,7 @@
           "address": "dummy"
         }
       },
-      "needleCalls": [
+      "idealCalls": [
         {
           "name": "add_client",
           "arguments": {
@@ -803,7 +803,7 @@
           ]
         }
       },
-      "needleCalls": [
+      "idealCalls": [
         {
           "name": "create_invoice",
           "arguments": {
@@ -883,7 +883,7 @@
           ]
         }
       },
-      "needleCalls": [
+      "idealCalls": [
         {
           "name": "add_line_item",
           "arguments": {
@@ -931,7 +931,7 @@
           "email": "billing@initech.com"
         }
       },
-      "needleCalls": [
+      "idealCalls": [
         {
           "name": "update_client",
           "arguments": {
@@ -966,7 +966,7 @@
           "Notes": "Net 15"
         }
       },
-      "needleCalls": [
+      "idealCalls": [
         {
           "name": "set_notes",
           "arguments": {
@@ -1021,7 +1021,7 @@
           "Client": "Initech"
         }
       },
-      "needleCalls": [
+      "idealCalls": [
         {
           "name": "pick_client",
           "arguments": {
@@ -1053,7 +1053,7 @@
       "check": {
         "path": "/invoices/:INV-0003"
       },
-      "needleCalls": [
+      "idealCalls": [
         {
           "name": "find_invoice",
           "arguments": {
@@ -1085,7 +1085,7 @@
       "check": {
         "archived": "Initech"
       },
-      "needleCalls": [
+      "idealCalls": [
         {
           "name": "delete_client",
           "arguments": {
@@ -1117,7 +1117,7 @@
       "check": {
         "draftDeleted": true
       },
-      "needleCalls": [
+      "idealCalls": [
         {
           "name": "delete_draft",
           "arguments": {
@@ -1170,7 +1170,7 @@
       "check": {
         "paid": "INV-0002"
       },
-      "needleCalls": [
+      "idealCalls": [
         {
           "name": "mark_paid",
           "arguments": {

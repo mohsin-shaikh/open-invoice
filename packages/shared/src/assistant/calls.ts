@@ -114,7 +114,7 @@ function checkCall(item: unknown, tools: readonly ToolSchema[]): ToolCall | unde
 
 // What a model answered, checked: known tools and values of the right kind only, at most CALLS_MAX.
 // Anything that isn't a list gives no calls and one dropped. The server and the browser pass
-// ONLINE_TOOLS; the on-device model's answers are checked against TOOLS.
+// ONLINE_TOOLS.
 export function checkCalls(
   raw: unknown,
   tools: readonly ToolSchema[] = TOOLS,

@@ -4,7 +4,8 @@ import source from "../../public/sw.js?raw"
 type Listener = (event: Record<string, unknown>) => void
 
 /** Runs the real worker over an in-memory cache and a network that can be turned off. */
-function worker() {
+function worker({ caches: names = [] as string[] } = {}) {
+  const deleted: string[] = []
   const cached = new Map<string, Response>()
   const urlOf = (key: string | { url: string }) =>
     new URL(typeof key === "string" ? key : key.url, "https://app.test").href
@@ -33,7 +34,11 @@ function worker() {
     addEventListener: (type: string, listener: Listener) => listeners.set(type, listener),
     skipWaiting: async () => {},
   }
-  const caches = { open: async () => cache, keys: async () => [], delete: async () => true }
+  const caches = {
+    open: async () => cache,
+    keys: async () => names,
+    delete: async (name: string) => Boolean(deleted.push(name)),
+  }
   new Function("self", "caches", "fetch", source)(self, caches, net.fetch)
 
   const request = async (path: string, mode: string, destination: string) => {
@@ -59,6 +64,12 @@ function worker() {
     net,
     handles,
     cached,
+    deleted,
+    activate: async () => {
+      let done: unknown
+      listeners.get("activate")!({ waitUntil: (work: unknown) => (done = work) })
+      await done
+    },
     message: async (urls: string[]) => {
       let done: unknown
       listeners.get("message")!({ data: { type: "open-invoice-cache", urls }, waitUntil: (work: unknown) => (done = work) })
@@ -94,10 +105,16 @@ test("offline, scripts already loaded still come back, and others fail", async (
   await expect(app.script("/assets/other.js")).rejects.toThrow("offline")
 })
 
-test("leaves the server's answers and the assistant's runtime alone", async () => {
+test("clears its older caches and the old model downloads, and nothing else", async () => {
+  const app = worker({ caches: ["open-invoice-v0", "open-invoice-v1", "needle3-a27b28c", "someone-elses"] })
+  await app.activate()
+  expect(app.deleted).toEqual(["open-invoice-v0", "needle3-a27b28c"])
+})
+
+test("leaves the server's answers alone", async () => {
   const app = worker()
   expect(app.handles("/api/v1/assistant/status")).toBe(false)
   expect(app.handles("/api/health")).toBe(false)
-  await app.message(["/api/v1/assistant/status", "/assets/ort-wasm-simd-threaded.asyncify-x.wasm", "/assets/a.js"])
+  await app.message(["/api/v1/assistant/status", "/assets/a.js"])
   expect([...app.cached.keys()]).toEqual(["https://app.test/assets/a.js"])
 })

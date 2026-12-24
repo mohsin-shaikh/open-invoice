@@ -38,7 +38,7 @@ export function templatePath(path: string) {
   return path.replace(/(?<=.)\/$/, "").replace(/^\/(invoices|clients)\/(?!new$)[^/]+/, "/$1/:id")
 }
 
-// Labels on the forms that Needle's tools fill in (needle/tools.ts). A test checks they match the
+// Labels on the forms that the tools fill in (callSteps.ts). A test checks they match the
 // real pages, so a renamed label can't silently break the tools.
 export const FORM_LABELS = {
   "/invoices/new": [

@@ -1,5 +1,5 @@
-// The tools the online model picks from: the on-device model's 18 (tools.ts, with a longer
-// go_to_page) and the ones only the online model gets. What each does is in
+// The tools the model picks from: the 18 in tools.ts (with a longer go_to_page) and the ones that
+// cover the rest of the app. What each does is in
 // client/src/assistant/online/, one file per group here. See docs/phase-10.md.
 
 import { ASSISTANT_PAGES, TOOLS, type ToolSchema } from "./tools.ts"

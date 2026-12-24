@@ -1,3 +1,5 @@
+The on-device model was removed on 2026-12-24. See phase-11.md.
+
 # Phase 9 contract
 
 Status: agreed 2026-12-24, being built. Steps 1, 2, 4 and 5 are built. Step 3, choosing the model, waits for an API key:

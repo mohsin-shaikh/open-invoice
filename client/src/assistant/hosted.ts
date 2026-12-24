@@ -5,7 +5,6 @@ import { checkCalls, ONLINE_TOOLS, TOOLS_VERSION, type CallsRequest, type ToolCa
 import type { PageContext } from "./page.ts"
 import { isoDay } from "./plan.ts"
 import { planCommand, type Planned } from "./planCommand.ts"
-import { online } from "./online/index.ts"
 
 export type AskHosted = (request: CallsRequest) => Promise<ToolCall[]>
 
@@ -22,19 +21,14 @@ export function callsRequest(command: string, page: PageContext, today: Date): C
   return { version: TOOLS_VERSION, command: command.trim(), page: template(page.path), today: isoDay(today) }
 }
 
-// One turn, since a hosted model can return several calls at once. What ask throws is thrown on.
+// What ask throws is thrown on.
 export function planWithHosted(
   command: string,
   page: PageContext,
   ask: AskHosted,
   { today, lastClient }: { today?: Date; lastClient?: string } = {},
 ): Promise<Planned> {
-  return planCommand(
-    command,
-    page,
-    async (round) => ({ calls: await ask(callsRequest(command, page, round.today)) }),
-    { today, rounds: 1, lastClient, online },
-  )
+  return planCommand(command, page, (day) => ask(callsRequest(command, page, day)), { today, lastClient })
 }
 
 export const HOSTED_TIMEOUT_MS = 8000
@@ -47,6 +41,7 @@ export type HostedCause =
   | "access"
   | "version"
   | "limit"
+  | "off"
   | "server"
   | "reply"
 
@@ -80,12 +75,18 @@ function retryAfter(value: string | null) {
   return seconds > 0 ? seconds : undefined
 }
 
-function failureFor(response: Response) {
+// The server says which of its refusals a status is.
+async function failureFor(response: Response) {
   const { status } = response
   if (status === 401) return new HostedError("access")
   if (status === 409) return new HostedError("version")
   if (status === 429) return new HostedError("limit", retryAfter(response.headers.get("retry-after")))
-  return new HostedError(status >= 500 ? "server" : "reply")
+  if (status === 504) return new HostedError("timeout")
+  if (status < 500) return new HostedError("reply")
+  const body = (await response.json().catch(() => null)) as { error?: unknown } | null
+  if (body?.error === "assistant_off") return new HostedError("off")
+  if (body?.error === "budget_used") return new HostedError("limit")
+  return new HostedError(body?.error === "unusable_answer" ? "reply" : "server")
 }
 
 // The JSON a request answers with, within one time limit for the whole reply.
@@ -110,7 +111,7 @@ async function request(
     let text: string
     try {
       response = await fetcher(url, { ...init, signal: controller.signal, cache: "no-store" })
-      if (!response.ok) throw failureFor(response)
+      if (!response.ok) throw await failureFor(response)
       text = await response.text()
     } catch (error) {
       if (error instanceof HostedError) throw error

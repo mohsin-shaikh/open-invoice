@@ -2,11 +2,11 @@
 // page, and checking that a module is on.
 
 import type { ModuleId } from "../../db/repos/settings.ts"
-import type { Cursor } from "../needle/tools.ts"
+import type { Cursor } from "../callSteps.ts"
 import type { PageContext } from "../page.ts"
 import type { Live, PlanStep, Resolved, StepArg } from "../plan.ts"
 
-// The on-device mapping's cursor, with what else an online plan has to remember.
+// The cursor of callSteps.ts, with what else a plan has to remember.
 export type OnlineCursor = Cursor & {
   today: Date
   // An invoice has been asked for, so another call for one makes another.

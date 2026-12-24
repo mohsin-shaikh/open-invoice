@@ -1,7 +1,8 @@
+import type { CallsRequest, ToolCall } from "@open-invoice/shared"
 import { screen, waitFor } from "@testing-library/react"
 import { afterEach, beforeAll, describe, expect, test } from "vitest"
 import { closeBooks, renderBooks, savedClients, savedInvoices, seedBooks } from "../test/books"
-import { planWithNeedle } from "./needle/planner"
+import { planWithHosted } from "./hosted"
 import { runCommand, type Bridge, type Planner } from "./runner"
 
 let bridge: Bridge
@@ -12,35 +13,34 @@ afterEach(closeBooks)
 
 const initech = { clients: [{ name: "Initech", email: "ap@initech.com" }] }
 
-// A stand-in Needle that answers every query with the same scripted calls.
-function needle(calls: unknown[]) {
-  const queries: string[] = []
+// A stand-in model that answers with the same scripted calls.
+function answering(calls: ToolCall[]) {
+  const asked: CallsRequest[] = []
   const planner: Planner = (command, page, { today }) =>
-    planWithNeedle(
+    planWithHosted(
       command,
       page,
-      async (_system, _tools, query) => {
-        queries.push(query)
-        return `<think>ok</think><tool_call>${JSON.stringify(calls)}</tool_call>`
+      async (request) => {
+        asked.push(request)
+        return calls
       },
       { today },
     )
-  return { planner, queries }
+  return { planner, asked }
 }
 
 const run = (command: string, name: string, args: Record<string, unknown>) =>
-  runCommand(command, { bridge, planner: needle([{ name, arguments: args }]).planner })
+  runCommand(command, { bridge, planner: answering([{ name, arguments: args }]).planner })
 
 describe("runCommand", () => {
   test("makes a draft for a new client from one call, and leaves issuing to the person", async () => {
     await renderBooks("/invoices")
-    const model = needle([{ name: "create_invoice", arguments: { client: "Acme", description: "logo", rate: "₹5,000" } }])
+    const model = answering([{ name: "create_invoice", arguments: { client: "Acme", description: "logo", rate: "₹5,000" } }])
     const result = await runCommand("make an invoice for Acme, logo at 5000", { bridge, planner: model.planner })
     expect(result.status, result.message).toBe("done")
     await waitFor(async () => expect((await savedInvoices())[0]).toMatchObject({ party_name: "Acme", status: "draft" }))
     expect((await savedInvoices())[0].lines).toMatchObject([{ name: "logo", unit_price: "5000" }])
-    // Asked again with what's done; the repeated call is dropped, so there's one invoice.
-    expect(model.queries).toHaveLength(2)
+    expect(model.asked).toHaveLength(1)
     expect(await savedInvoices()).toHaveLength(1)
   })
 
@@ -64,7 +64,7 @@ describe("runCommand", () => {
     await seedBooks({ ...initech, issued: [{ client: "Initech" }] })
     await renderBooks("/invoices")
     const before = await savedInvoices()
-    const result = await runCommand("tell me a joke", { bridge, planner: needle([]).planner })
+    const result = await runCommand("tell me a joke", { bridge, planner: answering([]).planner })
     expect(result.status).toBe("said")
     expect(await savedInvoices()).toEqual(before)
   })
@@ -115,8 +115,7 @@ describe("runCommand", () => {
     await user.click(screen.getByRole("button", { name: "Don't allow" }))
     const result = await pending
     expect(result.status).toBe("failed")
-    // The on-device model's messages count the steps, as they always have.
-    expect(result.message).toMatch(/^(I did \d+ steps?, then stopped|Nothing was changed)\. /)
+    expect(result.message).toMatch(/nothing was changed/)
     expect(await savedInvoices()).toEqual(before)
     const keep = screen.queryByRole("button", { name: "Keep it" })
     if (keep) await user.click(keep)

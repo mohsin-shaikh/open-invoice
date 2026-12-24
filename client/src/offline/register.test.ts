@@ -26,9 +26,6 @@ test("registers the service worker and asks it to cache the loaded app", async (
   const message = postMessage.mock.calls[0]?.[0] as { type: string; urls: string[] }
   expect(message.type).toBe("open-invoice-cache")
   expect(message.urls.some((url) => url.includes("sql-wasm") || url.endsWith(".wasm"))).toBe(true)
-  expect(message.urls.some((url) => url.includes("huggingface.co") || url.endsWith(".onnx") || url.endsWith(".cact"))).toBe(
-    false,
-  )
 })
 
 test("does nothing when the browser has no service worker", () => {

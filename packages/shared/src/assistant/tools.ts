@@ -1,5 +1,5 @@
-// The tools the assistant's models pick from: the on-device model in the browser and the hosted
-// model on the server both get this list, so both see the same functions.
+// The assistant's first tools, for invoices and clients. The model gets them with the rest
+// (onlineTools.ts).
 
 export type ToolSchema = { name: string; description: string; parameters: Record<string, unknown> }
 export type ToolCall = { name: string; arguments: Record<string, unknown> }

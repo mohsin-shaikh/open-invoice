@@ -13,7 +13,7 @@ describe("ONLINE_TOOLS", () => {
     }
   })
 
-  test("is the on-device list, with a longer go_to_page, and more after it", () => {
+  test("is the TOOLS list, with a longer go_to_page, and more after it", () => {
     for (const [index, tool] of TOOLS.entries()) {
       if (tool.name === "go_to_page") expect(ONLINE_TOOLS[index].name).toBe("go_to_page")
       else expect(ONLINE_TOOLS[index]).toBe(tool)
@@ -31,7 +31,7 @@ describe("ONLINE_TOOLS", () => {
     }
   })
 
-  test("the on-device list is what it was", () => {
+  test("the first tools are what they were", () => {
     expect(TOOLS.map(({ name, parameters }) => ({ name, parameters }))).toMatchSnapshot()
   })
 })
