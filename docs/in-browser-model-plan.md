@@ -2,6 +2,10 @@
 
 Status: phase 1 (the spike) built and scored on 2026-12-20. **The model is now Needle 3**, which scored 35 of 42 end to end; Gemma 3 270M scored 0 of 42 and was removed. Code in `src/assistant/`, harness, results and how to run it in `eval/README.md`. Written 2026-12-20. How the built parts fit together, with diagrams: [architecture.md](architecture.md).
 
+## Update, 2026-12-24: Needle becomes the fallback
+
+[phase-9.md](phase-9.md) proposes a small hosted model as the first choice, once a person turns it on. Needle 3 stays for offline use, for people who keep everything on their computer, and for when the server can't be reached. This page remains the record of the in-browser part.
+
 ## Update, 2026-12-20: Needle 3 replaces Gemma 3 270M
 
 The spike was run on a Mac on 2026-12-20, with no fine-tuning:

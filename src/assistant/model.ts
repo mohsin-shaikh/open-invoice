@@ -3,7 +3,8 @@
 
 import { assistantDevice } from "./flag"
 import type { DevicePath } from "./needle/device"
-import type { CompleteStats, ToolSchema } from "./needle/model"
+import type { ToolSchema } from "@open-invoice/shared"
+import type { CompleteStats } from "./needle/model"
 import type { NeedleReply } from "./needle/needle.worker"
 import { planWithNeedle } from "./needle/planner"
 import type { Planner } from "./runner"

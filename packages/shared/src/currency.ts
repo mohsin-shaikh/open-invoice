@@ -1,6 +1,6 @@
-import { divideRounded, parseDecimal, pow10, toSafeNumber } from "./decimal"
-import { MoneyError } from "./errors"
-import { LOCALE } from "./format"
+import { divideRounded, parseDecimal, pow10, toSafeNumber } from "./decimal.ts"
+import { MoneyError } from "./errors.ts"
+import { LOCALE } from "./format.ts"
 
 const digits = new Map<string, number>()
 

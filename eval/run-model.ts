@@ -12,13 +12,21 @@
 //                                                  to check the harness itself
 //   node eval/run-model.ts --model needle-oracle   no model: Needle's ideal calls, to check how
 //                                                  calls become steps
+//   node eval/run-model.ts --model hosted --provider openai|anthropic|google [--model-id x]
+//                                                  a hosted model, through the server's own route
+//   node eval/run-model.ts --model hosted --provider fake
+//                                                  no key or network: a provider that answers
+//                                                  with Needle's ideal calls
+//   node eval/run-model.ts --runs 3                the whole set that many times, a results file
+//                                                  for each (default 3 for hosted, else 1)
 
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { parseArgs } from "node:util"
 import { DEFAULT_ROUNDS, planWithNeedle } from "../src/assistant/needle/planner.ts"
 import type { PageContext } from "../src/assistant/page.ts"
 import { isoDay, readPlan, type ReadResult } from "../src/assistant/plan.ts"
-import { median, percent, scorePlan, type EvalCase } from "./score.ts"
+import { createHostedEval } from "./hosted.ts"
+import { median, percent, scorePlan, split, type EvalCase } from "./score.ts"
 
 const { values } = parseArgs({
   options: {
@@ -28,6 +36,9 @@ const { values } = parseArgs({
     rounds: { type: "string" },
     show: { type: "boolean", default: false },
     feedback: { type: "boolean", default: false },
+    provider: { type: "string" },
+    "model-id": { type: "string" },
+    runs: { type: "string" },
   },
 })
 
@@ -40,10 +51,22 @@ const selected = cases.filter((evalCase) => !only || only.includes(evalCase.id))
 
 const pageFor = (start: string) => pages[start.replace(/:(INV-\d{4}|draft)/, ":id")]
 
+const stop = (message: string): never => {
+  console.error(message)
+  process.exit(1)
+}
+
+const isHosted = values.model === "hosted"
+const times = Number(values.runs ?? (isHosted ? 3 : 1))
+if (!Number.isInteger(times) || times < 1) stop("--runs must be a whole number, 1 or more.")
+const hosted = isHosted
+  ? createHostedEval({ provider: values.provider, modelId: values["model-id"], cases, env: process.env, stop })
+  : undefined
+
 // Per-reply costs from Needle, for the summary.
 const decoding: { newTokens: number; decodeMs: number; prefillMs: number; cutOff: boolean }[] = []
 
-type Planned = { read: ReadResult; replies: string[]; generateMs: number[]; calls?: unknown[] }
+type Planned = { read: ReadResult; replies: string[]; generateMs: number[]; calls?: unknown[]; failure?: string }
 type EvalPlanner = (evalCase: EvalCase, wording: string) => Promise<Planned>
 
 async function loadPlanner(): Promise<{ plan: EvalPlanner; loadMs: number; dtype: string }> {
@@ -65,7 +88,12 @@ async function loadPlanner(): Promise<{ plan: EvalPlanner; loadMs: number; dtype
     }
     return { plan, loadMs: 0, dtype: "none" }
   }
-  if (values.model !== "needle-3") throw new Error(`Unknown model "${values.model}". Known: needle-3, oracle, needle-oracle.`)
+  if (hosted) {
+    const plan: EvalPlanner = (evalCase, wording) => hosted.plan(wording, pageFor(evalCase.start), today)
+    return { plan, loadMs: 0, dtype: `${hosted.provider} ${hosted.modelId}` }
+  }
+  if (values.model !== "needle-3")
+    throw new Error(`Unknown model "${values.model}". Known: needle-3, oracle, needle-oracle, hosted.`)
   const { loadNeedle } = await import("./needle-node.ts")
   const needle = await loadNeedle()
   const complete = async (...args: Parameters<typeof needle.complete>) => {
@@ -91,67 +119,130 @@ type Run = {
   reason?: string
   plan?: unknown
   calls?: unknown[]
+  // The request failed, so there's no answer to judge.
+  failed?: boolean
 }
 
-const runs: Run[] = []
-for (const evalCase of selected) {
-  for (const wording of evalCase.wordings) {
-    const { read, replies, generateMs, calls } = await plan(evalCase, wording)
-    // Score the plan that would run: the one built from Needle's calls.
-    const score = scorePlan(read.ok ? JSON.stringify(read.plan) : (replies.at(-1) ?? ""), evalCase, today)
-    runs.push({
-      case: evalCase.id,
-      wording,
-      replies,
-      generateMs,
-      valid: read.ok,
-      exact: score.exact,
-      reason: score.reason,
-      plan: score.plan,
-      calls,
-    })
-    const mark = score.exact ? "✓" : score.valid ? "~" : "✗"
-    const ms = generateMs.reduce((sum, value) => sum + value, 0)
-    console.log(`${mark} #${evalCase.id} ${JSON.stringify(wording)} (${(ms / 1000).toFixed(1)} s${replies.length > 1 ? `, ${replies.length} turns` : ""})`)
-    if (values.show || (!read.ok && runs.filter((run) => !run.valid).length <= 3)) {
-      // Always show the first few unusable replies, so a flat zero explains itself.
-      for (const reply of replies) console.log(`    reply: ${JSON.stringify(reply.slice(0, 400))}`)
-      if (!read.ok) console.log(`    why: ${read.reason}`)
-    } else if (!score.exact) {
-      // A near miss: what Needle called, so the summary explains itself without the results file.
-      console.log(`    calls: ${JSON.stringify(calls ?? []).slice(0, 300)}`)
-    }
+async function runWording(evalCase: EvalCase, wording: string): Promise<Run> {
+  const { read, replies, generateMs, calls, failure } = await plan(evalCase, wording)
+  if (failure)
+    return { case: evalCase.id, wording, replies, generateMs, valid: false, exact: false, reason: failure, failed: true }
+  // Score the plan that would run: the one built from the model's calls.
+  const score = scorePlan(read.ok ? JSON.stringify(read.plan) : (replies.at(-1) ?? ""), evalCase, today)
+  return {
+    case: evalCase.id,
+    wording,
+    replies,
+    generateMs,
+    valid: read.ok,
+    exact: score.exact,
+    reason: score.reason,
+    plan: score.plan,
+    calls,
   }
 }
 
-const totalMs = runs.map((run) => run.generateMs.reduce((sum, value) => sum + value, 0))
-const summary = {
-  model: values.model,
-  dtype,
-  device: "cpu (Node)",
-  today: isoDay(today),
-  runs: runs.length,
-  validPlan: percent(runs.filter((run) => run.valid).length, runs.length),
-  exactPlan: percent(runs.filter((run) => run.exact).length, runs.length),
-  extraTurns: runs.filter((run) => run.replies.length > 1).length,
-  loadMs,
-  medianMs: median(totalMs),
-  slowestMs: Math.max(0, ...totalMs),
-  tokensPerSecond: decoding.length
-    ? Math.round(decoding.reduce((sum, d) => sum + d.newTokens, 0) / (decoding.reduce((sum, d) => sum + d.decodeMs, 0) / 1000))
-    : undefined,
-  medianPrefillMs: decoding.length ? median(decoding.map((d) => d.prefillMs)) : undefined,
-  cutOff: decoding.filter((d) => d.cutOff).length,
-  byCase: Object.fromEntries(
-    selected.map((evalCase) => {
-      const mine = runs.filter((run) => run.case === evalCase.id)
-      return [evalCase.id, `${mine.filter((run) => run.exact).length}/${mine.length}`]
-    }),
-  ),
+function printRun(run: Run, runs: Run[]) {
+  const mark = run.exact ? "✓" : run.valid ? "~" : "✗"
+  const ms = run.generateMs.reduce((sum, value) => sum + value, 0)
+  console.log(`${mark} #${run.case} ${JSON.stringify(run.wording)} (${(ms / 1000).toFixed(1)} s${run.replies.length > 1 ? `, ${run.replies.length} turns` : ""})`)
+  if (run.failed) {
+    console.log(`    failed: ${run.reason}`)
+  } else if (values.show || (!run.valid && runs.filter((other) => !other.valid).length <= 3)) {
+    // Always show the first few unusable replies, so a flat zero explains itself.
+    for (const reply of run.replies) console.log(`    reply: ${JSON.stringify(reply.slice(0, 400))}`)
+    if (!run.valid) console.log(`    why: ${run.reason}`)
+  } else if (!run.exact) {
+    // A near miss: what the model called, so the summary explains itself without the results file.
+    console.log(`    calls: ${JSON.stringify(run.calls ?? []).slice(0, 300)}`)
+  }
 }
 
+// Runs the work a few at a time, and hands the results on in the order of the items.
+async function inOrder<T, R>(items: T[], atOnce: number, work: (item: T) => Promise<R>, done: (result: R) => void) {
+  const results: { value: R }[] = []
+  let next = 0
+  let handed = 0
+  const lane = async () => {
+    while (next < items.length) {
+      const index = next++
+      results[index] = { value: await work(items[index]) }
+      while (results[handed]) done(results[handed++].value)
+    }
+  }
+  await Promise.all(Array.from({ length: atOnce }, lane))
+}
+
+const wordings = selected.flatMap((evalCase) => evalCase.wordings.map((wording) => ({ evalCase, wording })))
+
 mkdirSync(`${root}eval/results`, { recursive: true })
-const out = values.out ?? `${root}eval/results/${values.model}-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-")}.json`
-writeFileSync(out, `${JSON.stringify({ summary, runs }, null, 2)}\n`)
-console.log("\n", summary)
-console.log(`\nSaved ${out}\nEnd-to-end: EVAL_RESULTS=${out} npx vitest run eval/e2e.test.tsx`)
+const name = hosted ? `hosted-${hosted.provider}` : values.model
+// With more than one run, each file also says which it is.
+function outFor(number: number) {
+  const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-")
+  const path = values.out ?? `${root}eval/results/${name}-${stamp}.json`
+  return times === 1 ? path : `${path.replace(/\.json$/, "")}-run${number}.json`
+}
+
+const scores: { scored: number; extra: number; text: string }[] = []
+
+for (let number = 1; number <= times; number++) {
+  if (times > 1) console.log(`\nRun ${number} of ${times}`)
+  const runs: Run[] = []
+  decoding.length = 0
+  hosted?.reset()
+  await inOrder(
+    wordings,
+    // Needle is one model in one process, so it stays one at a time.
+    isHosted ? 4 : 1,
+    ({ evalCase, wording }) => runWording(evalCase, wording),
+    (run) => {
+      runs.push(run)
+      printRun(run, runs)
+    },
+  )
+
+  const totalMs = runs.map((run) => run.generateMs.reduce((sum, value) => sum + value, 0))
+  const summary = {
+    model: values.model,
+    dtype,
+    device: isHosted ? "hosted" : "cpu (Node)",
+    today: isoDay(today),
+    runs: runs.length,
+    validPlan: percent(runs.filter((run) => run.valid).length, runs.length),
+    exactPlan: percent(runs.filter((run) => run.exact).length, runs.length),
+    extraTurns: runs.filter((run) => run.replies.length > 1).length,
+    loadMs,
+    medianMs: median(totalMs),
+    slowestMs: Math.max(0, ...totalMs),
+    tokensPerSecond: decoding.length
+      ? Math.round(decoding.reduce((sum, d) => sum + d.newTokens, 0) / (decoding.reduce((sum, d) => sum + d.decodeMs, 0) / 1000))
+      : undefined,
+    medianPrefillMs: decoding.length ? median(decoding.map((d) => d.prefillMs)) : undefined,
+    cutOff: decoding.filter((d) => d.cutOff).length,
+    ...hosted?.summary(runs, cases),
+    byCase: Object.fromEntries(
+      selected.map((evalCase) => {
+        const mine = runs.filter((run) => run.case === evalCase.id)
+        return [evalCase.id, `${mine.filter((run) => run.exact).length}/${mine.length}`]
+      }),
+    ),
+  }
+
+  const out = outFor(number)
+  writeFileSync(out, `${JSON.stringify({ summary, runs }, null, 2)}\n`)
+  console.log("\n", summary)
+  console.log(`\nSaved ${out}\nEnd-to-end: EVAL_RESULTS=${out} npx vitest run eval/e2e.test.tsx`)
+
+  const { scored, extra } = split(runs, cases)
+  scores.push({
+    scored: scored.exact,
+    extra: extra.exact,
+    text: `${scored.exact}/${scored.total} (extra ${extra.exact}/${extra.total})`,
+  })
+}
+
+if (times > 1) {
+  const worst = scores.reduce((low, one) => (one.scored < low.scored || (one.scored === low.scored && one.extra < low.extra) ? one : low))
+  console.log(`\nPlan score, exact: ${scores.map((one, i) => `run ${i + 1} ${one.text}`).join(", ")}. Worst: ${worst.text}.`)
+}

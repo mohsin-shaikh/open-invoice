@@ -1,0 +1,15 @@
+# Never copy keys or access codes into an image. .env.example stays.
+**/.env
+**/.env.*
+!**/.env.example
+
+node_modules
+dist
+.git
+eval/.cache
+eval/results
+sample
+.perch
+.claude
+**/logs
+**/*.log

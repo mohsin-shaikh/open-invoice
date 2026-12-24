@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest"
-import { COUNTRY_PACKS, compareTaxLevels, countryPack, findCountryPack, taxLevelLabel } from "../index"
+import { COUNTRY_PACKS, compareTaxLevels, countryPack, findCountryPack, taxLevelLabel } from "../index.ts"
 
 const unique = (values: string[]) => expect(new Set(values).size).toBe(values.length)
 

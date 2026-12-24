@@ -1,5 +1,5 @@
-import { allocateUnits } from "./allocate"
-import { minorDigits, toMinor } from "./currency"
+import { allocateUnits } from "./allocate.ts"
+import { minorDigits, toMinor } from "./currency.ts"
 import {
   addDecimals,
   compareDecimals,
@@ -10,8 +10,8 @@ import {
   toSafeNumber,
   unitsAtScale,
   type Decimal,
-} from "./decimal"
-import { MoneyError } from "./errors"
+} from "./decimal.ts"
+import { MoneyError } from "./errors.ts"
 
 /** `value` is a percentage, or for a fixed discount an amount in major units such as "10.50". */
 export type Discount = { type: "percent" | "fixed"; value: string }

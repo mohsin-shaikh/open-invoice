@@ -1,7 +1,7 @@
-import type { CountryPack } from "./types"
-import { US } from "./us"
+import type { CountryPack } from "./types.ts"
+import { US } from "./us.ts"
 
-export type { CountryPack, Option } from "./types"
+export type { CountryPack, Option } from "./types.ts"
 
 export const COUNTRY_PACKS: readonly CountryPack[] = [US]
 

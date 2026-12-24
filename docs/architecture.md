@@ -198,8 +198,8 @@ the approval dialog. Every `npm test` also runs each expected plan end to end an
 
 - **Fine-tuning** Needle for this app's commands, if clearer tool descriptions don't lift the score
   past 85% (see `docs/in-browser-model-plan.md`).
-- **A server route** running Needle through Cactus's own engine, as a fallback for devices that
-  can't run it in the browser.
+- **A hosted model first, Needle as the fallback**, through a Hono server that also serves the app.
+  Proposed in [phase-9.md](phase-9.md). It replaces the earlier idea of running Needle on a server.
 - **Production use** of the assistant: it's in dev builds only. A production host would need the
   COOP and COEP headers, and onnxruntime-web's thread file served next to the worker.
 - **Bridge gaps** listed in the plan's section 7, such as saves that report the invoice number.

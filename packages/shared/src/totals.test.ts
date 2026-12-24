@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest"
-import { calculateTotals, MoneyError, type DocumentInput, type LineInput, type Tax } from "./index"
+import { calculateTotals, MoneyError, type DocumentInput, type LineInput, type Tax } from "./index.ts"
 
 const sales: Tax = {
   id: "sales",

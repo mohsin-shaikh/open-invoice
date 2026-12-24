@@ -14,7 +14,7 @@ import {
   formatQuantity,
   formatWeekdayDay,
   regionName,
-} from "./index"
+} from "./index.ts"
 
 describe("dates", () => {
   // Read as UTC, so the day is right whatever the machine's time zone is.

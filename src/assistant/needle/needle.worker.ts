@@ -8,9 +8,10 @@ import * as ort from "onnxruntime-web/webgpu"
 import { pickDevice, type DevicePath } from "./device"
 import { parseCact, recordBytes } from "./cact"
 import { ARCHIVE_URLS, fetchFirst, graphUrls } from "./files"
-import { NeedleModel, type CompleteStats, type SessionLike, type TensorCtor, type ToolSchema } from "./model"
+import { TOOLS, type ToolSchema } from "@open-invoice/shared"
+import { NeedleModel, type CompleteStats, type SessionLike, type TensorCtor } from "./model"
 import { Tokenizer } from "./tokenizer"
-import { systemPrompt, TOOLS } from "./tools"
+import { systemPrompt } from "./tools"
 import { buildWeights, type Manifest } from "./weights"
 
 export type NeedleRequest =

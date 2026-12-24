@@ -38,7 +38,12 @@ const isolation =
 
 export default defineConfig({
   plugins: [react(), webmcpRelay()],
-  server: { port: 5173, strictPort: true, headers: isolation },
+  server: {
+    port: 5173,
+    strictPort: true,
+    headers: isolation,
+    proxy: { "/api": "http://localhost:8787" },
+  },
   preview: { headers: isolation },
   // onnxruntime-web starts its WASM threads from its own file (ort.webgpu.bundle.min.mjs, next to
   // import.meta.url). Pre-bundled into .vite/deps, that file isn't there, so serve it as it ships.

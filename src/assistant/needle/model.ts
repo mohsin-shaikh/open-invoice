@@ -3,6 +3,7 @@
 // first, stop at </tool_call>, <|im_end|> or end of text. Follows the Runner in
 // mrfakename/needle3-ONNX code/model.py and the worker in mrfakename/needle3-webgpu (Apache 2.0).
 
+import type { ToolCall, ToolSchema } from "@open-invoice/shared"
 import { ENGRAM_TABLES, ENGRAM_WINDOW, engramInputs } from "./engram.ts"
 import type { Tokenizer } from "./tokenizer.ts"
 
@@ -20,8 +21,6 @@ const CONV = 800
 export const MAX_NEW_TOKENS = 400
 
 type State = { conv: TensorLike; key: TensorLike; value: TensorLike; past: number; tokens: number[] }
-
-export type ToolSchema = { name: string; description: string; parameters: Record<string, unknown> }
 
 export function prefixText(system: string, tools: ToolSchema[]) {
   const head = system ? `<|im_start|>system\n${system}<|im_end|>\n` : ""
@@ -174,8 +173,6 @@ function argmax(values: Float32Array) {
   for (let i = 1; i < values.length; i++) if (values[i] > values[best]) best = i
   return best
 }
-
-export type ToolCall = { name: string; arguments: Record<string, unknown> }
 
 // "<think>…</think><tool_call>[{"name":…,"arguments":{…}}]</tool_call>"
 export function parseReply(text: string): { reasoning: string; calls: ToolCall[] } | { error: string } {
