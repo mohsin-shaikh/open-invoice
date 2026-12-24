@@ -3,11 +3,11 @@
 // graph's weights file there from the archive, and reuses all of it on later runs.
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
-import { parseCact, recordBytes } from "../src/assistant/needle/cact.ts"
-import { ARCHIVE_URLS, fetchFirst, graphUrls } from "../src/assistant/needle/files.ts"
-import { NeedleModel, type TensorCtor } from "../src/assistant/needle/model.ts"
-import { Tokenizer } from "../src/assistant/needle/tokenizer.ts"
-import { buildWeights, type Manifest } from "../src/assistant/needle/weights.ts"
+import { parseCact, recordBytes } from "../client/src/assistant/needle/cact.ts"
+import { ARCHIVE_URLS, fetchFirst, graphUrls } from "../client/src/assistant/needle/files.ts"
+import { NeedleModel, type TensorCtor } from "../client/src/assistant/needle/model.ts"
+import { Tokenizer } from "../client/src/assistant/needle/tokenizer.ts"
+import { buildWeights, type Manifest } from "../client/src/assistant/needle/weights.ts"
 
 const dir = new URL("./.cache/needle3/", import.meta.url).pathname
 

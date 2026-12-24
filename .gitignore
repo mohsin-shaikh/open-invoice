@@ -26,3 +26,8 @@ dist-ssr
 # Needle 3 files the eval downloads and rebuilds, and the eval's per-run results
 eval/.cache
 eval/results
+
+# Keys and access codes; the examples are committed
+.env
+.env.*
+!.env.example

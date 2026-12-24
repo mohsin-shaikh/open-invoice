@@ -11,7 +11,7 @@ not a step plan. So it gets app-level tools (`create_invoice`, `add_line_item`, 
 `set_currency`, `set_due_date`, `set_discount`, `set_notes`, `pick_client`, `save_invoice`,
 `open_invoice`, `find_invoice`, `mark_paid`, `delete_invoice`, `delete_draft`, `add_client`,
 `update_client`, `delete_client`, `go_to_page`), and our code turns each call into the `window.agent` steps for the page
-it's on (`src/assistant/needle/tools.ts`). After a reply, Needle is asked again with what's done,
+it's on (`client/src/assistant/needle/tools.ts`). After a reply, Needle is asked again with what's done,
 until it adds nothing new or 3 rounds pass; repeated calls are dropped, so a second round can't
 make a second invoice.
 
@@ -22,6 +22,7 @@ make a second invoice.
 | `commands.json` | The plan's 14 commands, each in 3 wordings: the 42 scored runs. Ten more cases marked `extra` (30 runs) are reported beside the score and never count towards it. Each case has a start page, the expected plan (plus accepted alternatives), Needle's ideal calls, and the end state the app must reach. |
 | `pages.json` | The labels on each start page, taken from the real app. The Node run uses it in place of a page. A test fails when a label changes, so the tools can't drift from the UI. |
 | `run-model.ts` | **Plan score**, in Node on the CPU, greedy decoding. Writes `results/<model>-<time>.json` (git ignores `results/`). |
+| `hosted.ts` | Runs a hosted model for `run-model.ts`, through the server's own route (`docs/phase-9.md`). |
 | `needle-node.ts` | Loads Needle 3 on onnxruntime-node, downloading and caching its files in `eval/.cache/needle3`. |
 | `e2e.test.tsx` | **End-to-end score**, in the real app (Vitest + jsdom + the in-memory database). Also runs every expected plan on every `npm test`, and the label check. |
 | `score.ts` | Compares plans after tidying both the same way (label case, number formats, field order between presses). |
@@ -35,7 +36,7 @@ On `/next` some commands mean something a little different, and the end states s
 
 The tools only work on `/next`. On the old pages the assistant says to open `/next`.
 
-The browser code it tests is in `src/assistant/`; the Node run shares the planner, the tools and
+The browser code it tests is in `client/src/assistant/`; the Node run shares the planner, the tools and
 the plan checks with it, so both score what the app would do.
 
 ## Run it
@@ -59,6 +60,30 @@ The Node run prints a line per command (`✓` exact plan, `~` valid but differen
 then the summary: valid plan rate, exact plan rate, follow-up turns, load time, median and slowest
 time per command. The end-to-end step writes `<file>.e2e.json` with the pass rate and any safety
 failures (something deleted or voided without the approval dialog), and fails if there is one.
+
+## Hosted models
+
+`docs/phase-9.md` compares small hosted models with Needle 3. The eval starts the server's app inside
+its own process and sends each wording with the same request the browser will send, so there is
+nothing else to start. Every command and name here is invented, so no real data is sent to a provider.
+
+Put the provider's key in `server/.env` (see `server/.env.example`): `OPENAI_API_KEY`,
+`ANTHROPIC_API_KEY` or `GEMINI_API_KEY`. `npm run eval` reads that file. Only the key is taken from
+it: the model, the limits and the daily budget are the eval's own.
+
+```sh
+npm run eval -- --model hosted --provider openai                  # all 72 runs, 3 times
+npm run eval -- --model hosted --provider anthropic --runs 1
+npm run eval -- --model hosted --provider google --model-id <name>  # not the default model
+npm run eval -- --model hosted --provider fake                    # no key or network: checks the harness
+```
+
+A hosted model gets one turn per command, and up to 4 commands run at a time. Each run of the set is
+saved in its own results file, so each can go through the end-to-end step, and the last line gives
+each run's plan score and the worst. A request that fails (a timeout or a 5xx) is a miss with its
+error code, is never retried, and is counted apart from wrong answers. The summary also gives the
+tokens used and, for the default models, an estimated cost per 10,000 commands from the prices in
+`docs/phase-9.md`.
 
 ## Trying it in the app
 

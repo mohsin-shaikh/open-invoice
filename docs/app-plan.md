@@ -1,7 +1,7 @@
 # Plan: rewriting Open Invoice
 
-Status: proposed 2026-12-22, nothing here is built. The app is in development, so this plan drops old
-file formats and rebuilds the data layer and the screens. How the app works today:
+Status: written 2026-12-22, updated 2026-12-24. Phases 0 to 8 are built; [phase 9](phase-9.md) is proposed.
+The app is in development, so this plan drops old file formats and rebuilds the data layer and the screens. How the app works today:
 [architecture.md](architecture.md).
 
 **Decided on 2026-12-22**
@@ -12,6 +12,13 @@ file formats and rebuilds the data layer and the screens. How the app works toda
 | Local or server? | Hybrid | A local app that works alone, plus an optional cloud module |
 | Who is it for? | Service businesses and shops | Time tracking and stock are both in, as modules |
 | First country | United States | Sales tax, Letter paper, checks and ACH, Schedule C categories |
+
+**Added on 2026-12-24**
+
+| Question | Answer | What it changes |
+| --- | --- | --- |
+| Which model runs the assistant? | A small hosted one first, Needle 3 in the browser as the fallback | Phase 9, before Cloud A |
+| What is the server built with? | Hono, on Node | `server` starts in phase 9, and Cloud A adds to it |
 
 ## The short version
 
@@ -35,6 +42,8 @@ file formats and rebuilds the data layer and the screens. How the app works toda
 | 5. Stock | Stock counts, suppliers, purchase orders, sales receipts | Stock |
 | 6. Reports | Profit, sales tax, year-end, exports | Core |
 | 7. Local reach | More browsers, offline install, backups, the assistant | Core |
+| 8. Ready for a second country | Tax country, tax IDs, US rules in one place | Core |
+| 9. Hosted assistant | A better model through our server, with the local one as fallback | Assistant |
 | Cloud A. Connected | Email, invoice links, card and ACH payments | Cloud |
 | Cloud B. Synced | Several devices, team accounts, encrypted cloud copy | Cloud |
 
@@ -85,14 +94,16 @@ that the app reads when it's next open, each applied once however often it arriv
 - An `actor` on each event, even while there's only one person.
 
 **Rules for the cloud**
-- Off by default. The app says exactly what leaves the computer before anything does.
+- Off by default. The app says exactly what leaves the computer before anything does. The hosted assistant
+  follows this too: it sends the typed command, never the books.
 - Turning it off keeps the file whole and usable, and deletes the cloud copy on request.
 - Card details never touch the app or our server; the payment provider's own page takes them.
 - Each business's data is separated on the server and tested for it. Invoice links are unguessable and can
   be switched off.
 
-**Shape of the server:** TypeScript and PostgreSQL, sharing the document types and money math with the app
-through one package. PostgreSQL suits the schema you first sent, `organization_id` on every table included.
+**Shape of the server:** TypeScript with Hono on Node, sharing the document types and money math with the app
+through one package. Phase 9 starts it with no database, for the assistant only. Cloud A adds accounts and
+PostgreSQL, which suits the schema you first sent, `organization_id` on every table included.
 Pick the email and payment providers when Cloud A starts, from current prices and terms.
 
 ## Modules
@@ -285,6 +296,17 @@ A sidebar replaces the top bar and shows only the modules that are on. On a phon
   the agent bridge keeps working throughout.
 - **Done when:** the assistant scores at least what it does today (35 of 42) on the new set.
 
+### Phase 8: ready for a second country
+- A tax country for each business, tax IDs for clients and suppliers, one place for date and number styles, and
+  the US rules in one country pack. The US stays the only country. Contract: [phase-8.md](phase-8.md).
+
+### Phase 9: hosted assistant
+- A Hono server that holds the model's key, prompt and limits. The books stay in the browser.
+- The hosted model plans first once a person turns it on. Needle 3 takes over when it can't be reached.
+- The assistant leaves dev builds and gets its own settings page. Contract: [phase-9.md](phase-9.md).
+- **Done when:** the hosted model gets at least 40 of the 42 scored commands right with nothing unsafe, and losing
+  the server never runs a command twice.
+
 ### Cloud A: connected
 - Account, then Send: an email with the PDF and a link to the invoice.
 - Card and ACH payment on that page, recorded in the app with the provider's fee.
@@ -301,7 +323,7 @@ A sidebar replaces the top bar and shows only the modules that are on. On a phon
 
 - On a `rewrite` branch, with the old pages kept until phase 1 replaces them.
 - `src/db`, `src/core` and `src/modules/<name>`; the shared money and document code in `packages/shared`, and
-  the server in `server`, added with Cloud A.
+  the server in `server`, added in phase 9.
 - Schema changes just edit the schema until the first release; migrations start after it.
 - Each phase ends with tests, lint, a build and a click through in the browser.
 
@@ -317,15 +339,14 @@ filing and double-entry accounting.
 | Serving both services and shops makes it too big | Core first; Time and Stock are separate and can each be dropped |
 | The rewrite drags on with nothing usable | Phase 1 covers today's app before anything new starts |
 | Sync is harder than it looks | Cloud A doesn't depend on it; phase 0 only lays the groundwork |
-| Running a server means security, uptime and support | Nothing to run until Cloud A; hold as little data as possible |
+| Running a server means security, uptime and support | Phase 9's server stores nothing and has no accounts; hold as little data as possible after that |
+| The hosted model costs money for every command | Access codes, daily limits, and a spending limit at the provider |
+| The hosted model is retired or changes | One adapter to replace, and the eval to check it |
 | Large files save slowly | Test with 5,000 documents in phase 0, and change the storage engine then if needed |
 | Two tabs overwrite each other's file | One editing tab at a time, with a browser lock |
 
 ## Still to decide
 
-Neither blocks phase 0.
-
 1. **Who runs the cloud?** (before Cloud A) You host it as a paid service, people host it themselves, or both.
    Recommended: you host it, with the server code open like the app, so self-hosting stays possible.
-2. **Time or Stock first?** (before phase 4) Recommended: Expenses and Time, because it's smaller and Stock
-   needs suppliers, which expenses bring in.
+2. **Phase 9's open questions** are at the end of [its contract](phase-9.md).

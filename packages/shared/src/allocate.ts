@@ -1,5 +1,5 @@
-import { toSafeNumber } from "./decimal"
-import { MoneyError } from "./errors"
+import { toSafeNumber } from "./decimal.ts"
+import { MoneyError } from "./errors.ts"
 
 /** Largest remainder on bigints. Ties go to the earlier weight. */
 export function allocateUnits(total: bigint, weights: readonly bigint[], field: string): bigint[] {

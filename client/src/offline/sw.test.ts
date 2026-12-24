@@ -1,0 +1,103 @@
+import { expect, test } from "vitest"
+import source from "../../public/sw.js?raw"
+
+type Listener = (event: Record<string, unknown>) => void
+
+/** Runs the real worker over an in-memory cache and a network that can be turned off. */
+function worker() {
+  const cached = new Map<string, Response>()
+  const urlOf = (key: string | { url: string }) =>
+    new URL(typeof key === "string" ? key : key.url, "https://app.test").href
+  const cache = {
+    addAll: async (urls: string[]) => {
+      for (const url of urls) cached.set(urlOf(url), await net.fetch({ url: urlOf(url) }))
+    },
+    put: async (key: string | { url: string }, response: Response) => void cached.set(urlOf(key), response),
+    match: async (key: string | { url: string }) => cached.get(urlOf(key))?.clone(),
+  }
+  const net = {
+    online: true,
+    version: 1,
+    fetch: async (input: string | { url: string }) => {
+      const url = typeof input === "string" ? input : input.url
+      if (!net.online) throw new TypeError("offline")
+      const script = url.endsWith(".js")
+      return new Response(`${script ? "script" : "page"} ${net.version}`, {
+        headers: { "content-type": script ? "text/javascript" : "text/html" },
+      })
+    },
+  }
+  const listeners = new Map<string, Listener>()
+  const self = {
+    location: { origin: "https://app.test" },
+    addEventListener: (type: string, listener: Listener) => listeners.set(type, listener),
+    skipWaiting: async () => {},
+  }
+  const caches = { open: async () => cache, keys: async () => [], delete: async () => true }
+  new Function("self", "caches", "fetch", source)(self, caches, net.fetch)
+
+  const request = async (path: string, mode: string, destination: string) => {
+    let answer: Promise<Response> | undefined
+    listeners.get("fetch")!({
+      request: { url: urlOf(path), method: "GET", mode, destination },
+      respondWith: (response: Promise<Response>) => (answer = response),
+    })
+    return (await answer!).text()
+  }
+  const handles = (path: string) => {
+    let handled = false
+    listeners.get("fetch")!({
+      request: { url: urlOf(path), method: "GET", mode: "cors", destination: "" },
+      respondWith: (response: Promise<Response>) => {
+        handled = true
+        void response.catch(() => {})
+      },
+    })
+    return handled
+  }
+  return {
+    net,
+    handles,
+    cached,
+    message: async (urls: string[]) => {
+      let done: unknown
+      listeners.get("message")!({ data: { type: "open-invoice-cache", urls }, waitUntil: (work: unknown) => (done = work) })
+      await done
+    },
+    install: async () => {
+      let done: unknown
+      listeners.get("install")!({ waitUntil: (work: unknown) => (done = work) })
+      await done
+    },
+    visit: (path: string) => request(path, "navigate", "document"),
+    script: (path: string) => request(path, "no-cors", "script"),
+  }
+}
+
+test("offline, every page is the version last loaded, whichever page that was", async () => {
+  const app = worker()
+  await app.install()
+  await app.visit("/next/clients")
+  app.net.version = 2
+  expect(await app.visit("/next")).toBe("page 2")
+  app.net.online = false
+  expect(await app.visit("/next/invoices/123")).toBe("page 2")
+  expect(await app.visit("/next/clients")).toBe("page 2")
+})
+
+test("offline, scripts already loaded still come back, and others fail", async () => {
+  const app = worker()
+  await app.install()
+  await app.script("/assets/app.js")
+  app.net.online = false
+  expect(await app.script("/assets/app.js")).toBe("script 1")
+  await expect(app.script("/assets/other.js")).rejects.toThrow("offline")
+})
+
+test("leaves the server's answers and the assistant's runtime alone", async () => {
+  const app = worker()
+  expect(app.handles("/api/v1/assistant/status")).toBe(false)
+  expect(app.handles("/api/health")).toBe(false)
+  await app.message(["/api/v1/assistant/status", "/assets/ort-wasm-simd-threaded.asyncify-x.wasm", "/assets/a.js"])
+  expect([...app.cached.keys()]).toEqual(["https://app.test/assets/a.js"])
+})

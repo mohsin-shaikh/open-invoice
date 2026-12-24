@@ -11,11 +11,11 @@
 import { fireEvent, screen } from "@testing-library/react"
 import { existsSync, readFileSync, writeFileSync } from "node:fs"
 import { afterEach, beforeAll, describe, expect, test } from "vitest"
-import { addDays, isSay, normalisePlan, type Plan, type PlanStep } from "../src/assistant/plan"
-import { FORM_LABELS, pageFromSnapshot, templatePath, type PageContext } from "../src/assistant/page"
-import { executePlan, type Bridge } from "../src/assistant/runner"
-import { draftOf } from "../src/db/repos/documents"
-import { closeBooks, renderBooks, savedClients, savedInvoices, seedBooks } from "../src/test/books"
+import { addDays, isSay, normalisePlan, type Plan, type PlanStep } from "../client/src/assistant/plan"
+import { FORM_LABELS, pageFromSnapshot, templatePath, type PageContext } from "../client/src/assistant/page"
+import { executePlan, type Bridge } from "../client/src/assistant/runner"
+import { draftOf } from "../client/src/db/repos/documents"
+import { closeBooks, renderBooks, savedClients, savedInvoices, seedBooks } from "../client/src/test/books"
 import commands from "./commands.json"
 import type { EvalCase } from "./score"
 
@@ -25,7 +25,7 @@ const today = new Date()
 
 let bridge: Bridge
 beforeAll(async () => {
-  bridge = (await import("../src/agent/agent")).agent as unknown as Bridge
+  bridge = (await import("../client/src/agent/agent")).agent as unknown as Bridge
 })
 
 afterEach(closeBooks)

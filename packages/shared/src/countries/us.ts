@@ -1,4 +1,4 @@
-import type { CountryPack } from "./types"
+import type { CountryPack } from "./types.ts"
 
 const STATES =
   "AL:Alabama,AK:Alaska,AZ:Arizona,AR:Arkansas,CA:California,CO:Colorado,CT:Connecticut,DE:Delaware," +

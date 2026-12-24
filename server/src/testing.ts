@@ -1,0 +1,55 @@
+// A server with a fake provider and a fake clock, for the tests.
+
+import { TOOLS_VERSION } from "@open-invoice/shared"
+import { createApp } from "./app.ts"
+import { readConfig } from "./config.ts"
+import type { Provider, ProviderAnswer, ProviderRequest } from "./providers/types.ts"
+
+export const CODE = "test-code-aaaaaaaaaaaaaaaa"
+export const OTHER_CODE = "test-code-bbbbbbbbbbbbbbbb"
+export const KEY = "test-key-do-not-log"
+export const COMMAND = "bill Initech 3 hours of design at 120"
+export const START = Date.UTC(2026, 11, 24, 12, 0, 0)
+
+export const request = { version: TOOLS_VERSION, command: COMMAND, page: "/next", today: "2026-12-24" }
+
+export const call = {
+  name: "create_invoice",
+  arguments: { client: "Initech", description: "design", quantity: 3, rate: 120 },
+}
+
+export function setup({
+  env = {},
+  answer = async () => ({ calls: [call], inputTokens: 1000, outputTokens: 50 }),
+}: {
+  env?: Record<string, string>
+  answer?: (request: ProviderRequest) => Promise<ProviderAnswer>
+} = {}) {
+  const clock = { time: START }
+  const asked: ProviderRequest[] = []
+  const lines: Record<string, unknown>[] = []
+  const config = readConfig({
+    ASSISTANT_PROVIDER: "openai",
+    OPENAI_API_KEY: KEY,
+    ACCESS_CODES: `${CODE},${OTHER_CODE}`,
+    ...env,
+  })
+  const provider: Provider = (request) => {
+    asked.push(request)
+    return answer(request)
+  }
+  const app = createApp({
+    config,
+    provider: config.assistant ? provider : null,
+    now: () => clock.time,
+    log: (entry) => lines.push(entry),
+  })
+  const send = (body: unknown = request, code: string | null = CODE, init: RequestInit = {}) =>
+    app.request("/api/v1/assistant/calls", {
+      method: "POST",
+      headers: code === null ? {} : { authorization: `Bearer ${code}` },
+      body: typeof body === "string" ? body : JSON.stringify(body),
+      ...init,
+    })
+  return { app, clock, asked, lines, send }
+}

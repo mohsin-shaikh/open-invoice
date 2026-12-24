@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest"
-import { formatMoney, minorDigits, minorToDecimal, MoneyError, toMinor } from "./index"
+import { formatMoney, minorDigits, minorToDecimal, MoneyError, toMinor } from "./index.ts"
 
 const plain = (text: string) => text.replace(/\s/g, " ")
 

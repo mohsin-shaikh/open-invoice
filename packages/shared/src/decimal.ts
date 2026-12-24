@@ -1,4 +1,4 @@
-import { MoneyError } from "./errors"
+import { MoneyError } from "./errors.ts"
 
 /** The value is `units / 10^scale`. */
 export type Decimal = { units: bigint; scale: number }

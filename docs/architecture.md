@@ -12,7 +12,7 @@ flowchart LR
     UI["App pages<br/>Dashboard · Invoices · Clients<br/>(React + ui-sdk)"]
     Store["Store<br/>useStore() over SQLite (sql.js)"]
     File[("invoices.db<br/>File System Access")]
-    Bridge["Agent bridge: window.agent<br/>snapshot · query · act<br/>(src/agent/agent.ts)"]
+    Bridge["Agent bridge: window.agent<br/>snapshot · query · act<br/>(client/src/agent/agent.ts)"]
     Approval["Approval dialog<br/>(askPerson, for deletes)"]
     Box["Assistant chat panel (dev only)<br/>AssistantPanel.tsx + chat.ts"]
     Runner["Runner<br/>checks the plan, runs it step by step<br/>(runner.ts, plan.ts, page.ts)"]
@@ -46,31 +46,31 @@ flowchart LR
 
 ## The parts
 
-**App pages and store.** The pages (`src/invoices`, `src/clients`, `src/dashboard`) read and write
-data only through `useStore()` (`src/storage/store.ts`). The store keeps a SQLite database in
+**App pages and store.** The pages (`client/src/invoices`, `client/src/clients`, `client/src/dashboard`) read and write
+data only through `useStore()` (`client/src/storage/store.ts`). The store keeps a SQLite database in
 memory (sql.js) and saves it to an `invoices.db` file the person picks, through the browser's File
 System Access API.
 
-**Database schema.** `src/storage/billingSchema.ts` defines `organizations`, `clients`, `tax_rates`,
+**Database schema.** `client/src/storage/billingSchema.ts` defines `organizations`, `clients`, `tax_rates`,
 `products`, `invoices`, `invoice_items`, `payments` and `invoice_events`; `recurring` comes from an
-earlier migration in `src/storage/db.ts`. Totals and payments are whole numbers in the currency's
+earlier migration in `client/src/storage/db.ts`. Totals and payments are whole numbers in the currency's
 smallest unit; prices, quantities and rates are decimal text. Each invoice keeps a copy of both
 parties' details. `recalculate` refreshes its totals and status after every save, and `markOverdue`
 runs when a file opens. Nothing uses `tax_rates`, `products` or the `void` status yet.
 
-**Agent bridge (`window.agent`).** `src/agent/agent.ts` creates the ui-sdk bridge. It can list the
+**Agent bridge (`window.agent`).** `client/src/agent/agent.ts` creates the ui-sdk bridge. It can list the
 page's components by label (`snapshot`), find components and their choices (`query`), and run
 steps on them (`act`), such as `{ ref: "Client name", action: "setValue", args: ["Acme"] }`. Steps
 on anything marked `data-agent-confirm`, such as deleting an invoice, wait for the approval dialog
 (`askPerson`). No caller, the assistant included, can skip it, because the check lives in the
 bridge's `allow`. In dev builds the bridge is also on `window.agent`.
 
-**Assistant chat panel (dev only).** `src/assistant/AssistantPanel.tsx` is a chat docked on the
+**Assistant chat panel (dev only).** `client/src/assistant/AssistantPanel.tsx` is a chat docked on the
 right of every page, turned on with `?assistant` in the address. `Root.tsx` renders it next to the
 routed page, not inside it, so changing pages never unmounts it, and it collapses to a round button
 in the corner (Escape or the arrow button; the choice is kept in `localStorage`). On wide screens
 the page makes room for it; below 64rem it lies over the page. The conversation lives in
-`src/assistant/chat.ts`, a store outside React: a command keeps running while the panel is
+`client/src/assistant/chat.ts`, a store outside React: a command keeps running while the panel is
 collapsed or the runner changes pages, Stop ends it before its plan runs, and the last 60 messages
 are kept in `localStorage` across reloads (a run cut off by a reload reads as stopped). Each reply
 can open to show the steps that ran, the time and tokens per second, and, when a reply couldn't be
@@ -79,7 +79,7 @@ cross-origin isolation. The worker is a module-level singleton (`model.ts`) that
 the page is idle, so it's warmed up once per visit. The panel is marked `data-agent-hidden`, so
 the planner reads the page, never the chat.
 
-**Worker and runtime.** Needle runs in a Web Worker (`src/assistant/needle/needle.worker.ts`), so
+**Worker and runtime.** Needle runs in a Web Worker (`client/src/assistant/needle/needle.worker.ts`), so
 the page never waits on it. On first use it downloads Cactus Compute's `needle3.cact` archive and
 the ONNX graph from the Apache 2.0 port `mrfakename/needle3-ONNX`, keeps both in Cache Storage, and
 rebuilds the graph's weights from the archive in memory (`cact.ts`, `weights.ts`). It runs on
@@ -119,16 +119,16 @@ what couldn't be done; it's off until an eval run shows it helps (`npm run eval 
 **Invoices billed by name.** An invoice whose client was typed into "Client name" (as the assistant
 does) rather than picked from "Saved client" is linked to the one saved client with that name,
 ignoring case and spaces, whenever an invoice or client is saved and when a file opens
-(`linkByName` in `src/storage/db.ts`), so client counts include it.
+(`linkByName` in `client/src/storage/db.ts`), so client counts include it.
 
-**Runner.** `src/assistant/runner.ts` reads the page (`snapshot`, cut to labels by `page.ts`),
+**Runner.** `client/src/assistant/runner.ts` reads the page (`snapshot`, cut to labels by `page.ts`),
 gets a plan from the planner, checks it (`plan.ts`: at most 20 steps, at most one delete, dates and
 amounts filled in), and runs it with `act`, one press at a time, waiting for each new page. Model
 output never touches the page directly.
 
-**WebMCP relay (dev only).** `src/agent/agent.ts` also registers the bridge's three tools with
+**WebMCP relay (dev only).** `client/src/agent/agent.ts` also registers the bridge's three tools with
 WebMCP (`registerTools`, with the `@mcp-b/global` polyfill), so outside AI tools can use the same
-bridge and the same approval dialog. `src/agent/relay.ts` adds the relay widget, which looks for a
+bridge and the same approval dialog. `client/src/agent/relay.ts` adds the relay widget, which looks for a
 local relay program on ports 9333 to 9348 and connects to it over a WebSocket; `.mcp.json` starts
 that program for an MCP client. `?relay=off` stops the port search.
 
@@ -198,8 +198,8 @@ the approval dialog. Every `npm test` also runs each expected plan end to end an
 
 - **Fine-tuning** Needle for this app's commands, if clearer tool descriptions don't lift the score
   past 85% (see `docs/in-browser-model-plan.md`).
-- **A server route** running Needle through Cactus's own engine, as a fallback for devices that
-  can't run it in the browser.
+- **A hosted model first, Needle as the fallback**, through a Hono server that also serves the app.
+  Proposed in [phase-9.md](phase-9.md). It replaces the earlier idea of running Needle on a server.
 - **Production use** of the assistant: it's in dev builds only. A production host would need the
   COOP and COEP headers, and onnxruntime-web's thread file served next to the worker.
 - **Bridge gaps** listed in the plan's section 7, such as saves that report the invoice number.

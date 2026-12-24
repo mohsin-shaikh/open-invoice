@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest"
-import { canTransition, DOCUMENT_STATUSES, DOCUMENT_TYPES, statusesFor } from "./index"
+import { canTransition, DOCUMENT_STATUSES, DOCUMENT_TYPES, statusesFor } from "./index.ts"
 
 describe("lifecycles", () => {
   test("every allowed transition, as in the plan", () => {

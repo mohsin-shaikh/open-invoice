@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { calculateTotals, type Discount, type DocumentInput, type Tax } from "./index"
+import { calculateTotals, type Discount, type DocumentInput, type Tax } from "./index.ts"
 
 function mulberry32(seed: number) {
   return () => {

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest"
-import { allocate, MoneyError } from "./index"
+import { allocate, MoneyError } from "./index.ts"
 
 describe("largest remainder allocation", () => {
   test("gives leftovers to the largest remainders, ties to the earlier", () => {

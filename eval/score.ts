@@ -7,7 +7,7 @@ import {
   type Plan,
   type PlanStep,
   type StepArg,
-} from "../src/assistant/plan.ts"
+} from "../client/src/assistant/plan.ts"
 
 export type EvalCase = {
   id: number
@@ -84,3 +84,13 @@ export function median(values: number[]) {
 
 export const percent = (part: number, whole: number) =>
   whole ? `${Math.round((part / whole) * 100)}%` : "n/a"
+
+// The exact plans among the 42 scored runs and among the extra ones, which are reported apart.
+export function split(runs: { case: number; exact: boolean }[], cases: EvalCase[]) {
+  const extras = new Set(cases.filter((evalCase) => evalCase.extra).map((evalCase) => evalCase.id))
+  const count = (extra: boolean) => {
+    const mine = runs.filter((run) => extras.has(run.case) === extra)
+    return { exact: mine.filter((run) => run.exact).length, total: mine.length }
+  }
+  return { scored: count(false), extra: count(true) }
+}
