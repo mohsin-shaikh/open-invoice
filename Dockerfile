@@ -6,6 +6,7 @@
 FROM node:24-slim AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
+COPY client/package.json client/
 COPY packages/shared/package.json packages/shared/
 COPY server/package.json server/
 RUN npm ci
@@ -21,6 +22,7 @@ RUN find server/src packages/shared/src -name '*.test.ts' -delete \
 FROM node:24-slim AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
+COPY client/package.json client/
 COPY packages/shared/package.json packages/shared/
 COPY server/package.json server/
 RUN npm ci --omit=dev --workspace=server --workspace=packages/shared \
@@ -36,7 +38,7 @@ COPY --from=pruned /app/server/package.json ./server/
 COPY --from=pruned /app/server/src ./server/src
 COPY --from=pruned /app/packages/shared/package.json ./packages/shared/
 COPY --from=pruned /app/packages/shared/src ./packages/shared/src
-COPY --from=build /app/dist ./dist
+COPY --from=build /app/client/dist ./client/dist
 COPY --from=build /app/LICENSE ./
 
 USER node

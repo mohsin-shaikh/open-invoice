@@ -7,8 +7,8 @@ import { createApp } from "../server/src/app.ts"
 import { PROVIDERS, readConfig, type ProviderName } from "../server/src/config.ts"
 import { createProvider } from "../server/src/providers/index.ts"
 import type { Provider } from "../server/src/providers/types.ts"
-import { planWithHosted, type AskHosted } from "../src/assistant/hosted.ts"
-import type { PageContext } from "../src/assistant/page.ts"
+import { planWithHosted, type AskHosted } from "../client/src/assistant/hosted.ts"
+import type { PageContext } from "../client/src/assistant/page.ts"
 import { median, split, type EvalCase } from "./score.ts"
 
 // Dollars per million tokens, from docs/phase-9.md (checked 2026-12-24).

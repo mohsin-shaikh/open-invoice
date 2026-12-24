@@ -10,7 +10,7 @@ const relayFiles: Record<string, string> = {
 
 // Served raw so Vite's HTML handling doesn't inject its client into the relay's blob iframe.
 function webmcpRelay(): Plugin {
-  const dir = new URL('./node_modules/@mcp-b/webmcp-local-relay/dist/browser/', import.meta.url)
+  const dir = new URL('../node_modules/@mcp-b/webmcp-local-relay/dist/browser/', import.meta.url)
   return {
     name: 'webmcp-relay',
     apply: 'serve',

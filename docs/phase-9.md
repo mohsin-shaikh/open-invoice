@@ -174,9 +174,9 @@ costs well under a dollar per provider.
 | --- | --- |
 | `packages/shared/src/assistant` | Tool definitions, their version, request and reply types and checks |
 | `server/src` | The Hono app, limits, prompt, provider adapter |
-| `src/assistant/hosted.ts` | The request, the timeout and the 60-second pause |
-| `src/assistant/choose.ts` | Which model plans a command |
-| `src/core/settings` | Settings → Assistant |
+| `client/src/assistant/hosted.ts` | The request, the timeout and the 60-second pause |
+| `client/src/assistant/choose.ts` | Which model plans a command |
+| `client/src/core/settings` | Settings → Assistant |
 | `eval` | The hosted runner |
 
 ## Left out

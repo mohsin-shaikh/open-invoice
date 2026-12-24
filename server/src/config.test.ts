@@ -13,7 +13,7 @@ describe("config", () => {
       dailyTokens: 2_000_000,
       codePerMinute: 20,
       codePerDay: 300,
-      staticDir: resolve(import.meta.dirname, "../../dist"),
+      staticDir: resolve(import.meta.dirname, "../../client/dist"),
     })
   })
 

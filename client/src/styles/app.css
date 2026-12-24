@@ -828,7 +828,7 @@
   }
 }
 
-/* The assistant chat (src/assistant/AssistantPanel.tsx). */
+/* The assistant chat (client/src/assistant/AssistantPanel.tsx). */
 :root {
   --assistant-width: 24rem;
 }

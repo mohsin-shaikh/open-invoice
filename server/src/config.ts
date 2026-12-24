@@ -73,6 +73,6 @@ export function readConfig(env: Record<string, string | undefined>): Config {
     dailyTokens: wholeNumber("DAILY_TOKENS", get("DAILY_TOKENS"), 2_000_000, Number.MAX_SAFE_INTEGER),
     codePerMinute: wholeNumber("CODE_PER_MINUTE", get("CODE_PER_MINUTE"), PER_MINUTE, Number.MAX_SAFE_INTEGER),
     codePerDay: wholeNumber("CODE_PER_DAY", get("CODE_PER_DAY"), PER_DAY, Number.MAX_SAFE_INTEGER),
-    staticDir: resolve(get("STATIC_DIR") ?? resolve(import.meta.dirname, "../../dist")),
+    staticDir: resolve(get("STATIC_DIR") ?? resolve(import.meta.dirname, "../../client/dist")),
   }
 }

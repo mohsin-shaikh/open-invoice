@@ -11,7 +11,7 @@ not a step plan. So it gets app-level tools (`create_invoice`, `add_line_item`, 
 `set_currency`, `set_due_date`, `set_discount`, `set_notes`, `pick_client`, `save_invoice`,
 `open_invoice`, `find_invoice`, `mark_paid`, `delete_invoice`, `delete_draft`, `add_client`,
 `update_client`, `delete_client`, `go_to_page`), and our code turns each call into the `window.agent` steps for the page
-it's on (`src/assistant/needle/tools.ts`). After a reply, Needle is asked again with what's done,
+it's on (`client/src/assistant/needle/tools.ts`). After a reply, Needle is asked again with what's done,
 until it adds nothing new or 3 rounds pass; repeated calls are dropped, so a second round can't
 make a second invoice.
 
@@ -36,7 +36,7 @@ On `/next` some commands mean something a little different, and the end states s
 
 The tools only work on `/next`. On the old pages the assistant says to open `/next`.
 
-The browser code it tests is in `src/assistant/`; the Node run shares the planner, the tools and
+The browser code it tests is in `client/src/assistant/`; the Node run shares the planner, the tools and
 the plan checks with it, so both score what the app would do.
 
 ## Run it

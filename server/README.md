@@ -24,7 +24,7 @@ Put them in `server/.env`. Copy `server/.env.example` to start.
 | `CODE_PER_MINUTE` | `20` | Commands each access code may send in a minute |
 | `CODE_PER_DAY` | `300` | Commands each access code may send in one UTC day |
 | `DAILY_TOKENS` | `2000000` | Tokens the whole server may use in one UTC day |
-| `STATIC_DIR` | the repo's `dist` folder | The folder with the built app |
+| `STATIC_DIR` | the repo's `client/dist` folder | The folder with the built app |
 
 The assistant is on only when a provider is named and its key is set. With no access codes, the server refuses every
 command.
@@ -57,7 +57,7 @@ npm run build
 npm run server
 ```
 
-`npm run build` writes the app to `dist`, and `npm run server` reads `server/.env` and serves it.
+`npm run build` writes the app to `client/dist`, and `npm run server` reads `server/.env` and serves it.
 
 ## Run it with Docker
 

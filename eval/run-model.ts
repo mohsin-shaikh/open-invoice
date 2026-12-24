@@ -22,9 +22,9 @@
 
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { parseArgs } from "node:util"
-import { DEFAULT_ROUNDS, planWithNeedle } from "../src/assistant/needle/planner.ts"
-import type { PageContext } from "../src/assistant/page.ts"
-import { isoDay, readPlan, type ReadResult } from "../src/assistant/plan.ts"
+import { DEFAULT_ROUNDS, planWithNeedle } from "../client/src/assistant/needle/planner.ts"
+import type { PageContext } from "../client/src/assistant/page.ts"
+import { isoDay, readPlan, type ReadResult } from "../client/src/assistant/plan.ts"
 import { createHostedEval } from "./hosted.ts"
 import { median, percent, scorePlan, split, type EvalCase } from "./score.ts"
 

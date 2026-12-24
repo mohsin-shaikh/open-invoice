@@ -7,7 +7,7 @@ import {
   type Plan,
   type PlanStep,
   type StepArg,
-} from "../src/assistant/plan.ts"
+} from "../client/src/assistant/plan.ts"
 
 export type EvalCase = {
   id: number

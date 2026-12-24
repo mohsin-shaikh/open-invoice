@@ -90,7 +90,7 @@ describe("lists and names", () => {
 // Any quoted locale such as "en-US" or 'en-GB' outside format.ts is a formatter that should be there.
 describe("locales live in format.ts", () => {
   const sources = import.meta.glob(
-    ["/src/core/**/*.{ts,tsx}", "/src/modules/**/*.{ts,tsx}", "/src/db/**/*.{ts,tsx}", "/packages/shared/src/**/*.{ts,tsx}"],
+    ["/client/src/core/**/*.{ts,tsx}", "/client/src/modules/**/*.{ts,tsx}", "/client/src/db/**/*.{ts,tsx}", "/packages/shared/src/**/*.{ts,tsx}"],
     { query: "?raw", import: "default", eager: true },
   ) as Record<string, string>
   const checked = Object.keys(sources).filter(

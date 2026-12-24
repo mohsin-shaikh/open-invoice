@@ -1,0 +1,25 @@
+{
+  "name": "@open-invoice/client",
+  "private": true,
+  "version": "0.0.1",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "dependencies": {
+    "@open-invoice/shared": "*",
+    "@ui-sdk/core": "^0.1.0-beta.25",
+    "@ui-sdk/react": "^0.1.0-beta.25",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router": "^8.5.5",
+    "sql.js": "^1.17.0"
+  },
+  "devDependencies": {
+    "@mcp-b/global": "^7.1.2",
+    "@mcp-b/webmcp-local-relay": "^7.1.2",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@types/sql.js": "^1.16.1",
+    "@vitejs/plugin-react": "^6.3.1",
+    "onnxruntime-web": "1.30.0"
+  }
+}
