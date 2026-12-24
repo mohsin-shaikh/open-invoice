@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test, vi } from "vitest"
 import { createChoice } from "./choice"
-import { assistantEnabled, assistantShown } from "./flag"
+import { assistantShown } from "./flag"
 
 afterEach(() => vi.restoreAllMocks())
 
@@ -29,17 +29,15 @@ describe("the choice", () => {
 })
 
 describe("whether the assistant shows", () => {
-  const at = (query: string) => window.history.replaceState(null, "", `/next${query}`)
+  const at = (query: string) => window.history.replaceState(null, "", `/${query}`)
 
-  test("on /next by default, in the old app only when switched on", () => {
+  test("by default, until it is hidden", () => {
     expect(assistantShown()).toBe(true)
-    expect(assistantEnabled()).toBe(false)
     at("?assistant=off")
     expect(assistantShown()).toBe(false)
     at("")
     expect(assistantShown()).toBe(false)
     at("?assistant")
     expect(assistantShown()).toBe(true)
-    expect(assistantEnabled()).toBe(true)
   })
 })

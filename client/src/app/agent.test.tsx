@@ -1,7 +1,7 @@
 import { act, screen, waitFor } from "@testing-library/react"
 import { createAgent } from "@ui-sdk/react/agent"
 import { expect, test } from "vitest"
-import { renderNext } from "./testing"
+import { renderApp } from "./testing"
 
 const agent = createAgent()
 
@@ -16,7 +16,7 @@ function labels() {
 }
 
 test("an agent can create a database, switch a module and close the file", async () => {
-  const { router } = renderNext("/next/settings/modules")
+  const { router } = renderApp("/settings/modules")
   await screen.findByRole("button", { name: "Create database…" })
   expect(labels()).toEqual(expect.arrayContaining(["Create database…", "Open database…"]))
   const run = async (steps: Parameters<typeof agent.act>[0]["steps"]) => {
@@ -34,7 +34,7 @@ test("an agent can create a database, switch a module and close the file", async
     { ref: "Create first invoice", action: "press" },
   ])
   await screen.findByRole("navigation", { name: "Main" })
-  await act(() => router.navigate("/next/settings/modules"))
+  await act(() => router.navigate("/settings/modules"))
   await screen.findByRole("switch", { name: "Time" })
   expect(labels()).toEqual(expect.arrayContaining(["Main", "Time", "Close file", "Theme"]))
 
@@ -45,5 +45,5 @@ test("an agent can create a database, switch a module and close the file", async
   const closed = await agent.act({ steps: [{ ref: "Close file", action: "press" }] })
   expect(closed.ok, closed.error?.message).toBe(true)
   await screen.findByRole("button", { name: "Reopen books.db" })
-  expect(router.state.location.pathname).toBe("/next/settings/modules")
+  expect(router.state.location.pathname).toBe("/settings/modules")
 })

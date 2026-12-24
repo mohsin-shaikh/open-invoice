@@ -2,7 +2,7 @@ import { afterEach, expect, test, vi } from "vitest"
 import { receiptsIn } from "../db/receipts.ts"
 import { books } from "../db/repos/testing.ts"
 import { createStore } from "../db/store.ts"
-import { fakeStorage } from "../next/fakeStorage.ts"
+import { fakeStorage } from "../app/fakeStorage.ts"
 import { memoryFolder, type MemoryFolder } from "../test/folder.ts"
 import { backupDay, backupName, hasBackup, listBackups, readBackup, writeBackup } from "./backups.ts"
 

@@ -40,7 +40,7 @@ async function seeded() {
       }
     }),
   )
-  const go = (path: string) => act(() => view.router.navigate(`/next/${path}`))
+  const go = (path: string) => act(() => view.router.navigate(`/${path}`))
   const balance = async (id: string) => (await store.write((db) => getDocument(db, id)))!.balance
   const payments = () => store.write((db) => listPayments(db))
   const receive = (amount: number, allocations: [string, number][]) =>
@@ -88,7 +88,7 @@ test("a payment fills the oldest first, can be split by hand and keeps the rest"
   await user.click(press("Record payment"))
 
   await screen.findByRole("heading", { level: 1, name: "Payment of $300.00" })
-  expect(router.state.location.pathname).toMatch(/\/next\/payments\/[^/]+$/)
+  expect(router.state.location.pathname).toMatch(/\/payments\/[^/]+$/)
   expect(await balance("one")).toBe(13990)
   expect(await balance("two")).toBe(18000)
   expect((await payments())[0]).toMatchObject({ applied: 16010, remaining: 13990, method: "Check" })
@@ -109,7 +109,7 @@ test("an invoice's own row is first, and leaving with changes asks", async () =>
   await user.click(press("Cancel"))
   const dialog = await screen.findByRole("alertdialog", { name: "Leave without saving?" })
   await user.click(within(dialog).getByRole("button", { name: "Stay" }))
-  expect(router.state.location.pathname).toBe("/next/payments/new")
+  expect(router.state.location.pathname).toBe("/payments/new")
 })
 
 test("an overpayment from an invoice needs a tick, and the rest is credit", async () => {

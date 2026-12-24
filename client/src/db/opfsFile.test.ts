@@ -1,7 +1,7 @@
 import { afterEach, expect, test, vi } from "vitest"
 import { booksFrom } from "../db/connect.ts"
 import { organizationQuery } from "../db/repos/settings.ts"
-import { fakeStorage } from "../next/fakeStorage.ts"
+import { fakeStorage } from "../app/fakeStorage.ts"
 import { canUseOpfs, opfsBooks } from "./opfsFile.ts"
 
 afterEach(() => Reflect.deleteProperty(navigator, "storage"))

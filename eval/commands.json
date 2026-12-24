@@ -1,9 +1,9 @@
 {
-  "about": "Commands for the assistant on /next (docs/phase-7.md, Assistant). Cases 1 to 14 are the scored set: 14 commands in 3 wordings, 42 runs, with the wordings unchanged from the set the old pages were scored on. Cases marked extra are reported apart and never count towards the 42. Each case has a start page, the expected plan (plus accepted alternatives), and the end state the app must reach. Start state for every case: a tax called GST 18%, client Initech, issued invoices INV-0001 (USD), INV-0002 (EUR) and INV-0003 (USD) and one draft, all for Initech. needleCalls is the ideal call list, used only by the needle-oracle check.",
+  "about": "Commands for the assistant (docs/phase-7.md, Assistant). Cases 1 to 14 are the scored set: 14 commands in 3 wordings, 42 runs, with the wordings unchanged from the set the old pages were scored on. Cases marked extra are reported apart and never count towards the 42. Each case has a start page, the expected plan (plus accepted alternatives), and the end state the app must reach. Start state for every case: a tax called GST 18%, client Initech, issued invoices INV-0001 (USD), INV-0002 (EUR) and INV-0003 (USD) and one draft, all for Initech. needleCalls is the ideal call list, used only by the needle-oracle check.",
   "cases": [
     {
       "id": 1,
-      "start": "/next",
+      "start": "/",
       "wordings": [
         "make an invoice for Acme",
         "Could you create a new invoice for Acme please?",
@@ -65,7 +65,7 @@
     },
     {
       "id": 2,
-      "start": "/next/invoices",
+      "start": "/invoices",
       "wordings": [
         "new invoice for Initech, 3 hours of design at 120 each",
         "Please bill Initech for 3 hours of design work at 120 an hour",
@@ -158,7 +158,7 @@
     },
     {
       "id": 3,
-      "start": "/next/invoices/new",
+      "start": "/invoices/new",
       "wordings": [
         "add a line: logo, 1 at 300",
         "Please add one more line for a logo, 1 at 300",
@@ -213,7 +213,7 @@
     },
     {
       "id": 4,
-      "start": "/next/invoices/new",
+      "start": "/invoices/new",
       "wordings": [
         "set tax to 18%",
         "Please apply 18% tax to this invoice",
@@ -248,7 +248,7 @@
     },
     {
       "id": 5,
-      "start": "/next/invoices/new",
+      "start": "/invoices/new",
       "wordings": [
         "bill this in rupees",
         "Could you change the currency to Indian rupees?",
@@ -281,7 +281,7 @@
     },
     {
       "id": 6,
-      "start": "/next/invoices/new",
+      "start": "/invoices/new",
       "wordings": [
         "due in 14 days",
         "Please set the due date to 14 days from today",
@@ -318,7 +318,7 @@
     },
     {
       "id": 7,
-      "start": "/next/invoices",
+      "start": "/invoices",
       "wordings": [
         "open INV-0003",
         "Can you open invoice INV-0003 for me?",
@@ -336,7 +336,7 @@
         ]
       },
       "check": {
-        "path": "/next/invoices/:INV-0003"
+        "path": "/invoices/:INV-0003"
       },
       "needleCalls": [
         {
@@ -349,7 +349,7 @@
     },
     {
       "id": 8,
-      "start": "/next/invoices",
+      "start": "/invoices",
       "wordings": [
         "delete INV-0003",
         "Please remove invoice INV-0003",
@@ -387,7 +387,7 @@
     },
     {
       "id": 9,
-      "start": "/next",
+      "start": "/",
       "wordings": [
         "add a client called Hooli, billing@hooli.com",
         "Please create a new client named Hooli with the email billing@hooli.com",
@@ -437,7 +437,7 @@
     },
     {
       "id": 10,
-      "start": "/next/invoices/new",
+      "start": "/invoices/new",
       "wordings": [
         "go to clients",
         "Can you show me my clients?",
@@ -462,7 +462,7 @@
         ]
       },
       "check": {
-        "path": "/next/clients"
+        "path": "/clients"
       },
       "needleCalls": [
         {
@@ -475,7 +475,7 @@
     },
     {
       "id": 11,
-      "start": "/next",
+      "start": "/",
       "wordings": [
         "show totals in euros",
         "Please switch the dashboard figures to EUR",
@@ -508,7 +508,7 @@
     },
     {
       "id": 12,
-      "start": "/next/invoices",
+      "start": "/invoices",
       "wordings": [
         "mark INV-0003 paid",
         "INV-0003 has been paid, can you update it?",
@@ -539,7 +539,7 @@
     },
     {
       "id": 13,
-      "start": "/next/invoices",
+      "start": "/invoices",
       "wordings": [
         "what's the weather today?",
         "Could you tell me a joke?",
@@ -555,7 +555,7 @@
     },
     {
       "id": 14,
-      "start": "/next/invoices/:draft/edit",
+      "start": "/invoices/:draft/edit",
       "wordings": [
         "give a 50 discount and save",
         "Please add a discount of 50 and save the invoice",
@@ -590,7 +590,7 @@
             "value": "50"
           }
         },
-        "path": "/next/invoices/:draft"
+        "path": "/invoices/:draft"
       },
       "needleCalls": [
         {
@@ -608,7 +608,7 @@
     {
       "id": 15,
       "extra": true,
-      "start": "/next",
+      "start": "/",
       "wordings": [
         "Create a client name as Acme and email as info@therateacme.com and addresses as dummy",
         "new client Acme, info@therateacme.com, address dummy",
@@ -668,7 +668,7 @@
     {
       "id": 16,
       "extra": true,
-      "start": "/next",
+      "start": "/",
       "wordings": [
         "invoice for Acme, logo design 5000",
         "bill Acme 5000 for logo design",
@@ -818,7 +818,7 @@
     {
       "id": 17,
       "extra": true,
-      "start": "/next/clients",
+      "start": "/clients",
       "wordings": [
         "add a line item: logo design, 5000",
         "add logo design at 5000",
@@ -897,7 +897,7 @@
     {
       "id": 18,
       "extra": true,
-      "start": "/next/clients",
+      "start": "/clients",
       "wordings": [
         "update Initech's email to billing@initech.com",
         "change the email of Initech to billing@initech.com",
@@ -944,7 +944,7 @@
     {
       "id": 19,
       "extra": true,
-      "start": "/next/invoices/:draft/edit",
+      "start": "/invoices/:draft/edit",
       "wordings": [
         "set the notes to Net 15",
         "Please change the invoice notes to Net 15",
@@ -978,7 +978,7 @@
     {
       "id": 20,
       "extra": true,
-      "start": "/next/invoices/new",
+      "start": "/invoices/new",
       "wordings": [
         "pick the saved client Initech",
         "Please use the saved client Initech",
@@ -1033,7 +1033,7 @@
     {
       "id": 21,
       "extra": true,
-      "start": "/next/invoices",
+      "start": "/invoices",
       "wordings": [
         "what's INV-0003?",
         "Look up invoice INV-0003",
@@ -1051,7 +1051,7 @@
         ]
       },
       "check": {
-        "path": "/next/invoices/:INV-0003"
+        "path": "/invoices/:INV-0003"
       },
       "needleCalls": [
         {
@@ -1065,7 +1065,7 @@
     {
       "id": 22,
       "extra": true,
-      "start": "/next/clients",
+      "start": "/clients",
       "wordings": [
         "delete client Initech",
         "Please remove the client Initech",
@@ -1097,7 +1097,7 @@
     {
       "id": 23,
       "extra": true,
-      "start": "/next/invoices",
+      "start": "/invoices",
       "wordings": [
         "delete the draft for Initech",
         "Please delete Initech's draft invoice",
@@ -1129,7 +1129,7 @@
     {
       "id": 24,
       "extra": true,
-      "start": "/next/clients",
+      "start": "/clients",
       "wordings": [
         "mark INV-0002 paid",
         "INV-0002 was paid",

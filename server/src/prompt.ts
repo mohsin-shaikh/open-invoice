@@ -3,19 +3,19 @@
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
 
 const PAGES: Record<string, string> = {
-  "/next": "the home page",
-  "/next/invoices": "the list of invoices",
-  "/next/invoices/new": "a new invoice, being written",
-  "/next/invoices/:id": "one invoice",
-  "/next/invoices/:id/edit": "one invoice, being edited",
-  "/next/clients": "the list of clients",
-  "/next/clients/new": "a new client, being added",
-  "/next/clients/:id": "one client",
-  "/next/clients/:id/edit": "one client, being edited",
-  "/next/items": "the list of items",
-  "/next/payments": "the list of payments",
-  "/next/reports": "the reports",
-  "/next/settings": "the settings",
+  "/": "the home page",
+  "/invoices": "the list of invoices",
+  "/invoices/new": "a new invoice, being written",
+  "/invoices/:id": "one invoice",
+  "/invoices/:id/edit": "one invoice, being edited",
+  "/clients": "the list of clients",
+  "/clients/new": "a new client, being added",
+  "/clients/:id": "one client",
+  "/clients/:id/edit": "one client, being edited",
+  "/items": "the list of items",
+  "/payments": "the list of payments",
+  "/reports": "the reports",
+  "/settings": "the settings",
 }
 
 export function systemText({ today, page }: { today: string; page: string }) {

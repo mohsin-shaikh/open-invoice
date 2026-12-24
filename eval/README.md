@@ -1,7 +1,7 @@
 # In-browser model eval
 
-This is the scoring harness from `docs/in-browser-model-plan.md`, section 5, run on the new app at
-`/next` (`docs/phase-7.md`, "Assistant"). It answers one
+This is the scoring harness from `docs/in-browser-model-plan.md`, section 5, run on the app
+(`docs/phase-7.md`, "Assistant"). It answers one
 question: how many real invoice commands does a small on-device model get right, with no
 training?
 
@@ -27,14 +27,12 @@ make a second invoice.
 | `e2e.test.tsx` | **End-to-end score**, in the real app (Vitest + jsdom + the in-memory database). Also runs every expected plan on every `npm test`, and the label check. |
 | `score.ts` | Compares plans after tidying both the same way (label case, number formats, field order between presses). |
 
-On `/next` some commands mean something a little different, and the end states say so:
+In the app some commands mean something a little different, and the end states say so:
 
 - Making an invoice leaves a saved draft. Issuing it stays with the person.
 - Deleting an issued invoice voids it, after the approval dialog. Only a draft can be deleted (`delete_draft`), which asks too.
 - Deleting a client archives it, which can be undone, so nothing asks.
 - A tax is chosen by name on each line. "18%" picks the tax with that rate, and says so when there isn't one.
-
-The tools only work on `/next`. On the old pages the assistant says to open `/next`.
 
 The browser code it tests is in `client/src/assistant/`; the Node run shares the planner, the tools and
 the plan checks with it, so both score what the app would do.
@@ -89,10 +87,10 @@ tokens used and, for the default models, an estimated cost per 10,000 commands f
 
 ```sh
 npm run dev
-# open http://localhost:5173/next?assistant
+# open http://localhost:5173/
 ```
 
-A chat panel docks on the right of every page (dev builds only; `?assistant=off` hides it again).
+A chat panel docks on the right of every page (`?assistant=off` hides it, `?assistant` brings it back).
 It collapses to a round button with Escape or its arrow button, and keeps the conversation across
 pages and reloads. Needle starts downloading once the page is idle, or when you click into the
 message box, and the panel's footer shows its progress. A command sent before it's ready waits for
@@ -133,7 +131,8 @@ logged to the console as `Assistant run`.
 | 2026-12-20 | Needle 3, fp32, 3 rounds, PR #2 at 0f5a0e8 | 98% valid, 71% exact (36 of 51) | not run | Median 1.1 s, 99 tokens/s. Fuller `create_invoice` and `add_line_item` descriptions and a reworded follow-up query; both undone since, see below. |
 | 2026-12-23 | Needle 3, fp32, 3 rounds, no fine-tuning, on `/next` | 100% valid, 83% exact (60 of 72) | **37 of 42 (88%)**, 0 unsafe; extra cases 24 of 30 | First run on the new pages, with the 42 wordings unchanged. Median 1.2 s, slowest 2.9 s. |
 
-The rows before 2026-12-23 were scored on the old pages, so they compare only loosely.
+The rows before 2026-12-23 were scored on the old pages, so they compare only loosely. `/next` was where the
+present app lived before it moved to the root.
 
 Needle 3's misses on the `/next` run:
 

@@ -51,7 +51,7 @@ async function open(path: string) {
     return { widget, gadget }
   })
   const go = (to: string) =>
-    act(() => view.router.navigate(`/next/${to.replace(":widget", ids.widget)}`))
+    act(() => view.router.navigate(`/${to.replace(":widget", ids.widget)}`))
   await go(path)
   const onHand = async (id = ids.widget) =>
     (await view.store.query(stockQuery())).find((item) => item.id === id)!.on_hand
@@ -121,7 +121,7 @@ test("adjusting needs a reason, shows in the history, and can be taken back once
 
   const invoice = await store.write((db) => sell(db, client, widget, "1"))
   const sale = await screen.findByRole("link", { name: "INV-0001" })
-  expect(sale.getAttribute("href")).toBe(`/next/invoices/${invoice}`)
+  expect(sale.getAttribute("href")).toBe(`/invoices/${invoice}`)
   const adjusted = rows("Movements")[1]
   expect(adjusted.textContent).toMatch(/Adjusted.*-1\.5.*2\.5.*\$2\.50.*Damaged/)
   // A sale is taken back by voiding its document, not here.
@@ -187,7 +187,7 @@ test("saving counts only what's filled, all or none, and shows what was refused"
   await user.click(button("Cancel"))
   await user.click(await screen.findByRole("button", { name: "Stay" }))
   await user.dblClick(button("Save count"))
-  await waitFor(() => expect(router.state.location.pathname).toBe("/next/stock"))
+  await waitFor(() => expect(router.state.location.pathname).toBe("/stock"))
   expect([await onHand(), await onHand(gadget)]).toEqual(["9", "3"])
   const history = await store.query(movementsQuery({ item_id: gadget }))
   expect(history).toHaveLength(1)

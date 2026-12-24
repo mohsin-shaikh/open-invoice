@@ -1,6 +1,6 @@
 {
-  "/next": {
-    "path": "/next",
+  "/": {
+    "path": "/",
     "labels": [
       "Commands: press",
       "New client: press",
@@ -8,8 +8,8 @@
       "Currency: setValue"
     ]
   },
-  "/next/invoices": {
-    "path": "/next/invoices",
+  "/invoices": {
+    "path": "/invoices",
     "labels": [
       "Commands: press",
       "Export CSV: press",
@@ -30,8 +30,8 @@
       "Actions for INV-0001: press"
     ]
   },
-  "/next/invoices/new": {
-    "path": "/next/invoices/new",
+  "/invoices/new": {
+    "path": "/invoices/new",
     "labels": [
       "Commands: press",
       "Cancel: press",
@@ -59,8 +59,8 @@
       "Terms: setValue"
     ]
   },
-  "/next/invoices/:id": {
-    "path": "/next/invoices/:id",
+  "/invoices/:id": {
+    "path": "/invoices/:id",
     "labels": [
       "Commands: press",
       "Record payment: press",
@@ -77,8 +77,8 @@
       "Payment notes: setValue"
     ]
   },
-  "/next/invoices/:id/edit": {
-    "path": "/next/invoices/:id/edit",
+  "/invoices/:id/edit": {
+    "path": "/invoices/:id/edit",
     "labels": [
       "Commands: press",
       "Done: press",
@@ -106,8 +106,8 @@
       "Terms: setValue"
     ]
   },
-  "/next/clients": {
-    "path": "/next/clients",
+  "/clients": {
+    "path": "/clients",
     "labels": [
       "Commands: press",
       "New client: press",
@@ -118,8 +118,8 @@
       "Actions for Initech: press"
     ]
   },
-  "/next/clients/new": {
-    "path": "/next/clients/new",
+  "/clients/new": {
+    "path": "/clients/new",
     "labels": [
       "Commands: press",
       "Client name: setValue",

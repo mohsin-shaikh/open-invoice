@@ -12,10 +12,10 @@ test.each([
 })
 
 test.each([
-  ["Go to Home", <NotFoundPage key="p" />, "/next"],
-  ["Go to Settings", <ModuleOffPage name="Time" key="p" />, "/next/settings/modules"],
+  ["Go to Home", <NotFoundPage key="p" />, "/"],
+  ["Go to Settings", <ModuleOffPage name="Time" key="p" />, "/settings/modules"],
 ])("%s leads there", async (name, page, path) => {
-  const { user, router } = renderAt(page, "/next/nowhere")
+  const { user, router } = renderAt(page, "/nowhere")
   await user.click(screen.getByRole("link", { name }))
   expect(router.state.location.pathname).toBe(path)
 })

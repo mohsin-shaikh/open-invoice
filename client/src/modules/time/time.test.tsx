@@ -8,7 +8,7 @@ import { newInvoice, saveDraft } from "../../db/repos/documents"
 import { billWork } from "../../db/repos/billing"
 import { saveProject } from "../../db/repos/projects"
 import { setModule } from "../../db/repos/settings"
-import { findRecords } from "../../next/findRecords"
+import { findRecords } from "../../app/findRecords"
 import { saveTime, timeQuery, type TimeInput } from "../../db/repos/time"
 import { time } from "."
 
@@ -41,7 +41,7 @@ async function open(path: string, seed?: (db: Database, project: string, set: Se
     })
     seed?.(db, project, view)
   })
-  await act(() => view.router.navigate(`/next/${path.replace(":project", project)}`))
+  await act(() => view.router.navigate(`/${path.replace(":project", project)}`))
   return { ...view, project }
 }
 
@@ -186,7 +186,7 @@ test("a project's page bills, edits and archives with Undo", async () => {
   const view = await open("time/projects/:project", (db, project) => void entry(db, project))
   await screen.findByRole("heading", { level: 1, name: "Website" })
   const bill = screen.getByRole("link", { name: "Bill unbilled time" })
-  expect(bill.getAttribute("href")).toBe(`/next/bill?client=${view.client}`)
+  expect(bill.getAttribute("href")).toBe(`/bill?client=${view.client}`)
   expect(screen.getByRole("complementary", { name: "Project details" }).textContent).toContain(
     "1:30 · $150.00",
   )

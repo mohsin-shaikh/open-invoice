@@ -6,9 +6,9 @@ import {
   rememberedFile,
   type DbFile,
   type RememberedFile,
-} from "../storage/dbFile.ts"
-import { canUseOpfs, opfsBooks } from "../storage/opfsFile.ts"
-import { loadSql } from "../storage/sqlite.ts"
+} from "./dbFile.ts"
+import { canUseOpfs, opfsBooks } from "./opfsFile.ts"
+import { loadSql } from "./sqlite.ts"
 import { createDatabase, exportDatabase, openDatabase } from "./open.ts"
 import { transaction } from "./query.ts"
 import { receiptsIn } from "./receipts.ts"

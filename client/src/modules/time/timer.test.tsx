@@ -1,7 +1,7 @@
 import { act, screen, waitFor, within } from "@testing-library/react"
 import { toast } from "@ui-sdk/react/toast"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
-import { createDatabase, renderNext } from "../../next/testing"
+import { createDatabase, renderApp } from "../../app/testing"
 import { saveProject } from "../../db/repos/projects"
 import { saveParty } from "../../db/repos/parties"
 import { setModule } from "../../db/repos/settings"
@@ -22,9 +22,9 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-async function open(path = "/next") {
+async function open(path = "/") {
   let store!: Store
-  const view = renderNext(path, { onStore: (next) => next && (store = next) })
+  const view = renderApp(path, { onStore: (next) => next && (store = next) })
   await createDatabase(view.user, "Services", view.router)
   const projects: string[] = []
   await act(() =>
@@ -77,7 +77,7 @@ test("starts, counts from the clock across a reload, and stops", async () => {
 })
 
 test("changes the note and project while running, and starting another stops it", async () => {
-  const view = await open("/next/time/projects")
+  const view = await open("/time/projects")
   await startFor(view, /Website/)
   const timer = screen.getByRole("region", { name: "Timer" })
   await view.user.type(within(timer).getByRole("textbox", { name: "Note" }), "Fixes{Enter}")
@@ -135,7 +135,7 @@ test("turning Time off hides the timer and stops it", async () => {
 test("a narrow screen shows a running timer in the top bar, and the command menu starts one", async () => {
   const view = await open()
   stubNarrowScreen()
-  await act(() => view.router.navigate("/next/invoices"))
+  await act(() => view.router.navigate("/invoices"))
   await view.user.click(screen.getByRole("button", { name: /Commands/ }))
   await view.user.click(await screen.findByRole("option", { name: "Start timer" }))
   const dialog = await screen.findByRole("dialog", { name: "Start timer" })

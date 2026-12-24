@@ -7,8 +7,8 @@ import { DatabaseOpenError } from "../../db/open"
 import { modulesQuery, organizationQuery } from "../../db/repos/settings"
 import { loadSql } from "../../db/testing"
 import type { Store } from "../../db/store"
-import { fakeStorage } from "../../next/fakeStorage"
-import { opfsBooks } from "../../storage/opfsFile"
+import { fakeStorage } from "../../app/fakeStorage"
+import { opfsBooks } from "../../db/opfsFile"
 import { disk } from "../../test/disk"
 import { ConnectScreen } from "./ConnectScreen"
 
@@ -108,7 +108,7 @@ async function newer() {
 }
 
 test.each([
-  ["from the old Open Invoice", oldApp],
+  ["from an early version of Open Invoice", oldApp],
   ["isn't an Open Invoice database", async () => new TextEncoder().encode("hello")],
   ["from a newer version", newer],
 ])("a file that is %s is explained, and you can start over", async (words, make) => {

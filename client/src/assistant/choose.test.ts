@@ -4,7 +4,7 @@ import { createPlanner, PAUSE_MS, type PlanError } from "./choose"
 import { askServer, type HostedCause } from "./hosted"
 import type { Planner } from "./runner"
 
-const page = { path: "/next/clients", labels: ["Actions for Initech: press", "New client: press"] }
+const page = { path: "/clients", labels: ["Actions for Initech: press", "New client: press"] }
 const today = new Date(2026, 11, 24, 12)
 const call = { name: "create_invoice", arguments: { client: "Acme", description: "logo", rate: 100 } }
 

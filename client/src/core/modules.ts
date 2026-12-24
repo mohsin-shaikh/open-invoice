@@ -1,7 +1,7 @@
 import { createContext, type ComponentType } from "react"
 import type { RouteObject } from "react-router"
 
-export const basePath = "/next"
+export const basePath = "/"
 
 export type ModuleId = "quotes" | "recurring" | "expenses" | "time" | "stock"
 
@@ -69,7 +69,7 @@ const sidebarOrder: readonly NavItem["id"][] = [
 ]
 
 export function href(path: string) {
-  return path ? `${basePath}/${path}` : basePath
+  return `${basePath}${path}`
 }
 
 export function enabledModules(modules: readonly AppModule[], enabled: readonly ModuleId[]) {

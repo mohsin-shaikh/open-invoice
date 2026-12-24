@@ -1,4 +1,4 @@
-import type { ReceiptFolder } from "../storage/dbFile.ts"
+import type { ReceiptFolder } from "./dbFile.ts"
 
 export type Receipts = {
   supported: boolean

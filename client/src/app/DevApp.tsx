@@ -6,7 +6,7 @@ import { listParties, saveParty } from "../db/repos/parties.ts"
 import { listTaxGroups, saveTaxGroup, saveTaxRate } from "../db/repos/taxes.ts"
 import type { Store } from "../db/store.ts"
 import { browserFiles } from "./browserFile.ts"
-import { NextApp } from "./NextApp.tsx"
+import { App } from "./App.tsx"
 
 const BATCH = 100
 
@@ -91,5 +91,5 @@ function expose(store: Store | null) {
 }
 
 export default function DevApp() {
-  return <NextApp books={books} onStore={expose} />
+  return <App books={books} onStore={expose} />
 }

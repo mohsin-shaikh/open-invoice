@@ -2,8 +2,8 @@ import { cleanup } from "@testing-library/react"
 import { afterEach, vi } from "vitest"
 import { disk } from "./disk"
 
-vi.mock("../storage/dbFile", () => import("./disk"))
-vi.mock("../storage/sqlite", async () => {
+vi.mock("../db/dbFile", () => import("./disk"))
+vi.mock("../db/sqlite", async () => {
   const { default: initSqlJs } = await import("sql.js")
   const sql = initSqlJs()
   return { loadSql: () => sql }

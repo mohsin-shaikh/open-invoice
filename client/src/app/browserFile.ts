@@ -1,5 +1,5 @@
 import type { FileSource } from "../db/connect.ts"
-import type { DbFile } from "../storage/dbFile.ts"
+import type { DbFile } from "../db/dbFile.ts"
 
 const NAME = "books-dev.db"
 

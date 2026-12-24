@@ -2,15 +2,15 @@ import { act, render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { createMemoryRouter, RouterProvider } from "react-router"
 import { booksFrom, pickedFiles, type FileSource } from "../db/connect"
-import { NextApp, type NextAppProps } from "./NextApp"
+import { App, type AppProps } from "./App"
 
-export function renderNext(
-  path = "/next",
-  { source, ...props }: NextAppProps & { source?: Partial<FileSource> } = {},
+export function renderApp(
+  path = "/",
+  { source, ...props }: AppProps & { source?: Partial<FileSource> } = {},
 ) {
   const books = props.books ?? booksFrom({ ...pickedFiles, ...source })
   const router = createMemoryRouter(
-    [{ path: "next/*", element: <NextApp {...props} books={books} /> }],
+    [{ path: "*", element: <App {...props} books={books} /> }],
     { initialEntries: [path] },
   )
   const user = userEvent.setup()

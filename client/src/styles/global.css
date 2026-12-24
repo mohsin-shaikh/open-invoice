@@ -18,7 +18,3 @@ body {
   min-height: 100vh;
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
-
-:where(.paper) :is(h1, h2, h3, p) {
-  margin: 0;
-}

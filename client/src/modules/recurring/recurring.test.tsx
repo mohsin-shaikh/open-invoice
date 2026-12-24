@@ -32,7 +32,7 @@ async function open(path: string, seed?: (db: Database, set: Awaited<Seeded>) =>
     setModule(db, "recurring", true)
     seed?.(db, view)
   })
-  await act(() => view.router.navigate(`/next/${path}`))
+  await act(() => view.router.navigate(`/${path}`))
   return view
 }
 
@@ -105,7 +105,7 @@ test("saves only when asked, naming it after the client, and says what it will c
   await view.user.dblClick(button("Save"))
   await screen.findByText("Saved Globex")
   expect(await stored(view)).toMatchObject([{ name: "Globex", start_date: "2026-01-31" }])
-  expect(view.router.state.location.pathname).toMatch(/^\/next\/recurring\/[\w-]{36}$/)
+  expect(view.router.state.location.pathname).toMatch(/^\/recurring\/[\w-]{36}$/)
   await screen.findByRole("heading", { level: 1, name: "Globex" })
 })
 
@@ -140,7 +140,7 @@ test("an existing schedule says changes are for later drafts, and saves them", a
   const view = await open("recurring", (db, set) => {
     id = saveSchedule(db, input(db, set, { start_date: "2026-04-01" }), "2026-03-15")
   })
-  await act(() => view.router.navigate(`/next/recurring/${id}/edit`))
+  await act(() => view.router.navigate(`/recurring/${id}/edit`))
   await form()
   expect(screen.getByText("Changes affect only drafts created from now on.")).toBeTruthy()
   await retype(view, "Payment terms (days)", "7")
@@ -156,7 +156,7 @@ test("starting from an invoice copies it, monthly from the next month", async ()
     draft.lines[0] = { ...draft.lines[0], name: "Care plan", unit_price: "80" }
     invoice = saveDraft(db, draft)
   })
-  await act(() => view.router.navigate(`/next/recurring/new?invoice=${invoice}`))
+  await act(() => view.router.navigate(`/recurring/new?invoice=${invoice}`))
   await form()
   const line = screen.getByRole("group", { name: "Line 1" })
   expect(within(line).getByRole<HTMLInputElement>("textbox", { name: "Name" }).value).toBe("Care plan")
@@ -172,7 +172,7 @@ test("an archived client's schedule says it waits, and ?client= starts one for t
     client = set.client
   })
   await view.store.write((db) => archiveParty(db, client, "test", true))
-  await act(() => view.router.navigate(`/next/recurring/new?client=${client}`))
+  await act(() => view.router.navigate(`/recurring/new?client=${client}`))
   await form()
   await screen.findByText(/Its client is archived/)
   expect(screen.queryByText(/right away/)).toBeNull()
@@ -183,7 +183,7 @@ test("its page pauses, resumes, archives and restores", async () => {
   const view = await open("recurring", (db, set) => {
     id = saveSchedule(db, input(db, set, { start_date: "2026-03-20" }), "2026-03-15")
   })
-  await act(() => view.router.navigate(`/next/recurring/${id}`))
+  await act(() => view.router.navigate(`/recurring/${id}`))
   await screen.findByRole("heading", { level: 1, name: "Retainer" })
   expect(screen.getByRole("region", { name: "Next dates" }).textContent).toContain("Mar 20, 2026")
 

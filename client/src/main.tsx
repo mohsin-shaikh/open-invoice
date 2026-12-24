@@ -5,13 +5,13 @@ import { createRoot } from "react-dom/client"
 import "@ui-sdk/core/web.css"
 import "./styles/global.css"
 import "./styles/app.css"
-import App from "./app/App.tsx"
+import { AppRoot } from "./app/AppRoot.tsx"
 import { registerServiceWorker } from "./offline/register.ts"
 
 registerServiceWorker()
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <App />
+    <AppRoot />
   </StrictMode>,
 )

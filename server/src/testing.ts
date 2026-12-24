@@ -11,7 +11,7 @@ export const KEY = "test-key-do-not-log"
 export const COMMAND = "bill Initech 3 hours of design at 120"
 export const START = Date.UTC(2026, 11, 24, 12, 0, 0)
 
-export const request = { version: TOOLS_VERSION, command: COMMAND, page: "/next", today: "2026-12-24" }
+export const request = { version: TOOLS_VERSION, command: COMMAND, page: "/", today: "2026-12-24" }
 
 export const call = {
   name: "create_invoice",

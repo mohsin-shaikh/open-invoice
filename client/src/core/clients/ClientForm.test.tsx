@@ -44,7 +44,7 @@ test("a new client is saved with contacts, addresses and exemptions", async () =
   const [id] = (await store.write((db) => listParties(db)))
     .filter((party) => party.name === "Initech")
     .map((party) => party.id)
-  expect(router.state.location.pathname).toBe(`/next/clients/${id}`)
+  expect(router.state.location.pathname).toBe(`/clients/${id}`)
   expect(await screen.findByText("Added Initech")).toBeTruthy()
 
   const saved = (await store.write((db) => getParty(db, id)))!
@@ -81,7 +81,7 @@ test("problems are listed, linked to their fields and nothing is saved", async (
 test("editing keeps the stored rows and can add a ship-to address", async () => {
   const { user, store, client, router } = await renderRoutes(routes, "clients")
   const before = (await store.write((db) => getParty(db, client)))!
-  await router.navigate(`/next/clients/${client}/edit`)
+  await router.navigate(`/clients/${client}/edit`)
   await screen.findByRole("heading", { name: "Edit Globex" })
   await user.click(screen.getByRole("checkbox", { name: "Ship to the billing address" }))
   await user.type(field("Ship-to city"), "Dallas")
@@ -106,24 +106,24 @@ test("leaving with unsaved changes asks first", async () => {
   const dialog = await screen.findByRole("alertdialog", { name: "Leave without saving?" })
   await user.click(within(dialog).getByRole("button", { name: "Stay" }))
   await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull())
-  expect(router.state.location.pathname).toBe("/next/clients/new")
+  expect(router.state.location.pathname).toBe("/clients/new")
   expect(document.activeElement).toBe(button("Cancel"))
 
   await user.click(button("Cancel"))
   await user.click(await screen.findByRole("button", { name: "Leave" }))
-  await waitFor(() => expect(router.state.location.pathname).toBe("/next/clients"))
+  await waitFor(() => expect(router.state.location.pathname).toBe("/clients"))
 })
 
 test("an untouched form leaves without asking", async () => {
   const { user, router } = await renderRoutes(routes, "clients/new")
   await user.click(await screen.findByRole("button", { name: "Cancel" }))
-  expect(router.state.location.pathname).toBe("/next/clients")
+  expect(router.state.location.pathname).toBe("/clients")
 })
 
 test("a client that doesn't exist says so", async () => {
   const { router } = await renderRoutes(routes, "clients/nope")
   await screen.findByRole("heading", { level: 1, name: "Client not found" })
-  await act(() => router.navigate("/next/clients/nope/edit"))
+  await act(() => router.navigate("/clients/nope/edit"))
   await screen.findByRole("link", { name: "Go to Clients" })
 })
 
@@ -155,7 +155,7 @@ test("an agent can add a client", async () => {
 test("a tax ID is saved, trimmed, and can be cleared again", async () => {
   const { user, store, client, router } = await renderRoutes(routes, "clients")
   const stored = async () => (await store.write((db) => getParty(db, client)))!.tax_id
-  await act(() => router.navigate(`/next/clients/${client}/edit`))
+  await act(() => router.navigate(`/clients/${client}/edit`))
   const input = await screen.findByRole<HTMLInputElement>("textbox", { name: "Tax ID" })
   expect(input.getAttribute("autocomplete")).toBe("off")
   expect(screen.getByText(/Don't enter a Social Security number/)).toBeTruthy()
@@ -164,7 +164,7 @@ test("a tax ID is saved, trimmed, and can be cleared again", async () => {
   await screen.findByRole("heading", { level: 1, name: "Globex" })
   expect(await stored()).toBe("98-7654321")
 
-  await act(() => router.navigate(`/next/clients/${client}/edit`))
+  await act(() => router.navigate(`/clients/${client}/edit`))
   const again = await screen.findByRole<HTMLInputElement>("textbox", { name: "Tax ID" })
   expect(again.value).toBe("98-7654321")
   await user.clear(again)

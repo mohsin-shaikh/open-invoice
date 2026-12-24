@@ -6,7 +6,7 @@ export type ToolCall = { name: string; arguments: Record<string, unknown> }
 
 // Raise this when a tool is removed or renamed or its arguments change, because an older app may be
 // talking to a newer server.
-export const TOOLS_VERSION = 1
+export const TOOLS_VERSION = 2
 
 export const ASSISTANT_PAGES = ["home", "invoices", "clients", "items", "payments", "reports", "settings"] as const
 export type AssistantPage = (typeof ASSISTANT_PAGES)[number]

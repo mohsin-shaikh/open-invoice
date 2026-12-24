@@ -6,13 +6,13 @@ import { getOrganization, getSetting, updateOrganization } from "../db/repos/set
 import { listTaxGroups } from "../db/repos/taxes"
 import type { Store } from "../db/store"
 import type { Database } from "sql.js"
-import { renderNext } from "./testing"
+import { renderApp } from "./testing"
 
 /** Opens a database that has no business name, as a remembered file. */
-async function unnamed(path = "/next") {
+async function unnamed(path = "/") {
   await (await booksFrom(pickedFiles).create())!.close()
   let store!: Store
-  const view = renderNext(path, { onStore: (next) => next && (store = next) })
+  const view = renderApp(path, { onStore: (next) => next && (store = next) })
   await screen.findByRole("heading", { level: 1, name: "Set up your business" })
   const read = <T,>(run: (db: Database) => T) => store.query({ key: "test", areas: [], read: run })
   return { ...view, read, store: () => store }
@@ -21,7 +21,7 @@ async function unnamed(path = "/next") {
 const name = () => screen.getByRole("textbox", { name: "Business name" })
 const create = () => screen.getByRole("button", { name: "Create first invoice" })
 
-test.each(["/next", "/next/invoices", "/next/settings/taxes", "/next/nothing"])(
+test.each(["/", "/invoices", "/settings/taxes", "/nothing"])(
   "%s shows setup and no other page",
   async (path) => {
     await unnamed(path)
@@ -48,7 +48,7 @@ test("setup saves everything and lands on the first invoice", async () => {
   await user.click(create())
 
   await screen.findByRole("navigation", { name: "Main" })
-  expect(router.state.location.pathname).toBe("/next/invoices/new")
+  expect(router.state.location.pathname).toBe("/invoices/new")
   expect(await read(getOrganization)).toMatchObject({ name: "Acme", state: "TX" })
   expect(await read((db) => getSetting(db, "modules"))).toEqual(["expenses", "stock", "quotes"])
   const [group] = await read((db) => listTaxGroups(db))
@@ -59,7 +59,7 @@ test("setup saves everything and lands on the first invoice", async () => {
 
 test("a new database goes from the connect screen through setup to the first invoice", async () => {
   let store!: Store
-  const { user, router } = renderNext("/next", { onStore: (next) => next && (store = next) })
+  const { user, router } = renderApp("/", { onStore: (next) => next && (store = next) })
   await user.click(await screen.findByRole("button", { name: "Create database…" }))
   await screen.findByRole("heading", { level: 1, name: "Set up your business" })
   expect((name() as HTMLInputElement).value).toBe("")
@@ -68,7 +68,7 @@ test("a new database goes from the connect screen through setup to the first inv
   await user.type(name(), "Acme")
   await user.click(create())
   await screen.findByRole("heading", { level: 1, name: "New invoice" })
-  expect(router.state.location.pathname).toBe("/next/invoices/new")
+  expect(router.state.location.pathname).toBe("/invoices/new")
   const organization = await store.query({ key: "o", areas: [], read: getOrganization })
   expect(organization.name).toBe("Acme")
 })
@@ -90,7 +90,7 @@ test("a refused rate leaves nothing half done", async () => {
   expect(await screen.findAllByText("Tax rate must be a number such as 12.50")).not.toHaveLength(0)
   expect((await read(getOrganization)).name).toBe("")
   expect(await read((db) => getSetting(db, "modules"))).toEqual([])
-  expect(router.state.location.pathname).toBe("/next")
+  expect(router.state.location.pathname).toBe("/")
 })
 
 test("a business name is required", async () => {

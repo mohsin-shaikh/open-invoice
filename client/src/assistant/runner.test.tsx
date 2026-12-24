@@ -33,7 +33,7 @@ const run = (command: string, name: string, args: Record<string, unknown>) =>
 
 describe("runCommand", () => {
   test("makes a draft for a new client from one call, and leaves issuing to the person", async () => {
-    await renderBooks("/next/invoices")
+    await renderBooks("/invoices")
     const model = needle([{ name: "create_invoice", arguments: { client: "Acme", description: "logo", rate: "₹5,000" } }])
     const result = await runCommand("make an invoice for Acme, logo at 5000", { bridge, planner: model.planner })
     expect(result.status, result.message).toBe("done")
@@ -46,7 +46,7 @@ describe("runCommand", () => {
 
   test("uses the saved client when there is one", async () => {
     await seedBooks(initech)
-    await renderBooks("/next")
+    await renderBooks("/")
     const result = await run("make an invoice for Initech", "create_invoice", { client: "Initech" })
     expect(result.status, result.message).toBe("done")
     await waitFor(async () => expect((await savedInvoices())[0]).toMatchObject({ party_name: "Initech" }))
@@ -54,7 +54,7 @@ describe("runCommand", () => {
   })
 
   test("adds a client from an empty list, where the button is there twice", async () => {
-    await renderBooks("/next/clients")
+    await renderBooks("/clients")
     const result = await run("add a client called Hooli", "add_client", { name: "Hooli" })
     expect(result.status, result.message).toBe("done")
     await waitFor(async () => expect(await savedClients()).toMatchObject([{ name: "Hooli" }]))
@@ -62,7 +62,7 @@ describe("runCommand", () => {
 
   test("no call changes nothing", async () => {
     await seedBooks({ ...initech, issued: [{ client: "Initech" }] })
-    await renderBooks("/next/invoices")
+    await renderBooks("/invoices")
     const before = await savedInvoices()
     const result = await runCommand("tell me a joke", { bridge, planner: needle([]).planner })
     expect(result.status).toBe("said")
@@ -71,7 +71,7 @@ describe("runCommand", () => {
 
   test("marks an invoice paid from another page", async () => {
     await seedBooks({ ...initech, issued: [{ client: "Initech" }] })
-    await renderBooks("/next/clients")
+    await renderBooks("/clients")
     const result = await run("mark INV-0001 paid", "mark_paid", { number: "INV-0001" })
     expect(result.status, result.message).toBe("done")
     await waitFor(async () => expect((await savedInvoices())[0].state).toBe("paid"))
@@ -79,22 +79,22 @@ describe("runCommand", () => {
 
   test("find_invoice opens the invoice and says what it found", async () => {
     await seedBooks({ ...initech, issued: [{ client: "Initech" }] })
-    await renderBooks("/next/invoices")
+    await renderBooks("/invoices")
     const result = await run("what's INV-0001?", "find_invoice", { number: "INV-0001" })
     expect(result.status, result.message).toBe("said")
     expect(result.message).toMatch(/^INV-0001 for Initech is sent, due .+\. The total is \$100\.00, and \$100\.00 is owed\.$/)
-    expect(window.location.pathname).toMatch(/^\/next\/invoices\/.+/)
+    expect(window.location.pathname).toMatch(/^\/invoices\/.+/)
   })
 
   test("a tax that isn't set up is said, and nothing is changed", async () => {
-    await renderBooks("/next/invoices/new")
+    await renderBooks("/invoices/new")
     const result = await run("set tax to 7%", "set_tax", { percent: 7 })
     expect(result).toMatchObject({ status: "failed", done: [] })
     expect(result.message).toContain("There's no 7% tax")
   })
 
   test("a reply with only an unknown function answers that it can't, and runs nothing", async () => {
-    await renderBooks("/next/invoices")
+    await renderBooks("/invoices")
     const result = await run("email it", "send_email", {})
     expect(result).toMatchObject({ status: "said", message: "I can't do that here yet.", done: [] })
     expect(await savedInvoices()).toEqual([])
@@ -105,7 +105,7 @@ describe("runCommand", () => {
     ["delete the draft for Initech", "delete_draft", { client: "Initech" }],
   ])("%s waits for the person, who can refuse", async (command, name, args) => {
     await seedBooks({ ...initech, issued: [{ client: "Initech" }], drafts: [{ client: "Initech" }] })
-    const { user } = await renderBooks("/next/invoices")
+    const { user } = await renderBooks("/invoices")
     const before = await savedInvoices()
     const pending = run(command, name, args)
     await screen.findByRole("alertdialog", { name: "Allow the assistant to do this?" }, { timeout: 5000 })

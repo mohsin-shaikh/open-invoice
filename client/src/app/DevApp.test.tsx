@@ -7,7 +7,7 @@ import { documentsQuery } from "../db/repos/documents"
 import type { Store } from "../db/store"
 import { disk } from "../test/disk"
 import { fakeStorage } from "./fakeStorage"
-import NextRoute from "./NextRoute"
+import { AppRoute } from "./AppRoot"
 import { createDatabase } from "./testing"
 
 type Exposed = {
@@ -21,9 +21,9 @@ afterEach(() => Reflect.deleteProperty(navigator, "storage"))
 
 test("?file=browser works without a picker and exposes window.books", async () => {
   const stored = fakeStorage()
-  window.history.replaceState(null, "", "/next?file=browser")
-  const router = createMemoryRouter([{ path: "next/*", element: <NextRoute /> }], {
-    initialEntries: ["/next/invoices"],
+  window.history.replaceState(null, "", "/?file=browser")
+  const router = createMemoryRouter([{ path: "*", element: <AppRoute /> }], {
+    initialEntries: ["/invoices"],
   })
   const user = userEvent.setup()
   render(<RouterProvider router={router} />)

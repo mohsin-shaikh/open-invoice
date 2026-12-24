@@ -1,7 +1,7 @@
 import { cleanup, render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import type { Database } from "sql.js"
-import App from "../app/App"
+import { AppRoot } from "../app/AppRoot"
 import { booksFrom, pickedFiles } from "../db/connect"
 import { exportDatabase, openDatabase } from "../db/open"
 import { getDocument, issueDocument, listDocuments, newInvoice, saveDraft } from "../db/repos/documents"
@@ -62,12 +62,12 @@ export const savedClients = () =>
     listParties(db, { role: "client", includeArchived: true }).map(({ id }) => getParty(db, id)!),
   )
 
-/** The real app at a page of /next, over the seeded books. */
-export async function renderBooks(path = "/next/invoices") {
+/** The real app at one of its pages, over the seeded books. */
+export async function renderBooks(path = "/invoices") {
   if (!disk.read("books")) await seedBooks()
   window.history.replaceState(null, "", path)
   const user = userEvent.setup()
-  const view = render(<App />)
+  const view = render(<AppRoot />)
   await screen.findByRole("navigation", { name: "Main" }, { timeout: 5000 })
   await screen.findByRole("heading", { level: 1 })
   return { user, ...view }

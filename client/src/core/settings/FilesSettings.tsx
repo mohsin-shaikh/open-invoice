@@ -9,8 +9,8 @@ import {
 } from "@ui-sdk/react/alert-dialog"
 import { useEffect, useState, useSyncExternalStore } from "react"
 import { useStore } from "../../db/hooks"
-import type { Backup } from "../../storage/backups"
-import { downloadBytes } from "../../storage/download"
+import type { Backup } from "../../db/backups"
+import { downloadBytes } from "../../db/download"
 import { useHeadingFocus } from "../useHeadingFocus"
 import { SettingsFrame } from "./SettingsFrame"
 

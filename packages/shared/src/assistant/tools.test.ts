@@ -25,7 +25,7 @@ describe("tools", () => {
   })
 
   test("the tools version is 1", () => {
-    expect(TOOLS_VERSION).toBe(1)
+    expect(TOOLS_VERSION).toBe(2)
   })
 })
 

@@ -64,7 +64,7 @@ choice once a person turns it on, not on for everyone.
 
 1. Opening the panel for the first time asks once: **Online** (better answers, sends what you type) or **On this
    computer** (private, makes more mistakes). It can be changed in Settings → Assistant.
-2. **Sent:** the command as typed, the kind of page that's open (such as `/next/invoices/:id`, with no ID), today's
+2. **Sent:** the command as typed, the kind of page that's open (such as `/invoices/:id`, with no ID), today's
    date, and the tool list's version.
 3. **Never sent:** the books, the page's contents or labels, the chat history, the file name, or the client the
    conversation was last about. Page labels hold client names, so they stay out.
@@ -92,7 +92,7 @@ choice once a person turns it on, not on for everyone.
 4. The request and the reply:
 
    ```json
-   { "version": 1, "command": "bill Initech 3 hours of design at 120", "page": "/next", "today": "2026-12-24" }
+   { "version": 2, "command": "bill Initech 3 hours of design at 120", "page": "/", "today": "2026-12-24" }
    ```
    ```json
    { "calls": [{ "name": "create_invoice", "arguments": { "client": "Initech", "description": "design", "quantity": 3, "rate": 120 } }] }

@@ -3,7 +3,7 @@
 The server runs the online assistant and serves the built app, so the app and the assistant share one address.
 
 It takes one command and returns the tool calls a small hosted model picked. It doesn't receive or keep the books.
-Each request carries the command as typed, the page's address (such as `/next/invoices/:id`), today's date and the
+Each request carries the command as typed, the page's address (such as `/invoices/:id`), today's date and the
 tool list's version. It keeps no commands, arguments or replies, and it logs none of them. Each log line has the time,
 status, model, token counts, duration, the provider's HTTP status when a call fails, and the first 8 characters of a
 hash of the access code. Nothing in the books is checked or run here; that happens in the browser.

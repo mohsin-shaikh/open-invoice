@@ -52,7 +52,7 @@ test("a new invoice is created once, on the first change, without losing the foc
   await saved()
   expect(await drafts(view)).toHaveLength(1)
   const [{ id }] = await drafts(view)
-  expect(view.router.state.location.pathname).toBe("/next/invoices/new")
+  expect(view.router.state.location.pathname).toBe("/invoices/new")
   expect(view.router.state.location.search).toBe(`?draft=${id}`)
   expect(text("PO number")).toBe(po)
   expect(document.activeElement).toBe(po)
@@ -73,7 +73,7 @@ test("saves land in the order they were made, and leaving flushes the last one",
   // Moving on saves at once, without waiting out the delay.
   await view.user.tab()
   await view.user.type(text("PO number"), " second")
-  await act(() => view.router.navigate("/next/invoices"))
+  await act(() => view.router.navigate("/invoices"))
   await screen.findByRole("heading", { level: 1, name: "Invoices" })
   expect(await drafts(view)).toHaveLength(1)
   expect((await stored(view))[0].po_number).toBe("first second")
@@ -86,7 +86,7 @@ test("a price that can't be saved is kept, explained, and asked about on leaving
   await view.user.type(text("Unit price", line(1)), "12x")
   expect(await screen.findByText("Not saved: Line 1 unit price isn't a number.")).toBeTruthy()
   expect(await drafts(view)).toHaveLength(0)
-  act(() => void view.router.navigate("/next/invoices"))
+  act(() => void view.router.navigate("/invoices"))
   await screen.findByRole("alertdialog", { name: "Leave without saving?" })
   await view.user.click(button("Stay"))
   expect(text("Unit price", line(1)).value).toBe("12x")
@@ -229,7 +229,7 @@ test("issuing shows every problem, linked to its field, then issues", async () =
   await user.click(confirm)
   await screen.findByRole("heading", { level: 1, name: "Invoice INV-0001" })
   expect((await drafts(view))[0].status).toBe("issued")
-  expect(view.router.state.location.pathname).toMatch(/^\/next\/invoices\/[^/]+$/)
+  expect(view.router.state.location.pathname).toMatch(/^\/invoices\/[^/]+$/)
 })
 
 test("a draft issued or deleted elsewhere is said so", async () => {
@@ -239,7 +239,7 @@ test("a draft issued or deleted elsewhere is said so", async () => {
   const [{ id }] = await drafts(view)
   await act(() => view.store.write((db) => deleteDraft(db, id)))
   expect(await screen.findByRole("heading", { name: "Draft deleted" })).toBeTruthy()
-  await act(() => view.router.navigate("/next/invoices"))
+  await act(() => view.router.navigate("/invoices"))
   expect(await drafts(view)).toHaveLength(0)
 })
 
@@ -257,18 +257,18 @@ test("editing an issued invoice goes to its page and says why", async () => {
       issueDocument(db, "done")
     }),
   )
-  await act(() => view.router.navigate("/next/invoices/done/edit"))
+  await act(() => view.router.navigate("/invoices/done/edit"))
   expect(await screen.findByText(/Only drafts can be edited/)).toBeTruthy()
-  expect(view.router.state.location.pathname).toBe("/next/invoices/done")
+  expect(view.router.state.location.pathname).toBe("/invoices/done")
 })
 
 test("a client in the address is chosen, and nothing is saved until something changes", async () => {
   const seeded = await renderRoutes(routes, "invoices")
-  await act(() => seeded.router.navigate(`/next/invoices/new?client=${seeded.client}`))
+  await act(() => seeded.router.navigate(`/invoices/new?client=${seeded.client}`))
   await waitFor(() =>
     expect(screen.getByRole<HTMLInputElement>("combobox", { name: "Client" }).value).toBe("Globex"),
   )
-  await act(() => seeded.router.navigate("/next/invoices"))
+  await act(() => seeded.router.navigate("/invoices"))
   expect(await drafts(seeded)).toHaveLength(0)
 })
 

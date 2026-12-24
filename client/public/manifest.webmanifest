@@ -1,7 +1,7 @@
 {
   "name": "Open Invoice",
   "short_name": "Open Invoice",
-  "start_url": "/next",
+  "start_url": "/",
   "display": "standalone",
   "icons": [
     {

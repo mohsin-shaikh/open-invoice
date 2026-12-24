@@ -156,7 +156,7 @@ const csv = async (view: View) => {
 test("lists the reports, with Time and Stock only while they're on", async () => {
   const view = await open("reports?basis=cash&currency=USD")
   const link = await screen.findByRole("link", { name: "Profit and loss" })
-  expect(link.getAttribute("href")).toBe("/next/reports/profit?basis=cash&currency=USD")
+  expect(link.getAttribute("href")).toBe("/reports/profit?basis=cash&currency=USD")
   expect(screen.getByRole("link", { name: "Who owes what" })).toBeTruthy()
   expect(screen.queryByRole("link", { name: "Time by project" })).toBeNull()
   expect(screen.queryByRole("link", { name: "Stock value" })).toBeNull()
@@ -204,7 +204,7 @@ test("who owes what, with links to clients", async () => {
   )
   expect(report.totals.total.amount).toBe(25500)
   expect(screen.getByRole("link", { name: '=Initech, "Inc"' }).getAttribute("href")).toBe(
-    `/next/clients/${other}`,
+    `/clients/${other}`,
   )
   expect(screen.queryByRole("combobox", { name: "Period" })).toBeNull()
   expect(facts()).toContain(`As of ${formatDate(today())}`)
@@ -249,12 +249,12 @@ test("time, with its records and the way to bill it", async () => {
   expect(report.total.unbilled.amount).toBe(90)
   expect(screen.getByRole("link", { name: "Unbilled worth, Site, $90.00" })).toBeTruthy()
   expect(screen.getByRole("link", { name: "Bill Globex for Site" }).getAttribute("href")).toBe(
-    `/next/bill?client=${view.client}`,
+    `/bill?client=${view.client}`,
   )
   expect((await csv(view)).lines).toContain("Site,Globex,90,90,0,90,90.00,USD")
   await addsUp(view, "Unbilled, all projects, 1:30", minutes)
   expect(screen.getByRole("link", { name: /^Time / }).getAttribute("href")).toBe(
-    `/next/time/projects/${project}`,
+    `/time/projects/${project}`,
   )
 })
 
@@ -265,14 +265,14 @@ test("stock value on a date, today at the latest", async () => {
   const report = await view.store.query(stockValueQuery({ report: "stock", on: today() }))
   expect(report.total.amount).toBe(2800)
   expect(screen.getByRole("link", { name: "Widget" }).getAttribute("href")).toBe(
-    `/next/stock/${widget}`,
+    `/stock/${widget}`,
   )
   expect((await csv(view)).lines).toContain("Widget,,7,,4,28.00,USD")
   await addsUp(view, "Total value, $28.00", cents)
   await view.user.click(screen.getByRole("link", { name: "Back to Stock value" }))
   await addsUp(view, "On hand, Widget, 7", Number)
 
-  await act(() => view.router.navigate("/next/reports/stock?on=2999-01-01"))
+  await act(() => view.router.navigate("/reports/stock?on=2999-01-01"))
   expect(await screen.findByText("Choose today or an earlier date.")).toBeTruthy()
   expect(screen.queryByRole("table")).toBeNull()
 })
@@ -303,10 +303,10 @@ describe("the address", () => {
     expect(facts()).toContain(`Up to ${formatDate(today())}`)
     expect(document.body.textContent).not.toContain("0001")
     const all = screen.getByRole("link", { name: "All reports" })
-    expect(all.getAttribute("href")).toBe("/next/reports?period=all_time&currency=USD")
+    expect(all.getAttribute("href")).toBe("/reports?period=all_time&currency=USD")
     await view.user.click(screen.getByRole("link", { name: "Net sales, all clients, $305.00" }))
     const back = await screen.findByRole("link", { name: "Back to Sales by client" })
-    expect(back.getAttribute("href")).toBe("/next/reports/clients?period=all_time&currency=USD")
+    expect(back.getAttribute("href")).toBe("/reports/clients?period=all_time&currency=USD")
     expect((await csv(view)).name).toBe(`Net sales up to ${today()} invoiced USD.csv`)
   })
 
@@ -328,7 +328,7 @@ describe("the address", () => {
     expect(await screen.findByRole("link", { name: "Total income, €9.00" })).toBeTruthy()
     expect(screen.getByRole("combobox", { name: "Currency" })).toBeTruthy()
     expect(screen.getByText("Costs are kept in USD, so this EUR report has none.")).toBeTruthy()
-    await act(() => view.router.navigate("/next/reports/profit"))
+    await act(() => view.router.navigate("/reports/profit"))
     expect(await screen.findByText(/other currencies are counted here, in USD/)).toBeTruthy()
   })
 
@@ -408,7 +408,7 @@ test("Settings chooses which basis reports start with", async () => {
   await view.user.click(screen.getByRole("button", { name: "Save" }))
   await screen.findAllByText("Invoicing settings saved")
   await seed(view)
-  await act(() => view.router.navigate("/next/reports/profit"))
+  await act(() => view.router.navigate("/reports/profit"))
   expect(await screen.findByRole("link", { name: "Total income, $50.00" })).toBeTruthy()
   expect(facts()).toContain("Income counted when paid")
   await act(() => view.store.write((db) => setSetting(db, "report_basis", "invoiced")))
@@ -445,7 +445,7 @@ describe("home", () => {
     )
     const top = within(await screen.findByRole("region", { name: "Top clients" }))
     await view.user.click(await top.findByRole("link", { name: "Sales to Globex, $1,280.00" }))
-    await waitFor(() => expect(view.router.state.location.pathname).toBe("/next/reports/clients"))
+    await waitFor(() => expect(view.router.state.location.pathname).toBe("/reports/clients"))
     expect(
       await screen.findByRole("link", { name: "Net sales, Globex, $1,280.00" }),
     ).toBeTruthy()

@@ -18,7 +18,7 @@ import { StoreProvider } from "../db/StoreProvider"
 import { renderAt, renderWithStore } from "../core/test-utils"
 import * as schedules from "../db/repos/schedules"
 import { DueDraftsCreator } from "./DueDrafts"
-import { createDatabase, renderNext } from "./testing"
+import { createDatabase, renderApp } from "./testing"
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] })
@@ -32,7 +32,7 @@ afterEach(() => {
 
 async function open() {
   let store!: Store
-  const view = renderNext("/next", { onStore: (next) => next && (store = next) })
+  const view = renderApp("/", { onStore: (next) => next && (store = next) })
   await createDatabase(view.user, "Services", view.router)
   const write = async <T,>(run: (db: Database) => T) => act(() => store.write(run))
   return { ...view, write, store: () => store }
@@ -79,7 +79,7 @@ test("three months left create three drafts and one toast, and reopening creates
   expect(screen.getAllByText(/created from recurring/)).toHaveLength(1)
 
   await view.user.click(screen.getByRole("button", { name: "View drafts" }))
-  expect(view.router.state.location.pathname).toBe("/next/invoices")
+  expect(view.router.state.location.pathname).toBe("/invoices")
   expect(view.router.state.location.search).toBe("?show=draft")
 
   toast.dismiss()
@@ -103,7 +103,7 @@ test("a new day creates the next one, and the toast opens it", async () => {
   await screen.findByText("1 draft created from a recurring invoice")
   const [draft] = await documents(view)
   await view.user.click(screen.getByRole("button", { name: "View draft" }))
-  expect(view.router.state.location.pathname).toBe(`/next/invoices/${draft.id}`)
+  expect(view.router.state.location.pathname).toBe(`/invoices/${draft.id}`)
 })
 
 test("nothing is written with the module off or nothing due; a client coming back catches up", async () => {
@@ -143,7 +143,7 @@ test("a failing schedule is shown, doesn't loop, and can be tried again", async 
   await settle()
   expect(screen.queryByText("Couldn't create a recurring draft", { ignore: "[data-ui-sdk-announcer]" })).toBeNull()
 
-  await act(() => view.router.navigate("/next/recurring"))
+  await act(() => view.router.navigate("/recurring"))
   await screen.findByText("Draft not created")
   expect(screen.getByText(/line 1 quantity/)).toBeTruthy()
 
@@ -165,7 +165,7 @@ test("saving a schedule creates what it owes, a failed one included", async () =
   await screen.findByText("Couldn't create a recurring draft")
   toast.dismiss()
 
-  await act(() => view.router.navigate(`/next/recurring/${id}/edit`))
+  await act(() => view.router.navigate(`/recurring/${id}/edit`))
   const quantity = await screen.findByRole("textbox", { name: "Quantity" })
   await view.user.clear(quantity)
   await view.user.type(quantity, "2")

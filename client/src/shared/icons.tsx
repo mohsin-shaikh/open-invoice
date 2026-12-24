@@ -38,38 +38,6 @@ export const MonitorIcon = () => (
   </Icon>
 )
 
-export const DatabaseIcon = () => (
-  <Icon>
-    <ellipse cx="12" cy="5" rx="8" ry="3" />
-    <path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3" />
-  </Icon>
-)
-
-export const ChevronDownIcon = () => (
-  <Icon>
-    <path d="M6 9l6 6 6-6" />
-  </Icon>
-)
-
-export const CheckIcon = () => (
-  <Icon>
-    <path d="M5 12l5 5L20 7" />
-  </Icon>
-)
-
-export const AlertIcon = () => (
-  <Icon>
-    <circle cx="12" cy="12" r="9" />
-    <path d="M12 8v4M12 16h.01" />
-  </Icon>
-)
-
-export const SpinnerIcon = () => (
-  <Icon>
-    <path d="M21 12a9 9 0 1 1-6.2-8.6" />
-  </Icon>
-)
-
 export const LogoIcon = () => (
   <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
     <rect x="3" y="2" width="18" height="20" rx="3" fill="currentColor" />

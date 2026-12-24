@@ -67,7 +67,7 @@ async function setup({ on = true } = {}) {
       return { project, design, fixes, train, travel }
     }),
   )
-  const go = (path: string) => act(() => view.router.navigate(`/next/${path}`))
+  const go = (path: string) => act(() => view.router.navigate(`/${path}`))
   return { ...view, ...ids, go }
 }
 
@@ -119,7 +119,7 @@ test("lists who has unbilled work, and bills all of it for what the screen said"
 
   const made = await invoices(view)
   expect(made).toHaveLength(1)
-  expect(view.router.state.location.pathname).toBe(`/next/invoices/${made[0].id}/edit`)
+  expect(view.router.state.location.pathname).toBe(`/invoices/${made[0].id}/edit`)
   expect(linesTotal(made[0].lines, "USD")).toBe(27500)
   expect(Object.values(await links(view)).every(Boolean)).toBe(true)
 })
@@ -195,7 +195,7 @@ test("explains entries without a rate, and drops work that changes elsewhere", a
   expect(screen.getAllByText("No rate")).toHaveLength(2)
   expect(screen.getByText(/2 ticked entries have no rate/)).toBeTruthy()
   expect(screen.getByRole("link", { name: "Set a rate for Website" }).getAttribute("href")).toBe(
-    `/next/time/projects/${view.project}`,
+    `/time/projects/${view.project}`,
   )
 
   await view.user.click(box(/Fixes/))
@@ -261,13 +261,13 @@ test("the client's page and Home say what's unbilled and lead to billing it", as
   const view = await setup()
   await view.go(`clients/${view.client}`)
   const link = await screen.findByRole("link", { name: "Bill work" })
-  expect(link.getAttribute("href")).toBe(`/next/bill?client=${view.client}`)
+  expect(link.getAttribute("href")).toBe(`/bill?client=${view.client}`)
   expect(link.closest("section")!.textContent).toContain("$275.00")
 
   await view.go("")
   const tile = await screen.findByRole("group", { name: "Unbilled work (USD)" })
   expect(tile.textContent).toContain("$275.00")
-  expect(within(tile).getByRole("link").getAttribute("href")).toBe("/next/bill")
+  expect(within(tile).getByRole("link").getAttribute("href")).toBe("/bill")
 })
 
 test("removing a billed line frees its work, and Undo bills it once again", async () => {
@@ -363,11 +363,11 @@ test("an issued invoice shows what each line covers, and voiding says what comes
   const panel = screen.getByRole("heading", { name: "Billed work" }).parentElement!
   expect(panel.textContent).toContain("2:30 from 2 time entries")
   expect(within(panel).getByRole("link", { name: "Dec 1, 2026" }).getAttribute("href")).toBe(
-    `/next/time/projects/${view.project}`,
+    `/time/projects/${view.project}`,
   )
   await view.user.click(within(panel).getByRole("button", { name: /Line 2 · Train/ }))
   expect(within(panel).getByRole("link", { name: "Dec 3, 2026" }).getAttribute("href")).toBe(
-    `/next/expenses/${view.train}`,
+    `/expenses/${view.train}`,
   )
   await act(() => view.store.write((db) => setModule(db, "time", false)))
   await waitFor(() =>

@@ -226,13 +226,13 @@ describe("expected plans run end to end", () => {
 
 describe("label contract", () => {
   const starts = [
-    "/next",
-    "/next/invoices",
-    "/next/invoices/new",
-    "/next/invoices/:INV-0001",
-    "/next/invoices/:draft/edit",
-    "/next/clients",
-    "/next/clients/new",
+    "/",
+    "/invoices",
+    "/invoices/new",
+    "/invoices/:INV-0001",
+    "/invoices/:draft/edit",
+    "/clients",
+    "/clients/new",
   ]
 
   test("eval/pages.json matches the real pages", async () => {

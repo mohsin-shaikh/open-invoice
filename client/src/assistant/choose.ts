@@ -4,7 +4,6 @@
 import type { Choice, ChoiceState } from "./choice"
 import { askServer, HostedError, planWithHosted, type AskHosted, type HostedCause } from "./hosted"
 import { pageAskedFor } from "./needle/tools"
-import { isNewApp } from "./page"
 import type { PlannedWith, Planner } from "./runner"
 
 export const PAUSE_MS = 60_000
@@ -74,8 +73,8 @@ export function createPlanner({ choice, needle, provider, ask = askDefault, now 
     const { model, code } = choice.getState()
     if (!model) throw new PlanError("Choose which model to use first, in Settings → Assistant.")
 
-    // These need no model at all.
-    if (!isNewApp(page.path) || pageAskedFor(command)) {
+    // Only asking for a page needs no model at all.
+    if (pageAskedFor(command)) {
       const planned = await planWithHosted(command, page, async () => [], { today, lastClient })
       return { ...planned, replies: [], generateMs: [], by: { model: "none" } }
     }

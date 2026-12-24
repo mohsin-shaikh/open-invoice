@@ -2,7 +2,7 @@ import type { ToolCall } from "@open-invoice/shared"
 import { describe, expect, test } from "vitest"
 import { planCommand, type NextCalls, type Round } from "./planCommand"
 
-const home = { path: "/next", labels: ["New client: press", "New invoice: press", "Currency: setValue"] }
+const home = { path: "/", labels: ["New client: press", "New invoice: press", "Currency: setValue"] }
 const create: ToolCall = { name: "create_invoice", arguments: { client: "Acme", description: "logo", rate: 100 } }
 
 // Answers each round with the next calls (the last ones again when they run out).
@@ -21,10 +21,8 @@ const plan = (command: string, model: ReturnType<typeof scripted>, page = home) 
 const say = (text: string) => ({ ok: true, plan: { say: text } })
 
 describe("planCommand", () => {
-  test("works only on /next, and a command for a page asks no model", async () => {
+  test("a command for a page asks no model", async () => {
     const model = scripted([{ calls: [create] }])
-    const old = await plan("bill Acme 100", model, { path: "/invoices", labels: [] })
-    expect(old.read).toEqual(say("I only work in the new app. Open /next and ask me there."))
     expect((await plan("clients", model)).calls).toEqual([{ name: "go_to_page", arguments: { page: "clients" } }])
     expect(model.rounds).toHaveLength(0)
   })

@@ -42,7 +42,7 @@ const status = {
   on: true,
   provider: "Example AI",
   termsUrl: "https://example.com/terms",
-  version: 1,
+  version: 2,
 }
 
 let calls: () => Promise<Response>
@@ -157,7 +157,7 @@ describe("online", () => {
     await seedBooks({ clients: [{ name: "Initech" }, { name: "Hooli" }] })
     online()
     calls = async () => json({ calls: [] })
-    const { user } = await renderBooks("/next/clients")
+    const { user } = await renderBooks("/clients")
     await screen.findAllByText("Initech")
     await user.type(await box(), "what is new{Enter}")
     await within(conversation()).findByText("I can't do that here yet.")
@@ -165,7 +165,7 @@ describe("online", () => {
     const day = new Date()
     const two = (n: number) => String(n).padStart(2, "0")
     expect(init!.body).toBe(
-      `{"version":1,"command":"what is new","page":"/next/clients","today":"${day.getFullYear()}-${two(day.getMonth() + 1)}-${two(day.getDate())}"}`,
+      `{"version":2,"command":"what is new","page":"/clients","today":"${day.getFullYear()}-${two(day.getMonth() + 1)}-${two(day.getDate())}"}`,
     )
     expect(within(conversation()).getByText("Planned by Example AI")).toBeTruthy()
     expect(needle.asked + needle.loads).toBe(0)
@@ -237,7 +237,7 @@ describe("Settings → Assistant", () => {
   test("changes the code and keeps the offline model", async () => {
     online()
     assistantChat.setOpen(false)
-    const { user } = await renderBooks("/next/settings/assistant")
+    const { user } = await renderBooks("/settings/assistant")
     const keep = await screen.findByRole("switch", { name: "Keep the offline model on this computer" })
     expect(screen.getByText("Not downloaded.")).toBeTruthy()
     await user.click(keep)
@@ -263,7 +263,7 @@ describe("Settings → Assistant", () => {
 
   test("no agent can see or change any of it", async () => {
     online()
-    await renderBooks("/next/settings/assistant")
+    await renderBooks("/settings/assistant")
     await screen.findByRole("switch", { name: /offline model/ })
     const seen = JSON.stringify(agent.snapshot())
     for (const hidden of ["Access code", "On this computer", "Which model", "offline model", "Remove code", "Save code"])

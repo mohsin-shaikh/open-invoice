@@ -7,8 +7,8 @@ import {
   readBackup,
   writeBackup,
   type Backup,
-} from "../storage/backups.ts"
-import { loadSql } from "../storage/sqlite.ts"
+} from "./backups.ts"
+import { loadSql } from "./sqlite.ts"
 import { exportDatabase, openDatabase } from "./open.ts"
 import { row, rows, transaction } from "./query.ts"
 import { noReceipts, type Receipts } from "./receipts.ts"

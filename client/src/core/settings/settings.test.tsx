@@ -93,7 +93,7 @@ describe("business", () => {
     await user.click(screen.getByRole("link", { name: "Taxes" }))
     expect(await screen.findByRole("alertdialog", { name: "Leave without saving?" })).toBeTruthy()
     await user.click(screen.getByRole("button", { name: "Stay" }))
-    expect(router.state.location.pathname).toBe("/next/settings")
+    expect(router.state.location.pathname).toBe("/settings")
   })
 
   test("doesn't ask once saved", async () => {
@@ -102,7 +102,7 @@ describe("business", () => {
     await save(user)
     await screen.findAllByText("Business details saved")
     await user.click(screen.getByRole("link", { name: "Numbering" }))
-    expect(router.state.location.pathname).toBe("/next/settings/numbering")
+    expect(router.state.location.pathname).toBe("/settings/numbering")
   })
 })
 

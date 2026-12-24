@@ -57,7 +57,7 @@ async function open() {
       return mug
     }),
   )
-  const go = (path: string) => act(() => view.router.navigate(`/next/${path}`))
+  const go = (path: string) => act(() => view.router.navigate(`/${path}`))
   const read = (id: string) => view.store.write((db) => getDocument(db, id)!)
   const onHand = async () => (await view.store.query(stockQuery()))[0].on_hand
   return { ...view, mug, go, read, onHand }
@@ -113,11 +113,11 @@ test("a receipt's page says how it was paid and what moved, with nothing owed", 
   expect(paper.textContent).toContain("Paid with Check")
   const moved = screen.getByRole("region", { name: "Stock moved" })
   expect(within(moved).getByRole("link", { name: "Mug" }).getAttribute("href")).toBe(
-    `/next/stock/${view.mug}`,
+    `/stock/${view.mug}`,
   )
   expect(moved.textContent).toContain("-2 Sold")
   expect(screen.getByRole("link", { name: "Return…" }).getAttribute("href")).toBe(
-    "/next/credit-notes/new?receipt=sr",
+    "/credit-notes/new?receipt=sr",
   )
   expect(screen.queryByText(/balance|remind|due/i)).toBeNull()
 })
@@ -153,7 +153,7 @@ test("a return is refunded as it's issued, with nothing to apply", async () => {
   await screen.findByRole("form", { name: "Credit note" })
   expect(await screen.findByText("Left to credit")).toBeTruthy()
   expect(screen.getByRole("link", { name: "SR-0001" }).getAttribute("href")).toBe(
-    "/next/sales-receipts/sr",
+    "/sales-receipts/sr",
   )
   expect(screen.queryByRole("textbox", { name: "Scan or add" })).toBeNull()
 
@@ -193,7 +193,7 @@ test("a receipt's payment is taken back only through the receipt", async () => {
   await view.go(`payments/${payment.id}`)
   await heading("Payment of $20.00")
   expect(screen.getByRole("link", { name: "Sales receipt SR-0001" }).getAttribute("href")).toBe(
-    "/next/sales-receipts/sr",
+    "/sales-receipts/sr",
   )
   expect(screen.getByText(/void the receipt/)).toBeTruthy()
   for (const name of [/Reverse/, /Refund/, /Apply/, /^Take/]) {

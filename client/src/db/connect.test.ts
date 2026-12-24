@@ -1,6 +1,6 @@
 import type { Database } from "sql.js"
 import { afterEach, expect, test, vi } from "vitest"
-import { openFile } from "../storage/dbFile.ts"
+import { openFile } from "./dbFile.ts"
 import { disk } from "../test/disk.ts"
 import {
   booksFrom,
@@ -112,7 +112,7 @@ test("only one tab edits at a time", async () => {
 
 test("the lock is released when nothing is picked or the new file can't be written", async () => {
   const held = fakeLocks()
-  const dbFile = await import("../storage/dbFile.ts")
+  const dbFile = await import("./dbFile.ts")
   const pick = vi.spyOn(dbFile, "openFile").mockResolvedValueOnce(null)
   expect(await openBooks()).toBeNull()
   expect(held.size).toBe(0)

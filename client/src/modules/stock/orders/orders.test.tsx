@@ -47,7 +47,7 @@ async function open({ currency, due_date, untracked, path = "purchase-orders/one
       return { widget, gadget }
     }),
   )
-  await act(() => view.router.navigate(`/next/${path}`))
+  await act(() => view.router.navigate(`/${path}`))
   const onHand = async (id: string) =>
     (await view.store.write((db) => stockItemQuery(id).read(db)))!.on_hand
   const state = async () => (await view.store.write((db) => getDocument(db, "one")!)).state

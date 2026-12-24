@@ -1,4 +1,4 @@
-import type { DbFile, FileSlot, RememberedFile } from "../storage/dbFile"
+import type { DbFile, FileSlot, RememberedFile } from "../db/dbFile"
 import { memoryFolder } from "./folder"
 
 const receipts = memoryFolder()
@@ -49,7 +49,7 @@ export const createFile = async (slot?: FileSlot) => at(slot).file
 export const openFile = async (slot?: FileSlot) => at(slot).file
 export const rememberedFile = async (slot?: FileSlot): Promise<RememberedFile | null> => {
   const { bytes, remembered, file } = at(slot)
-  // The old app's file counts as remembered as soon as it exists.
+  // A file outside the slots counts as remembered as soon as it exists.
   if (!(slot ? remembered : bytes)) return null
   return { name: file.name, granted: true, reopen: async () => file }
 }

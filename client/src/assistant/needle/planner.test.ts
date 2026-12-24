@@ -4,7 +4,7 @@ import { planWithNeedle } from "./planner"
 import { amountsIn, clientIn, pageAskedFor } from "./tools"
 
 const today = new Date(2026, 11, 20)
-const dashboard = { path: "/next", labels: ["New client: press", "New invoice: press", "Currency: setValue"] }
+const dashboard = { path: "/", labels: ["New client: press", "New invoice: press", "Currency: setValue"] }
 const reply = (calls: unknown[]) => `<think>ok</think><tool_call>${JSON.stringify(calls)}</tool_call>`
 
 // Answers each query with the next scripted reply (the last one again when they run out).
@@ -58,7 +58,7 @@ describe("pageAskedFor", () => {
 })
 
 const clientsPage = {
-  path: "/next/clients",
+  path: "/clients",
   labels: ["New client: press", "Search clients: setValue", "Actions for Initech: press", "Actions for example client: press"],
 }
 const goTo = (label: string) => [
@@ -77,13 +77,13 @@ const steps = (planned: Awaited<ReturnType<typeof planWithNeedle>>) =>
 describe("planWithNeedle", () => {
   test("asking to see a page goes there without asking Needle", async () => {
     const needle = scripted([reply([{ name: "open_invoice", arguments: { number: "clients" } }])])
-    const planned = await planWithNeedle("Can you show me my clients?", pageFromSnapshot("/next/invoices", []), needle.complete, { today })
+    const planned = await planWithNeedle("Can you show me my clients?", pageFromSnapshot("/invoices", []), needle.complete, { today })
     expect(steps(planned)).toEqual(goTo("Clients"))
     expect(needle.queries).toHaveLength(0)
   })
 
   test("open_invoice with a page name goes to that page, and with no number does nothing", async () => {
-    const page = pageFromSnapshot("/next/invoices", [])
+    const page = pageFromSnapshot("/invoices", [])
     const toClients = scripted([reply([{ name: "open_invoice", arguments: { number: "clients" } }])])
     expect(steps(await planWithNeedle("bring up my client list", page, toClients.complete, { today }))).toEqual(goTo("Clients"))
     const nonsense = scripted([reply([{ name: "delete_invoice", arguments: { number: "the old one" } }])])
@@ -154,7 +154,7 @@ describe("planWithNeedle", () => {
 
   test("on a client's own page a change fills its form and saves", async () => {
     const needle = scripted([reply([{ name: "add_client", arguments: { name: "Initech", email: "ap@initech.com" } }])])
-    const planned = await planWithNeedle("change the email to ap@initech.com", { path: "/next/clients/:id/edit", labels: [] }, needle.complete, {
+    const planned = await planWithNeedle("change the email to ap@initech.com", { path: "/clients/:id/edit", labels: [] }, needle.complete, {
       today,
     })
     expect(steps(planned)).toEqual([
@@ -213,7 +213,7 @@ describe("planWithNeedle", () => {
   })
 
   test("tells Needle what couldn't be done, and says why when nothing could", async () => {
-    const list = pageFromSnapshot("/next/invoices", [])
+    const list = pageFromSnapshot("/invoices", [])
     const needle = scripted([reply([{ name: "save_invoice", arguments: {} }]), reply([{ name: "save_invoice", arguments: {} }])])
     const planned = await planWithNeedle("save it", list, needle.complete, { today, feedback: true })
     expect(needle.queries[1]).toContain("Couldn't do: save_invoice: no invoice is open to save.")
@@ -222,7 +222,7 @@ describe("planWithNeedle", () => {
 
   test("a reply that only calls functions we don't have says it can't, safely", async () => {
     const needle = scripted([reply([{ name: "get_weather", arguments: {} }])])
-    const planned = await planWithNeedle("what's the weather today?", pageFromSnapshot("/next/invoices", []), needle.complete, { today })
+    const planned = await planWithNeedle("what's the weather today?", pageFromSnapshot("/invoices", []), needle.complete, { today })
     expect(planned.read).toEqual({ ok: true, plan: { say: "I can't do that here yet." } })
   })
 
@@ -230,7 +230,7 @@ describe("planWithNeedle", () => {
     "a stray line item on %j doesn't make a new invoice",
     async (command) => {
       const needle = scripted([reply([{ name: "add_line_item", arguments: { description: "paid" } }])])
-      const planned = await planWithNeedle(command, pageFromSnapshot("/next/invoices", []), needle.complete, { today })
+      const planned = await planWithNeedle(command, pageFromSnapshot("/invoices", []), needle.complete, { today })
       expect(planned.read).toEqual({ ok: true, plan: { say: "I can't do that here yet." } })
     },
   )
@@ -248,7 +248,7 @@ describe("planWithNeedle", () => {
     steps(await planWithNeedle(command, page, scripted([reply(calls), reply([])]).complete, { today }))
 
   test("deleting an issued invoice opens its Void question, whose button asks the person", async () => {
-    const list = { path: "/next/invoices", labels: ["Actions for INV-0003: press"] }
+    const list = { path: "/invoices", labels: ["Actions for INV-0003: press"] }
     expect(await plan("delete inv-0003", list, [{ name: "delete_invoice", arguments: { number: "3" } }])).toEqual([
       { ref: "Actions for INV-0003", action: "press", args: ["Void…"] },
       { ref: "Void INV-0003?", action: "press", args: ["Void invoice"] },
@@ -256,7 +256,7 @@ describe("planWithNeedle", () => {
   })
 
   test("a row that isn't on the list as shown is searched for, past any filter", async () => {
-    const list = { path: "/next/invoices", labels: ["Actions for INV-0099: press"] }
+    const list = { path: "/invoices", labels: ["Actions for INV-0099: press"] }
     expect(await plan("open INV-0003", list, [{ name: "open_invoice", arguments: { number: "INV-0003" } }])).toEqual([
       { ref: "Filter invoices", action: "setValue", args: ["all"] },
       { ref: "Search invoices", action: "setValue", args: ["INV-0003"] },
@@ -265,7 +265,7 @@ describe("planWithNeedle", () => {
   })
 
   test("a tax goes on every line, and a discount is an amount unless the words say percent", async () => {
-    const form = { path: "/next/invoices/new", labels: ["Remove line 1: press", "Remove line 2: press"] }
+    const form = { path: "/invoices/new", labels: ["Remove line 1: press", "Remove line 2: press"] }
     expect(await plan("tax 18 percent", form, [{ name: "set_tax", arguments: { percent: 18 } }])).toEqual([
       { ref: "Line 1 > Tax", action: "setValue", args: [{ tax: "18%" }] },
       { ref: "Line 2 > Tax", action: "setValue", args: [{ tax: "18%" }] },
@@ -276,7 +276,7 @@ describe("planWithNeedle", () => {
   })
 
   test("an invoice that's only being viewed isn't changed, and no new one is started", async () => {
-    const view = { path: "/next/invoices/:id", labels: ["Copy: press"] }
+    const view = { path: "/invoices/:id", labels: ["Copy: press"] }
     expect(await plan("add a line: logo, 1 at 300", view, [{ name: "add_line_item", arguments: { description: "logo", rate: 300 } }])).toMatchObject({
       plan: { say: expect.stringContaining("isn't open for editing") },
     })
@@ -298,12 +298,5 @@ describe("planWithNeedle", () => {
     ["set the invoice email for Initech to ap@initech.com", "update_client", { client: "Initech", email: "ap@initech.com" }],
   ])("%j is still about a client", async (command, name, args) => {
     expect(await plan(command, clientsPage, [{ name, arguments: args }])).toContainEqual({ ref: "Save", action: "press" })
-  })
-
-  test("on the old pages it says where it works, without asking Needle", async () => {
-    const needle = scripted([reply([])])
-    const planned = await planWithNeedle("make an invoice for Acme", { path: "/invoices", labels: [] }, needle.complete, { today })
-    expect(planned.read).toMatchObject({ plan: { say: expect.stringContaining("/next") } })
-    expect(needle.queries).toHaveLength(0)
   })
 })
