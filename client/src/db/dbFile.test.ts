@@ -68,15 +68,14 @@ afterEach(() => {
   Reflect.deleteProperty(window, "showDirectoryPicker")
 })
 
-const receiptsOf = async () => (await real.openFile("books"))!.receipts!
+const receiptsOf = async () => (await real.openFile())!.receipts!
 
-test("only the books slot's files have a folder, and only with a folder picker", async () => {
+test("a file has a folder only with a folder picker", async () => {
   fakeIndexedDb()
   pickers(handle("books.db"))
-  expect((await real.openFile("books"))!.receipts).toBeUndefined()
+  expect((await real.openFile())!.receipts).toBeUndefined()
   pickers(handle("books.db"), async () => null)
-  expect((await real.openFile("books"))!.receipts).toBeDefined()
-  expect((await real.openFile())!).not.toHaveProperty("receipts")
+  expect((await real.openFile())!.receipts).toBeDefined()
 })
 
 test("picks the folder from the file, checks it and remembers it", async () => {

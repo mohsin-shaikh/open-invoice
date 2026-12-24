@@ -74,7 +74,7 @@ test("without permission it waits for a click", async () => {
 
 test("opening an existing file connects, and a dismissed picker says nothing", async () => {
   await remembered()
-  disk.put(disk.read("books"), "books")
+  disk.put(disk.read())
   const open = vi.fn(pickedFiles.open).mockResolvedValueOnce(null)
   const { user, onConnect } = show({ open }, false)
   await user.click(button("Open database…"))
@@ -102,7 +102,7 @@ async function oldApp() {
 
 async function newer() {
   await remembered()
-  const db = new (await loadSql()).Database(disk.read("books")!)
+  const db = new (await loadSql()).Database(disk.read()!)
   db.exec("PRAGMA user_version = 99")
   return db.export()
 }
@@ -112,7 +112,7 @@ test.each([
   ["isn't an Open Invoice database", async () => new TextEncoder().encode("hello")],
   ["from a newer version", newer],
 ])("a file that is %s is explained, and you can start over", async (words, make) => {
-  disk.put(await make(), "books")
+  disk.put(await make())
   const { user, onConnect } = show({}, false)
   await user.click(button("Open database…"))
   expect((await screen.findByRole("alert")).textContent).toContain(words)
@@ -150,7 +150,7 @@ test("a browser with pickers still uses the picker path", async () => {
   await user.click(button("Create database…"))
   await connected(onConnect)
   expect(create).toHaveBeenCalledOnce()
-  expect(disk.read("books")).toBeTruthy()
+  expect(disk.read()).toBeTruthy()
 })
 
 test("without a picker, create and open need none and books stay in this browser", async () => {

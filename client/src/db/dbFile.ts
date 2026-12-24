@@ -2,9 +2,9 @@ export type DbFile = {
   name: string
   read(): Promise<Uint8Array>
   write(bytes: Uint8Array): Promise<void>
-  /** Only for a slot's files: keeps it as the one to reopen, once its contents are accepted. */
+  /** Only for a picked file: keeps it as the one to reopen, once its contents are accepted. */
   remember?(): Promise<void>
-  /** Only for a slot's files, where folders can be picked. */
+  /** In the browser's own storage, and for a picked file where folders can be picked. */
   receipts?: ReceiptFolder
   /** Only in the browser's own storage: whether the browser promised not to clear it. */
   protected?(): Promise<boolean>
@@ -57,7 +57,7 @@ export const canUseFiles =
   typeof pickers.showSaveFilePicker === "function"
 
 const pickerOptions: PickerOptions = {
-  id: "invoice-database",
+  id: "books-database",
   types: [
     {
       description: "Invoice database",
@@ -91,35 +91,19 @@ async function allowed(handle: FileSystemHandle) {
   return (await permitted.requestPermission({ mode: "readwrite" })) === "granted"
 }
 
-const slots = {
-  books: {
-    key: "books",
-    pickerId: "books-database",
-    suggestedName: "books.db",
-    folderKey: "books-folder",
-    folderPickerId: "books-folder",
-  },
-}
+// Where the picked file and its folder are remembered.
+const fileKey = "books"
+const folderKey = "books-folder"
 
-export type FileSlot = keyof typeof slots
-
-const optionsFor = (slot?: FileSlot): PickerOptions =>
-  slot ? { ...pickerOptions, id: slots[slot].pickerId } : pickerOptions
-
-async function adopt(pick: () => Promise<FileSystemFileHandle>, slot?: FileSlot) {
+async function adopt(pick: () => Promise<FileSystemFileHandle>): Promise<DbFile | null> {
   try {
     const handle = await pick()
     if (!(await allowed(handle))) return null
-    const file = toDbFile(handle)
-    if (slot) {
-      return {
-        ...file,
-        receipts: pickers.showDirectoryPicker && folderOf(handle, slot),
-        remember: async () => void (await remember(handle, slots[slot].key)),
-      }
+    return {
+      ...toDbFile(handle),
+      receipts: pickers.showDirectoryPicker && folderOf(handle),
+      remember: async () => void (await remember(handle, fileKey)),
     }
-    await remember(handle, handleKey)
-    return file
   } catch (error) {
     if (isCancel(error)) return null
     throw error
@@ -127,8 +111,7 @@ async function adopt(pick: () => Promise<FileSystemFileHandle>, slot?: FileSlot)
 }
 
 // A file handle doesn't reveal its folder, so a person picks it, and `resolve` checks the pick.
-function folderOf(file: FileSystemFileHandle, slot: FileSlot): ReceiptFolder {
-  const { folderKey, folderPickerId } = slots[slot]
+function folderOf(file: FileSystemFileHandle): ReceiptFolder {
   let chosen: PermittedFolder | undefined
 
   const holds = async (folder: PermittedFolder) => (await folder.resolve(file))?.length === 1
@@ -157,7 +140,7 @@ function folderOf(file: FileSystemFileHandle, slot: FileSlot): ReceiptFolder {
           folder = await pickers.showDirectoryPicker!({
             mode: "readwrite",
             startIn: file,
-            id: folderPickerId,
+            id: "books-folder",
           })
         } catch (error) {
           if (isCancel(error)) return "cancelled"
@@ -174,35 +157,25 @@ function folderOf(file: FileSystemFileHandle, slot: FileSlot): ReceiptFolder {
   }
 }
 
-export const createFile = (slot?: FileSlot) =>
-  adopt(
-    () =>
-      pickers.showSaveFilePicker!({
-        ...optionsFor(slot),
-        suggestedName: slot ? slots[slot].suggestedName : "invoices.db",
-      }),
-    slot
-  )
+export const createFile = () =>
+  adopt(() => pickers.showSaveFilePicker!({ ...pickerOptions, suggestedName: "books.db" }))
 
-export const openFile = (slot?: FileSlot) =>
-  adopt(async () => (await pickers.showOpenFilePicker!(optionsFor(slot)))[0], slot)
+export const openFile = () =>
+  adopt(async () => (await pickers.showOpenFilePicker!(pickerOptions))[0])
 
-export async function rememberedFile(slot?: FileSlot): Promise<RememberedFile | null> {
+export async function rememberedFile(): Promise<RememberedFile | null> {
   if (!canUseFiles) return null
-  const key = slot ? slots[slot].key : handleKey
-  const handle = (await handles("readonly", (store) => store.get(key))) as
+  const handle = (await handles("readonly", (store) => store.get(fileKey))) as
     PermittedHandle | undefined
   if (!handle) return null
   return {
     name: handle.name,
     granted: (await handle.queryPermission({ mode: "readwrite" })) === "granted",
-    reopen: () => adopt(async () => handle, slot),
+    reopen: () => adopt(async () => handle),
   }
 }
 
 // File handles survive a reload only in IndexedDB; localStorage can't hold them.
-const handleKey = "database"
-
 function handles<T>(mode: IDBTransactionMode, run: (store: IDBObjectStore) => IDBRequest<T>) {
   return new Promise<T>((resolve, reject) => {
     const open = indexedDB.open("invoice-builder", 1)

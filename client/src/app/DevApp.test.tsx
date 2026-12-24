@@ -30,7 +30,7 @@ test("?file=browser works without a picker and exposes window.books", async () =
   await createDatabase(user, "Services", router)
   expect(screen.getByText("books-dev.db")).toBeTruthy()
   expect(stored.has("books-dev.db")).toBe(true)
-  expect(disk.read("books")).toBeNull()
+  expect(disk.read()).toBeNull()
 
   await act(() => exposed()!.seed(105))
   await act(() => exposed()!.seed(1))

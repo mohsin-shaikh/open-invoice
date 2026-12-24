@@ -39,6 +39,5 @@ afterEach(async () => {
   await new Promise((resolve) => setTimeout(resolve))
   localStorage.clear()
   disk.put(null)
-  disk.put(null, "books")
   window.history.replaceState(null, "", "/")
 })

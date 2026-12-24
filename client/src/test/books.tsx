@@ -20,7 +20,7 @@ type Seed = {
 }
 
 async function withBooks<T>(run: (db: Database) => T) {
-  const db = openDatabase(await loadSql(), disk.read("books")!)
+  const db = openDatabase(await loadSql(), disk.read()!)
   try {
     return run(db)
   } finally {
@@ -49,7 +49,7 @@ export async function seedBooks({ clients = [], issued = [], drafts = [] }: Seed
       ids[getDocument(db, id)!.number!] = id
     }
     drafts.forEach(({ client }, i) => (ids[i ? `draft${i + 1}` : "draft"] = draft(client)))
-    disk.put(exportDatabase(db), "books")
+    disk.put(exportDatabase(db))
     return { ids }
   })
 }
@@ -64,7 +64,7 @@ export const savedClients = () =>
 
 /** The real app at one of its pages, over the seeded books. */
 export async function renderBooks(path = "/invoices") {
-  if (!disk.read("books")) await seedBooks()
+  if (!disk.read()) await seedBooks()
   window.history.replaceState(null, "", path)
   const user = userEvent.setup()
   const view = render(<AppRoot />)

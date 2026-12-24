@@ -78,7 +78,7 @@ test("a failed save shows in the footer, keeps the file open, and can be retried
   vi.spyOn(console, "error").mockImplementation(() => {})
   const { user, router } = renderApp("/settings/modules")
   await createDatabase(user, "Services", router)
-  const file = (await (await import("../db/dbFile")).openFile("books"))!
+  const file = (await (await import("../db/dbFile")).openFile())!
   const write = vi.spyOn(file, "write").mockRejectedValue(new Error("disk full"))
 
   await user.click(await screen.findByRole("switch", { name: "Stock" }))
@@ -103,7 +103,7 @@ test("a failed save raises one toast, however often it fails again, and retries 
   const { user, router } = renderApp("/", { onStore: (next) => next && (store = next) })
   await createDatabase(user, "Services", router)
   await act(() => store.flush())
-  const file = (await (await import("../db/dbFile")).openFile("books"))!
+  const file = (await (await import("../db/dbFile")).openFile())!
   const write = vi.spyOn(file, "write").mockRejectedValue(new Error("disk full"))
   const add = (name: string) =>
     act(async () => {
@@ -155,7 +155,7 @@ test("commands go to each visible page and close the file", async () => {
 
   await command(user, "Close file")
   await screen.findByRole("button", { name: "Reopen books.db" })
-  expect(disk.read("books")).toBeTruthy()
+  expect(disk.read()).toBeTruthy()
 })
 
 test("one broken page leaves the shell usable", async () => {

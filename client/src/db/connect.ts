@@ -84,9 +84,9 @@ export type FileSource = {
 
 export const pickedFiles: FileSource = {
   supported: canUseFiles,
-  create: () => createFile("books"),
-  open: () => openFile("books"),
-  remembered: () => rememberedFile("books"),
+  create: () => createFile(),
+  open: () => openFile(),
+  remembered: () => rememberedFile(),
 }
 
 const noFiles: FileSource = {

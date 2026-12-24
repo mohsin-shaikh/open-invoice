@@ -43,17 +43,16 @@ function fakeLocks() {
   return held
 }
 
-const file = () => openFile("books")
-const saved = async () => openDatabase(await loadSql(), disk.read("books")!)
+const file = () => openFile()
+const saved = async () => openDatabase(await loadSql(), disk.read()!)
 const dump = (db: Database) =>
   Object.fromEntries(
     recordTables(db).map((table) => [table, rows(db, `SELECT * FROM ${table} ORDER BY id`)])
   )
 
-test("a new database is written and remembered apart from the old app's", async () => {
+test("a new database is written and remembered", async () => {
   const store = (await createBooks({ name: "Acme" }))!
   expect(store.fileName).toBe("books.db")
-  expect(disk.bytes).toBeNull()
   const db = await saved()
   expect(rows(db, "SELECT name FROM organizations")).toEqual([{ name: "Acme" }])
   expect(rows(db, "SELECT document_type, prefix, min_digits FROM number_sequences ORDER BY prefix")).toEqual(
@@ -80,7 +79,7 @@ test.each([
   ["something else", async () => new TextEncoder().encode("hello")],
   ["empty", async () => new Uint8Array()],
   [
-    "the old app's",
+    "another app's database",
     async () => {
       const db = new (await loadSql()).Database()
       db.exec("CREATE TABLE invoices (id TEXT)")
@@ -89,12 +88,12 @@ test.each([
   ],
 ])("a file that is %s is refused, untouched and forgotten", async (_, make) => {
   const bytes = await make()
-  disk.put(bytes, "books")
+  disk.put(bytes)
   const write = vi.spyOn((await file())!, "write")
   const held = fakeLocks()
   await expect(openBooks()).rejects.toThrow(DatabaseOpenError)
   expect(write).not.toHaveBeenCalled()
-  expect(disk.read("books")).toEqual(bytes)
+  expect(disk.read()).toEqual(bytes)
   expect(await rememberedBooks()).toBeNull()
   expect(held.size).toBe(0)
 })
@@ -198,5 +197,5 @@ test("files can come from somewhere other than the picker", async () => {
     expect(store.fileName).toBe("other.db")
     await store.close()
   }
-  expect(disk.read("books")).toBeNull()
+  expect(disk.read()).toBeNull()
 })
