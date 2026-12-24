@@ -101,12 +101,14 @@ type Options = {
   release?: () => void | Promise<void>
   actor?: string
   receipts?: Receipts
+  /** Said as a backup problem for as long as the store is open: later backups don't undo it. */
+  upgradeProblem?: string
 }
 
 const count = (db: Database, sql: string) => Number(row(db, sql)!.n)
 
 export function createStore(options: Options): Store {
-  const { file, release, actor = "local", receipts = noReceipts } = options
+  const { file, release, actor = "local", receipts = noReceipts, upgradeProblem } = options
   let db = options.db
   const writer = createWriter(
     (bytes) => file.write(bytes),
@@ -309,7 +311,7 @@ export function createStore(options: Options): Store {
         }
       },
       problem: {
-        get: () => backupProblem,
+        get: () => backupProblem ?? upgradeProblem ?? null,
         subscribe(listener) {
           backupListeners.add(listener)
           return () => void backupListeners.delete(listener)

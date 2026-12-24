@@ -2,12 +2,14 @@ import { canUseOpfs } from "./opfsFile.ts"
 
 export const KEEP_DAYS = 14
 
-const NAME = /^books-(\d{4}-\d{2}-\d{2})\.db$/
+const NAME = /^books-(\d{4}-\d{2}-\d{2})(?:-v(\d+))?\.db$/
 const FOLDER = "backups"
 
 export type Backup = {
   name: string
   day: string
+  /** Only for the books as they were before an upgrade: their version then. */
+  version?: number
 }
 
 export type BackupPlace = {
@@ -36,6 +38,9 @@ export function backupName(day = backupDay()) {
 function dayOf(name: string) {
   return NAME.exec(name)?.[1] ?? null
 }
+
+// After the day's own copy, which is the later one.
+const rank = (backup: Backup) => backup.version ?? Number.MAX_SAFE_INTEGER
 
 function dateOf(day: string) {
   const [year, month, date] = day.split("-").map(Number)
@@ -102,11 +107,13 @@ export async function listBackups(place: BackupPlace): Promise<Backup[]> {
   const found = new Map<string, Backup>()
   for (const folder of await existingFolders(place)) {
     for (const name of await namesIn(folder)) {
-      const day = dayOf(name)
-      if (day) found.set(name, { name, day })
+      const [, day, version] = NAME.exec(name) ?? []
+      if (day) found.set(name, { name, day, ...(version && { version: Number(version) }) })
     }
   }
-  return [...found.values()].sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : 0))
+  return [...found.values()].sort((a, b) =>
+    a.day < b.day ? 1 : a.day > b.day ? -1 : rank(b) - rank(a)
+  )
 }
 
 export async function readBackup(place: BackupPlace, name: string) {
@@ -150,6 +157,19 @@ export async function writeBackup(place: BackupPlace, bytes: Uint8Array, now = n
   await writeTo(folder, name, bytes)
   for (const kept of await existingFolders(place)) await prune(kept, now)
   return name
+}
+
+/** Keeps the books as they were before an upgrade. A copy already made today stays. */
+export async function keepBeforeUpgrade(
+  place: BackupPlace,
+  bytes: Uint8Array,
+  version: number,
+  now = new Date()
+) {
+  const name = `books-${backupDay(now)}-v${version}.db`
+  if (((await newest(place, name))?.size ?? 0) > 0) return
+  const [parent] = await parentFolders(place)
+  await writeTo((await folderIn(parent, place, true))!, name, bytes)
 }
 
 export function dayDate(day: string) {

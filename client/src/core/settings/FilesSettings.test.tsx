@@ -6,7 +6,7 @@ import { getOrganization, updateOrganization } from "../../db/repos/settings"
 import { saveParty } from "../../db/repos/parties"
 import type { Store } from "../../db/store"
 import { fakeStorage } from "../../app/fakeStorage"
-import { backupDay, backupName } from "../../db/backups"
+import { backupDay, backupName, keepBeforeUpgrade } from "../../db/backups"
 import { renderRoutes } from "../test-utils"
 import { routes } from "."
 
@@ -40,6 +40,17 @@ test("lists backups newest first, with Download and Restore", async () => {
     "Download books-2026-12-20.db",
   ])
   expect(screen.getByRole("button", { name: "Restore books-2026-12-22.db" })).toBeTruthy()
+})
+
+test("the copy from before an update is told apart from the day's copy", async () => {
+  const { store } = await open()
+  const { id } = await read(store, getOrganization)
+  const place = { id, directory: async () => "choose" as const }
+  await keepBeforeUpgrade(place, new Uint8Array([1]), 7)
+  await store.backups.make()
+  const today = backupName(backupDay())
+  expect(await screen.findByText(`books-${backupDay()}-v7.db (before an update)`)).toBeTruthy()
+  expect(screen.getByText(today)).toBeTruthy()
 })
 
 test("restore asks first and leaves the books until it is confirmed", async () => {

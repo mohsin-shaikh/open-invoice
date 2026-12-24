@@ -131,7 +131,10 @@ export function FilesSettings() {
             <ul className="nx-backups">
               {backups.map((backup) => (
                 <li key={backup.name}>
-                  <p className="nx-tax-name">{backup.name}</p>
+                  <p className="nx-tax-name">
+                    {backup.name}
+                    {backup.version !== undefined && " (before an update)"}
+                  </p>
                   <div className="nx-head-actions">
                     <Button
                       aria-label={`Download ${backup.name}`}

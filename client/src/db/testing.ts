@@ -1,9 +1,19 @@
 import initSqlJs, { type Database, type SqlJsStatic } from "sql.js"
+import v7 from "./fixtures/v7.sql?raw"
 import { createDatabase } from "./open.ts"
 import { insert, row, update, type Values } from "./query.ts"
 
 let loading: Promise<SqlJsStatic> | undefined
 export const loadSql = () => (loading ??= initSqlJs())
+
+/** The bytes of a version 7 books file. */
+export async function v7File() {
+  const db = new (await loadSql()).Database()
+  db.exec(v7)
+  const bytes = db.export()
+  db.close()
+  return bytes
+}
 
 export async function newDatabase() {
   const db = createDatabase(await loadSql())

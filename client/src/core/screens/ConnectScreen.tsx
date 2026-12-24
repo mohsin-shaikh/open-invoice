@@ -38,6 +38,11 @@ const refused: Record<OpenProblem, Problem> = {
     message:
       "The file hasn't been changed. Reload the page to get the latest Open Invoice, then open it again.",
   },
+  upgrade_failed: {
+    title: "This file couldn't be updated",
+    message:
+      "This version has to update it first, and that didn't work. The file hasn't been changed. Reload the page to get the latest Open Invoice, then open it again.",
+  },
 }
 
 function explain(error: unknown, retry: () => void): Problem {

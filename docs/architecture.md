@@ -53,6 +53,24 @@ papers share one `documents` table with `document_lines`. Money is a whole numbe
 unit. Triggers (`triggers.ts`) protect issued documents, views (`views.ts`) work out balances, and every
 change is recorded so it can be replayed (`replay.ts`). The math is in `packages/shared`.
 
+### Changing the schema
+
+A books file keeps its version in `user_version`. Opening an older one, from version 7 on, upgrades it in
+memory (`migrations.ts`); the file changes on the next save, and a copy of the original goes to the backups
+first. To change a table, index, trigger or view:
+
+1. Change `schema.ts`, `triggers.ts` or `views.ts`, and raise `SCHEMA_VERSION` by 1.
+2. Add `{ to: SCHEMA_VERSION, up }` to `migrations`. `up` changes tables and data only, in literal SQL, and
+   imports no current definitions. Indexes, triggers and views are dropped before the steps and made again
+   after them, so a change to only those needs an empty `up`.
+3. To do more than `ALTER TABLE` can, create the new table under another name, copy the rows, drop the old
+   one and rename the new one. Foreign keys are off meanwhile and checked before the commit.
+4. Don't edit a released step or `fixtures/v7.sql`. `migrations.test.ts` fails when an upgraded version 7
+   file doesn't match a new one.
+
+Known limit: steps don't write to the `changes` log, so changes made before an upgrade can't simply be
+replayed on the newer schema. Cloud B has to start from a full copy.
+
 **Agent bridge (`window.agent`).** `client/src/agent/agent.ts` creates the ui-sdk bridge. It can list the
 page's components by label (`snapshot`), find components and their choices (`query`), and run
 steps on them (`act`), such as `{ ref: "Client name", action: "setValue", args: ["Acme"] }`. Steps

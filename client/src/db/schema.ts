@@ -388,6 +388,11 @@ const indexed: [table: string, ...columns: string[]][] = [
 
 export function createSchema(db: Database) {
   db.exec(tables.join("\n"))
+  createIndexesTriggersAndViews(db)
+}
+
+/** Everything but the tables and their data: an upgrade makes these again. */
+export function createIndexesTriggersAndViews(db: Database) {
   for (const [name, ...columns] of indexed)
     db.exec(`CREATE INDEX ${name}_by_${columns.join("_")} ON ${name} (${columns.join(", ")})`)
   db.exec(

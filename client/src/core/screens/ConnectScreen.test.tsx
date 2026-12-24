@@ -126,6 +126,7 @@ test.each([
   [new DOMException("gone", "NotFoundError"), "can't be found"],
   [new Error("disk full"), "disk full"],
   [new DatabaseOpenError("not_ours"), "isn't an Open Invoice database"],
+  [new DatabaseOpenError("upgrade_failed"), "couldn't be updated"],
 ])("a failure (%s) is explained and leaves the screen usable", async (error, words) => {
   const create = vi.fn(pickedFiles.create).mockRejectedValueOnce(error)
   const { user, onConnect } = show({ create })
