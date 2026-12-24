@@ -142,7 +142,7 @@ const table = async (name: string) => within(await screen.findByRole("table", { 
 test("the list offers the three reports for an accountant", async () => {
   const view = await open("reports?basis=cash")
   const link = await screen.findByRole("link", { name: "Sales tax" })
-  expect(link.getAttribute("href")).toBe("/next/reports/tax?basis=cash")
+  expect(link.getAttribute("href")).toBe("/reports/tax?basis=cash")
   expect(screen.getByRole("link", { name: "Year-end" })).toBeTruthy()
   await view.user.click(screen.getByRole("link", { name: "Everything for an accountant" }))
   expect(await screen.findByRole("button", { name: "Download ZIP" })).toBeTruthy()
@@ -188,7 +188,7 @@ describe("sales tax", () => {
     await seed(view)
     expect(await screen.findByText("Money not yet applied to an invoice has no tax known.")).toBeTruthy()
     expect(document.querySelector(".nx-report-facts")!.textContent).toContain("when paid")
-    await act(() => view.router.navigate("/next/reports/tax"))
+    await act(() => view.router.navigate("/reports/tax"))
     expect(await screen.findByRole("table", { name: "Sales tax by state" })).toBeTruthy()
     expect(screen.queryByText(/not yet applied/)).toBeNull()
   })
@@ -211,7 +211,7 @@ describe("year-end", () => {
     expect(within(row("Ada")).getByText("At or over $2,000")).toBeTruthy()
     expect(within(row("Brook")).queryByText(/At or over/)).toBeNull()
     expect(contractors.getByRole("link", { name: "Ada" }).getAttribute("href")).toBe(
-      `/next/suppliers/${over}`,
+      `/suppliers/${over}`,
     )
 
     for (const name of ["Gross receipts", "Returns and allowances", "Expenses on line 8", "Brook: By card or app", "Brook: Other", "Brook: PayPal"]) {

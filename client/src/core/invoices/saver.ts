@@ -150,5 +150,3 @@ export function createSaver({ store, id, initial, created: exists }: Options) {
     },
   }
 }
-
-export type Saver = ReturnType<typeof createSaver>

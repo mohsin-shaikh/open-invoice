@@ -68,7 +68,7 @@ async function open({ stock = true } = {}) {
       return { mug, supplier }
     }),
   )
-  const go = (path: string) => act(() => view.router.navigate(`/next/${path}`))
+  const go = (path: string) => act(() => view.router.navigate(`/${path}`))
   const documents = () =>
     view.store.write((db) => listDocuments(db).map(({ id }) => getDocument(db, id)!))
   const onHand = async () => (await view.store.query(stockQuery()))[0].on_hand

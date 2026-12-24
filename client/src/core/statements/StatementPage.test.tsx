@@ -11,7 +11,7 @@ async function seeded(search = "") {
   const view = await renderRoutes(routes, "clients/none/statement")
   const { store, client, item } = view
   await screen.findByRole("heading", { name: "Client not found" })
-  const open = () => act(() => view.router.navigate(`/next/clients/${client}/statement${search}`))
+  const open = () => act(() => view.router.navigate(`/clients/${client}/statement${search}`))
   const invoice = (id: string, issue_date: string, currency = "USD") =>
     store.write((db) => {
       saveDraft(db, {
@@ -68,7 +68,7 @@ test("lines run from the opening balance, and money over reads as credit", async
   expect(rows("Open invoices")).toHaveLength(1)
   expect(screen.getByText("Credit in your favor")).toBeTruthy()
   expect(screen.getAllByRole("link", { name: "Payment" })[0].getAttribute("href")).toContain(
-    "/next/payments/",
+    "/payments/",
   )
   expect(document.title).toMatch(/^Statement Globex 2020-02-01 to \d{4}-\d{2}-\d{2}$/)
 

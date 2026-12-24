@@ -46,7 +46,7 @@ async function open(path = "credit-notes/new?invoice=one", { paid = 0, issued = 
       }
     }),
   )
-  await act(() => view.router.navigate(`/next/${path}`))
+  await act(() => view.router.navigate(`/${path}`))
   const read = (id: string) => view.store.write((db) => getDocument(db, id)!)
   const notes = () => view.store.write((db) => listDocuments(db, { type: "credit_note" }))
   return { ...view, read, notes }
@@ -71,7 +71,7 @@ test("a credit note starts from its invoice, is trimmed, and is applied as it's 
   expect(screen.queryByRole("textbox", { name: "PO number" })).toBeNull()
   expect(screen.queryByText("Due date")).toBeNull()
   expect(screen.getAllByRole("link", { name: "INV-0001" })[0].getAttribute("href")).toBe(
-    "/next/invoices/one",
+    "/invoices/one",
   )
   expect(await screen.findByText("Left to credit")).toBeTruthy()
   // Nothing is saved until something changes.
@@ -92,7 +92,7 @@ test("a credit note starts from its invoice, is trimmed, and is applied as it's 
   await user.click(confirm)
 
   await heading("Credit note CN-0001")
-  expect(view.router.state.location.pathname).toBe(`/next/credit-notes/${id}`)
+  expect(view.router.state.location.pathname).toBe(`/credit-notes/${id}`)
   expect((await view.read("one")).balance).toBe(1000)
   expect((await view.read(id)).balance).toBe(0)
   const paper = screen.getByRole("article", { name: "Credit note CN-0001" })
@@ -125,9 +125,9 @@ test("issued without applying it stays as credit, and is locked", async () => {
   expect((await view.read(id)).balance).toBe(25000)
   expect(button("Apply")).toBeTruthy()
   expect(button("Refund")).toBeTruthy()
-  await act(() => view.router.navigate(`/next/credit-notes/${id}/edit`))
+  await act(() => view.router.navigate(`/credit-notes/${id}/edit`))
   expect(await screen.findByText("Only drafts can be edited.")).toBeTruthy()
-  expect(view.router.state.location.pathname).toBe(`/next/credit-notes/${id}`)
+  expect(view.router.state.location.pathname).toBe(`/credit-notes/${id}`)
 })
 
 test("nothing is offered to apply on a paid invoice, and a refund shows where it went", async () => {
@@ -146,7 +146,7 @@ test("nothing is offered to apply on a paid invoice, and a refund shows where it
   await user.click(within(refund).getByRole("button", { name: "Record refund" }))
   await waitFor(async () => expect((await view.read(id)).balance).toBe(0))
   const link = await screen.findByRole("link", { name: "Refund" })
-  expect(link.getAttribute("href")).toMatch(/^\/next\/payments\//)
+  expect(link.getAttribute("href")).toMatch(/^\/payments\//)
 
   await user.click(button(/^Reverse refund/))
   const asked = await screen.findByRole("alertdialog", { name: "Reverse this refund?" })
@@ -183,10 +183,10 @@ test("the list filters, shows what's left, and explains itself when empty", asyn
   expect(await screen.findByRole("heading", { name: "No credit notes yet" })).toBeTruthy()
   expect(screen.getByText(/made from an invoice/)).toBeTruthy()
 
-  await act(() => view.router.navigate("/next/credit-notes/new?invoice=one"))
+  await act(() => view.router.navigate("/credit-notes/new?invoice=one"))
   await screen.findByRole("form", { name: "Credit note" })
   await issue(view, { apply: false })
-  await act(() => view.router.navigate("/next/credit-notes"))
+  await act(() => view.router.navigate("/credit-notes"))
   const table = await screen.findByRole("table", { name: "Credit notes" })
   expect(within(table).getByRole("link", { name: "CN-0001" })).toBeTruthy()
   expect(within(table).getByRole("columnheader", { name: "Remaining" })).toBeTruthy()

@@ -76,7 +76,7 @@ async function open(path = "expenses/new") {
         ...changes,
       }),
     )
-  const go = (to: string) => act(() => view.router.navigate(`/next/${to}`))
+  const go = (to: string) => act(() => view.router.navigate(`/${to}`))
   await go(path)
   return { ...view, category, add, go }
 }
@@ -392,7 +392,7 @@ test("an expense on an invoice names it and locks what was billed", async () => 
   expect(screen.queryByRole("menuitem", { name: "Delete" })).toBeNull()
   await view.go(`expenses/${id}`)
   const link = await screen.findByRole("link", { name: "a draft invoice" })
-  expect(link.getAttribute("href")).toBe("/next/invoices/bill")
+  expect(link.getAttribute("href")).toBe("/invoices/bill")
   expect((await box("Amount (USD)")).disabled).toBe(true)
   expect(((await combo("Client")) as HTMLInputElement).disabled).toBe(true)
   expect(screen.getByRole("checkbox", { name: "Billable to the client" }).matches("[data-disabled]"))

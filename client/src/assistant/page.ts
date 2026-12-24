@@ -33,18 +33,15 @@ export function pageFromSnapshot(path: string, snapshot: readonly unknown[]): Pa
   return { path: templatePath(path), labels }
 }
 
-/** The pages the assistant's tools are for. The ones outside are on their way out. */
-export const isNewApp = (path: string) => path === "/next" || path.startsWith("/next/")
-
-// "/next/invoices/3f2…/edit" → "/next/invoices/:id/edit", so the eval's page file has no ids.
+// "/invoices/3f2…/edit" → "/invoices/:id/edit", so the eval's page file has no ids.
 export function templatePath(path: string) {
-  return path.replace(/\/$/, "").replace(/^\/next\/(invoices|clients)\/(?!new$)[^/]+/, "/next/$1/:id")
+  return path.replace(/(?<=.)\/$/, "").replace(/^\/(invoices|clients)\/(?!new$)[^/]+/, "/$1/:id")
 }
 
 // Labels on the forms that Needle's tools fill in (needle/tools.ts). A test checks they match the
 // real pages, so a renamed label can't silently break the tools.
 export const FORM_LABELS = {
-  "/next/invoices/new": [
+  "/invoices/new": [
     "Client",
     "Currency",
     "Due date",
@@ -58,6 +55,6 @@ export const FORM_LABELS = {
     "Percent or amount",
     "Notes",
   ],
-  "/next/invoices/:id/edit": ["Done", "Client", "Discount", "Notes"],
-  "/next/clients/new": ["Client name", "Client email", "Billing address line 1", "Save"],
+  "/invoices/:id/edit": ["Done", "Client", "Discount", "Notes"],
+  "/clients/new": ["Client name", "Client email", "Billing address line 1", "Save"],
 } as const

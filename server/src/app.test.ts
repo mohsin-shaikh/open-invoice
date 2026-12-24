@@ -235,7 +235,7 @@ describe("logs", () => {
     })
     expect(lines[1]).toMatchObject({ status: 401, error: "bad_access_code", code: null })
     const text = JSON.stringify(lines)
-    for (const secret of [COMMAND, "Initech", "design", KEY, CODE, "wrong-code", "/next"])
+    for (const secret of [COMMAND, "Initech", "design", KEY, CODE, "wrong-code", "/"])
       expect(text).not.toContain(secret)
   })
 

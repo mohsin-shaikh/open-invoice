@@ -8,11 +8,16 @@ To build a new component, also search `node_modules/@ui-sdk/react/docs/core.md` 
 
 ## Code layout
 
-- `client/src/app`: routes (`App.tsx`) and the layout every page shares (`Root.tsx`).
-- `client/src/invoices`: the invoice model (`invoice.ts`), its components, and the list, create and edit pages.
-- `client/src/storage`: the SQLite database (sql.js), the file it's saved to (File System Access), and the store pages read and write through (`useStore`).
+- `client/src/app`: the app. `AppRoot.tsx` sets up the router, `App.tsx` opens a database and matches the pages.
+- `client/src/core`: the pages everyone gets, and the shell, lists, forms and fields they share.
+- `client/src/modules`: the pages a business can switch on (quotes, recurring, expenses, time, stock).
+- `client/src/db`: the SQLite database (sql.js), the file it's saved to, and the store pages read and write through. The queries and writes for each area are in `db/repos`.
 - `client/src/agent`: the agent bridge, its WebMCP tools, the dev-only relay, and the approval dialog.
-- `client/src/theme`, `client/src/shared`, `client/src/styles`: the color scheme, hooks used by more than one feature, and global CSS.
+- `client/src/assistant`: the assistant panel, its online and on-device models, and the plan runner.
+- `client/src/offline`: what registers the service worker (`client/public/sw.js`).
+- `client/src/theme`, `client/src/shared`, `client/src/styles`: the color scheme, icons, and global CSS.
 - `client/src/test`: Vitest setup, the in-memory file that stands in for File System Access, and render helpers.
+- `packages/shared`: money and document math, and the assistant's tools, used by the app and the server.
+- `server`: the online assistant's server, which also serves the built app.
 
-Tests sit next to what they test. Pages get data only through `useStore()` from `client/src/storage/store.ts`, never from `db.ts` directly.
+Tests sit next to what they test. Pages read with `useQuery` and write with `useStore().write`, both from `client/src/db/hooks.ts`, calling functions in `client/src/db/repos`. Pages don't write SQL or open the database themselves.

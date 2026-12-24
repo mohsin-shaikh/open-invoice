@@ -12,7 +12,7 @@ import { useEffect, useState, type ReactNode } from "react"
 import { DatabaseLockedError, type Books } from "../../db/connect"
 import { DatabaseOpenError, type OpenProblem } from "../../db/open"
 import type { Store } from "../../db/store"
-import { downloadBytes } from "../../storage/download"
+import { downloadBytes } from "../../db/download"
 
 type RememberedFile = NonNullable<Awaited<ReturnType<Books["remembered"]>>>
 
@@ -20,9 +20,9 @@ type Problem = { title: string; message: string; retry?: () => void }
 
 const refused: Record<OpenProblem, Problem> = {
   old_app: {
-    title: "This file is from the old Open Invoice",
+    title: "This file is from an early version of Open Invoice",
     message:
-      "This version can't read it, and hasn't changed it. Keep using it in the old app, or create or open another database here.",
+      "This version can't read it, and hasn't changed it. Create or open another database instead.",
   },
   not_ours: {
     title: "This isn't an Open Invoice database",

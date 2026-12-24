@@ -26,7 +26,7 @@ async function open(path: string) {
   const supplier = await act(() =>
     view.store.write((db) => saveParty(db, { name: "Initech", is_supplier: true })),
   )
-  const go = (to: string) => act(() => view.router.navigate(`/next/${to}`))
+  const go = (to: string) => act(() => view.router.navigate(`/${to}`))
   await go(path)
   return { ...view, supplier, go }
 }
@@ -72,7 +72,7 @@ test("a supplier has no client fields, and can be made a client too", async () =
 
   await user.click(screen.getByRole("link", { name: "See client page" }))
   await screen.findByRole("link", { name: "See supplier page" })
-  expect(view.router.state.location.pathname).toBe(`/next/clients/${id}`)
+  expect(view.router.state.location.pathname).toBe(`/clients/${id}`)
 })
 
 test("a client made a supplier keeps what they had as a client", async () => {
@@ -134,7 +134,7 @@ test("a supplier's page shows orders and expenses while their modules are on", a
   expect(await screen.findByRole("link", { name: "PO-0001" })).toBeTruthy()
   expect(screen.getByRole("link", { name: "Boxes" })).toBeTruthy()
   expect(screen.getByRole("link", { name: "New purchase order" }).getAttribute("href")).toBe(
-    `/next/purchase-orders/new?supplier=${supplier}`,
+    `/purchase-orders/new?supplier=${supplier}`,
   )
   await view.go("suppliers")
   expect(await screen.findByRole("link", { name: "Purchase orders" })).toBeTruthy()
@@ -173,6 +173,6 @@ test("a supplier's page shows their tax ID", async () => {
   const id = await store.write((db) =>
     saveParty(db, { name: "Paper Co", is_supplier: true, tax_id: "12-0000001" }),
   )
-  await act(() => router.navigate(`/next/suppliers/${id}`))
+  await act(() => router.navigate(`/suppliers/${id}`))
   expect((await screen.findByText("Tax ID")).nextElementSibling!.textContent).toBe("12-0000001")
 })

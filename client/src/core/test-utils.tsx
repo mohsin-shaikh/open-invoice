@@ -24,7 +24,7 @@ export const testModules: AppModule[] = ids.map((id) => {
   }
 })
 
-export function renderAt(element: ReactNode, path = "/next") {
+export function renderAt(element: ReactNode, path = "/") {
   const router = createMemoryRouter([{ path: "*", element }], { initialEntries: [path] })
   return { user: userEvent.setup(), router, ...render(<RouterProvider router={router} />) }
 }
@@ -49,15 +49,15 @@ export async function renderWithStore(
   return { ...seeded, store, folder, ...renderAt(<StoreProvider store={store}>{element}</StoreProvider>) }
 }
 
-/** An area's routes under /next, opened at `path`, over a seeded database. */
+/** An area's routes, opened at `path`, over a seeded database. */
 export async function renderRoutes(routes: RouteObject[], path: string) {
   const seeded = await books()
   const folder = memoryFolder()
   const receipts = receiptsIn(folder.folder)
   const file = { name: "books.db", write: async () => {} }
   const store = createStore({ db: seeded.db, file, receipts })
-  const router = createMemoryRouter([{ path: "next", children: routes }], {
-    initialEntries: [`/next/${path}`],
+  const router = createMemoryRouter([{ path: "/", children: routes }], {
+    initialEntries: [`/${path}`],
   })
   const view = render(
     <StoreProvider store={store}>

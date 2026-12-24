@@ -62,7 +62,7 @@ test("it is filled in, and opening the mail app is noted without claiming it was
   expect(screen.getByRole("dialog").textContent).not.toMatch(/reminder (was )?sent|last sent/i)
   expect(
     screen.getByRole("link", { name: "save invoice INV-0001 as PDF" }).getAttribute("href"),
-  ).toBe("/next/invoices/inv/print")
+  ).toBe("/invoices/inv/print")
 })
 
 test("copy says it worked only when it did", async () => {

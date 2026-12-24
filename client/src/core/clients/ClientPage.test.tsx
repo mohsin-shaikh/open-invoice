@@ -34,11 +34,11 @@ test("a client's page shows their invoices, what they owe and expired certificat
       })
     }),
   )
-  await act(() => router.navigate(`/next/clients/${client}`))
+  await act(() => router.navigate(`/clients/${client}`))
 
   const table = await screen.findByRole("table", { name: "Invoices" })
   expect(within(table).getByRole("link", { name: "INV-0001" }).getAttribute("href")).toBe(
-    "/next/invoices/issued",
+    "/invoices/issued",
   )
   expect(within(table).getAllByRole("row")).toHaveLength(3)
   const owed = screen.getByRole("complementary", { name: "What they owe" })
@@ -46,13 +46,13 @@ test("a client's page shows their invoices, what they owe and expired certificat
   expect(screen.getByText("Texas").parentElement!.textContent).toContain("Expired")
   expect(screen.getByText("California").parentElement!.textContent).not.toContain("Expired")
   expect(screen.getByRole("link", { name: "New invoice" }).getAttribute("href")).toBe(
-    `/next/invoices/new?client=${client}`,
+    `/invoices/new?client=${client}`,
   )
 })
 
 test("archiving from the page keeps focus and can be undone", async () => {
   const { user, store, client, router } = await renderRoutes(routes, "clients")
-  await act(() => router.navigate(`/next/clients/${client}`))
+  await act(() => router.navigate(`/clients/${client}`))
   const archive = await screen.findByRole("button", { name: "Archive" })
   await user.click(archive)
   await screen.findByRole("button", { name: "Restore" })
@@ -93,7 +93,7 @@ test("the list archives with an undo, restores, and starts an invoice", async ()
   await user.click(screen.getByRole("radio", { name: "Active" }))
   await menu("Globex", "New invoice")
   expect(router.state.location.pathname + router.state.location.search).toBe(
-    `/next/invoices/new?client=${client}`,
+    `/invoices/new?client=${client}`,
   )
 })
 
@@ -107,15 +107,15 @@ test("an empty client list offers to add one", async () => {
       saveParty(db, { name: "Paper Co", is_supplier: true })
     }),
   )
-  await act(() => router.navigate("/next/clients"))
+  await act(() => router.navigate("/clients"))
   await screen.findByRole("heading", { name: "No clients yet" })
   await user.click(screen.getAllByRole("link", { name: "New client" })[1])
-  expect(router.state.location.pathname).toBe("/next/clients/new")
+  expect(router.state.location.pathname).toBe("/clients/new")
 })
 
 test("shows the tax ID only when there is one, and an address's country only abroad", async () => {
   const { store, client, router } = await renderRoutes(routes, "clients")
-  await act(() => router.navigate(`/next/clients/${client}`))
+  await act(() => router.navigate(`/clients/${client}`))
   await screen.findByRole("heading", { level: 1, name: "Globex" })
   expect(screen.queryByText("Tax ID")).toBeNull()
   expect(screen.queryByText("United States")).toBeNull()

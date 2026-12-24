@@ -1,4 +1,4 @@
-import { downloadBytes } from "../storage/download.ts"
+import { downloadBytes } from "./download.ts"
 import { exportDatabase } from "./open.ts"
 import type { Store } from "./store.ts"
 

@@ -32,7 +32,7 @@ test("a product keeps its decimals exactly, in more than one currency", async ()
   await user.type(field("Cost"), "0.10")
   await user.click(button("Save"))
 
-  await waitFor(() => expect(router.state.location.pathname).toBe("/next/items"))
+  await waitFor(() => expect(router.state.location.pathname).toBe("/items"))
   expect(await screen.findByText("Added Screw")).toBeTruthy()
   const screw = (await all(store)).find((item) => item.name === "Screw")!
   expect(screw).toMatchObject({ type: "product", sku: "SC-1", cost: "0.10", is_taxable: true })
@@ -56,14 +56,14 @@ test("problems are tied to their fields and nothing is saved", async () => {
 
 test("editing a service keeps its price, and leaving unsaved changes asks", async () => {
   const { user, store, item, router } = await renderRoutes(routes, "items")
-  await act(() => router.navigate(`/next/items/${item}/edit`))
+  await act(() => router.navigate(`/items/${item}/edit`))
   await screen.findByRole("heading", { name: "Edit Consulting" })
   expect(field("Price (USD)").value).toBe("120")
   await user.click(screen.getByRole("checkbox", { name: "Taxable" }))
   await user.click(button("Cancel"))
   await user.click(await screen.findByRole("button", { name: "Stay" }))
   await user.click(button("Save"))
-  await waitFor(() => expect(router.state.location.pathname).toBe("/next/items"))
+  await waitFor(() => expect(router.state.location.pathname).toBe("/items"))
   expect(await store.write((db) => getItem(db, item))).toMatchObject({
     is_taxable: false,
     unit_label: "hour",

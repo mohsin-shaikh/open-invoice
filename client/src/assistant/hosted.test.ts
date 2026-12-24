@@ -4,7 +4,7 @@ import { callsRequest, planWithHosted } from "./hosted"
 
 const today = new Date(2026, 11, 24, 12)
 const page = {
-  path: "/next/clients",
+  path: "/clients",
   labels: ["Search clients: setValue", "Actions for Initech: press", "Actions for Hooli: press", "New client: press"],
 }
 const create: ToolCall = { name: "create_invoice", arguments: { client: "Acme", description: "logo", rate: 100 } }
@@ -31,7 +31,7 @@ describe("planWithHosted", () => {
     const { ask, asked } = fake([])
     await planWithHosted("  what's new?  ", page, ask, { today, lastClient: "Globex" })
     expect(JSON.stringify(asked[0])).toBe(
-      `{"version":${TOOLS_VERSION},"command":"what's new?","page":"/next/clients","today":"2026-12-24"}`,
+      `{"version":${TOOLS_VERSION},"command":"what's new?","page":"/clients","today":"2026-12-24"}`,
     )
     for (const name of ["Initech", "Hooli", "Globex"]) expect(JSON.stringify(asked[0])).not.toContain(name)
     expect(readCallsRequest(asked[0]).ok).toBe(true)
@@ -58,13 +58,21 @@ describe("callsRequest", () => {
   const sent = (path: string) => callsRequest("x", { path, labels: [] }, today).page
 
   test("leaves out record IDs", () => {
-    expect(sent("/next")).toBe("/next")
-    expect(sent("/next/")).toBe("/next")
-    expect(sent("/next/invoices/new")).toBe("/next/invoices/new")
-    expect(sent("/next/invoices/:id/edit")).toBe("/next/invoices/:id/edit")
-    expect(sent("/next/invoices/3f2a9c1e-77b0-4d2a-9f10-aa00bb11cc22")).toBe("/next/invoices/:id")
-    expect(sent("/next/clients/42/edit")).toBe("/next/clients/:id/edit")
-    expect(sent("/next/clients/Initech")).toBe("/next/clients/:id")
+    expect(sent("/")).toBe("/")
+    expect(sent("//")).toBe("/")
+    expect(sent("/invoices/")).toBe("/invoices")
+    expect(sent("/invoices/new")).toBe("/invoices/new")
+    expect(sent("/invoices/:id/edit")).toBe("/invoices/:id/edit")
+    expect(sent("/invoices/3f2a9c1e-77b0-4d2a-9f10-aa00bb11cc22")).toBe("/invoices/:id")
+    expect(sent("/clients/42/edit")).toBe("/clients/:id/edit")
+    expect(sent("/clients/Initech")).toBe("/clients/:id")
+  })
+
+  test("sends only addresses the server accepts", () => {
+    const paths = ["/", "//", "/invoices/", "/invoices/3f2a9c1e/edit", "/nothing//here", "/settings/files"]
+    for (const path of paths) {
+      expect(readCallsRequest(callsRequest("x", { path, labels: [] }, today))).toMatchObject({ ok: true })
+    }
   })
 
   test("uses the local date on both sides of midnight", () => {

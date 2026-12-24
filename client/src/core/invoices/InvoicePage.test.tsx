@@ -41,7 +41,7 @@ async function open(path: string, { issued = true, paid = 0 } = {}) {
       }
     }),
   )
-  await act(() => view.router.navigate(`/next/${path}`))
+  await act(() => view.router.navigate(`/${path}`))
   const read = () => view.store.write((db) => getDocument(db, "one"))
   const payments = () => view.store.write((db) => listDocumentPayments(db, "one"))
   return { ...view, read, payments }
@@ -121,7 +121,7 @@ test("copy makes a new draft with today's dates and opens it", async () => {
   await screen.findByRole("heading", { level: 1, name: "Edit draft" })
   const all = await store.write((db) => listDocuments(db))
   const copy = all.find((row) => row.id !== "one")!
-  expect(router.state.location.pathname).toBe(`/next/invoices/${copy.id}/edit`)
+  expect(router.state.location.pathname).toBe(`/invoices/${copy.id}/edit`)
   expect(copy).toMatchObject({ status: "draft", total: 24000 })
   expect(copy.issue_date).not.toBe("2026-01-01")
 })
@@ -132,7 +132,7 @@ test("a draft is deleted at once and can be brought back", async () => {
   expect(remove.getAttribute("data-agent-confirm")).toBeTruthy()
   await user.click(remove)
   await screen.findByRole("heading", { level: 1, name: "Invoices" })
-  expect(router.state.location.pathname).toBe("/next/invoices")
+  expect(router.state.location.pathname).toBe("/invoices")
   expect(await store.write((db) => listDocuments(db))).toHaveLength(0)
   await user.click(await screen.findByRole("button", { name: "Undo" }))
   await waitFor(async () =>
@@ -165,7 +165,7 @@ test("an issued invoice keeps the logo it was issued with", async () => {
       saveLogo(db, null)
     }),
   )
-  await act(() => view.router.navigate("/next/invoices/logo"))
+  await act(() => view.router.navigate("/invoices/logo"))
   const paper = await screen.findByRole("article", { name: "Invoice INV-0001" })
   await waitFor(() => expect(paper.querySelector("img")?.getAttribute("src")).toBe(PIXEL))
 })
@@ -191,6 +191,6 @@ test("the print page holds one paper, prints once and names the file", async () 
   )
   await screen.findByText("Amount paid")
   expect(print).toHaveBeenCalledTimes(1)
-  await act(() => router.navigate("/next/invoices"))
+  await act(() => router.navigate("/invoices"))
   expect(document.title).toBe("Open Invoice")
 })

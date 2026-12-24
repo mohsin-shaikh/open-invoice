@@ -3,7 +3,7 @@
 // a second invoice, and a round that only repeats what's done ends the loop.
 
 import { readPlan, type PlanStep, type ReadResult } from "./plan.ts"
-import { isNewApp, type PageContext } from "./page.ts"
+import type { PageContext } from "./page.ts"
 import type { ToolCall } from "@open-invoice/shared"
 import { pageAskedFor, startCursor, stepsFor, stepsForCalls } from "./needle/tools.ts"
 
@@ -61,11 +61,6 @@ export async function planCommand(
   const steps: PlanStep[] = []
   const skipped: string[] = []
   const cursor = startCursor(page, command, { lastClient })
-
-  if (!isNewApp(page.path)) {
-    const plan = { say: "I only work in the new app. Open /next and ask me there." }
-    return { read: { ok: true, plan }, calls: done, skipped }
-  }
 
   // "Can you show me my clients?" or just "clients": no model needed, and Needle gets these wrong.
   const asked = pageAskedFor(command)

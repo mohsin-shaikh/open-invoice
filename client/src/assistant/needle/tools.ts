@@ -8,13 +8,13 @@ import type { AssistantPage, ToolCall } from "@open-invoice/shared"
 
 // Each page's address and its name in the command menu, which is how the steps get there.
 const PAGES: Record<AssistantPage, readonly [string, string]> = {
-  home: ["/next", "Home"],
-  invoices: ["/next/invoices", "Invoices"],
-  clients: ["/next/clients", "Clients"],
-  items: ["/next/items", "Items"],
-  payments: ["/next/payments", "Payments"],
-  reports: ["/next/reports", "Reports"],
-  settings: ["/next/settings", "Settings"],
+  home: ["/", "Home"],
+  invoices: ["/invoices", "Invoices"],
+  clients: ["/clients", "Clients"],
+  items: ["/items", "Items"],
+  payments: ["/payments", "Payments"],
+  reports: ["/reports", "Reports"],
+  settings: ["/settings", "Settings"],
 }
 
 type PageName = keyof typeof PAGES
@@ -97,11 +97,11 @@ export function pageAskedFor(command: string): PageName | undefined {
   return match ? pageNames[match[1].toLowerCase()] : undefined
 }
 
-const NEW_INVOICE = "/next/invoices/new"
-const EDIT_INVOICE = "/next/invoices/:id/edit"
-const VIEW_INVOICE = "/next/invoices/:id"
-const EDIT_CLIENT = "/next/clients/:id/edit"
-const VIEW_CLIENT = "/next/clients/:id"
+const NEW_INVOICE = "/invoices/new"
+const EDIT_INVOICE = "/invoices/:id/edit"
+const VIEW_INVOICE = "/invoices/:id"
+const EDIT_CLIENT = "/clients/:id/edit"
+const VIEW_CLIENT = "/clients/:id"
 
 const onForm = (cursor: Cursor) => cursor.path === NEW_INVOICE || cursor.path === EDIT_INVOICE
 const press = (ref: string, args?: StepArg[]): PlanStep => (args ? { ref, action: "press", args } : { ref, action: "press" })
@@ -218,7 +218,7 @@ function startInvoice(cursor: Cursor, call: string): PlanStep[] | undefined {
     return undefined
   }
   const steps: PlanStep[] = []
-  if (cursor.path !== "/next" && cursor.path !== "/next/invoices") steps.push(...goTo(cursor, "invoices"))
+  if (cursor.path !== "/" && cursor.path !== "/invoices") steps.push(...goTo(cursor, "invoices"))
   steps.push(press("New invoice"))
   cursor.path = NEW_INVOICE
   cursor.items = 1
@@ -243,7 +243,7 @@ function asksToChange(command: string) {
 function clientToChange(cursor: Cursor): string | undefined {
   const words = cursor.command.toLowerCase()
   const named = cursor.labels
-    .filter((label) => cursor.path === "/next/clients" && /^Actions for /.test(label))
+    .filter((label) => cursor.path === "/clients" && /^Actions for /.test(label))
     .map((label) => label.slice(12))
     .filter((name) => new RegExp(`\\b${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").toLowerCase()}\\b`).test(words))
     .sort((a, b) => b.length - a.length)[0]
@@ -405,7 +405,7 @@ export function stepsFor(call: ToolCall, cursor: Cursor): PlanStep[] {
         const hasItem = description !== "" && !cursor.added.includes(description)
         return hasItem ? [...steps, ...lineItem(cursor, args)] : steps
       }
-      if (cursor.path !== "/next" && cursor.path !== "/next/invoices" && cursor.path !== NEW_INVOICE)
+      if (cursor.path !== "/" && cursor.path !== "/invoices" && cursor.path !== NEW_INVOICE)
         steps.push(...goTo(cursor, "invoices"))
       if (cursor.path !== NEW_INVOICE) steps.push(press("New invoice"))
       cursor.path = NEW_INVOICE
@@ -428,7 +428,7 @@ export function stepsFor(call: ToolCall, cursor: Cursor): PlanStep[] {
       return [...steps, ...onInvoice(cursor, call.name, () => taxSteps(cursor, args))]
     case "set_currency": {
       // The home page's currency only shows when invoices use more than one.
-      if (!onForm(cursor) && cursor.path !== "/next") steps.push(...goTo(cursor, "home"))
+      if (!onForm(cursor) && cursor.path !== "/") steps.push(...goTo(cursor, "home"))
       return [...steps, set("Currency", value(args, "currency") ?? "")]
     }
     case "set_due_date": {
@@ -516,8 +516,8 @@ export function stepsFor(call: ToolCall, cursor: Cursor): PlanStep[] {
     case "add_client": {
       if (asksToChange(cursor.command)) return [...steps, ...updateClient(cursor, args, "add_client")]
       if (onlyAboutInvoice(cursor, call.name)) return steps
-      if (cursor.path !== "/next" && cursor.path !== "/next/clients" && cursor.path !== "/next/clients/new") steps.push(...goTo(cursor, "clients"))
-      if (cursor.path !== "/next/clients/new") steps.push(press("New client"))
+      if (cursor.path !== "/" && cursor.path !== "/clients" && cursor.path !== "/clients/new") steps.push(...goTo(cursor, "clients"))
+      if (cursor.path !== "/clients/new") steps.push(press("New client"))
       steps.push(set("Client name", value(args, "name") ?? ""))
       const email = value(args, "email")
       if (email !== undefined && email !== "") steps.push(set("Client email", email))

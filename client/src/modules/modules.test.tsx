@@ -30,6 +30,6 @@ describe("modules", () => {
   test("core routes come first and module paths are relative", () => {
     const routes = appRoutes(modules, ["stock"], [{ index: true }])
     expect(routes.map((route) => route.path).slice(0, 4)).toEqual([undefined, "stock", "stock/count", "stock/:id"])
-    expect([href(""), href("stock")]).toEqual(["/next", "/next/stock"])
+    expect([href(""), href("stock")]).toEqual(["/", "/stock"])
   })
 })

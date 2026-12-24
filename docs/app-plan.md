@@ -1,6 +1,7 @@
 # Plan: rewriting Open Invoice
 
-Status: written 2026-12-22, updated 2026-12-24. Phases 0 to 8 are built; [phase 9](phase-9.md) is proposed.
+Status: written 2026-12-22, updated 2026-12-24. Phases 0 to 8 are built; [phase 9](phase-9.md) is being built.
+The old pages are deleted, and the new app has moved from `/next` to the root.
 The app is in development, so this plan drops old file formats and rebuilds the data layer and the screens. How the app works today:
 [architecture.md](architecture.md).
 
@@ -55,7 +56,7 @@ invoice sent and paid online is likely worth more than any later module. Cloud B
 | Part | Verdict | Why |
 | --- | --- | --- |
 | React, React Router, ui-sdk, Vitest | Keep | Nothing here is held back by them |
-| `storage/dbFile.ts`, `connection.ts` | Keep | File picking, permissions and queued saves work |
+| `db/dbFile.ts`, `db/writer.ts` | Keep | File picking, permissions and queued saves work |
 | `src/agent`, `src/theme` | Keep | Independent of the data |
 | `src/assistant` model runtime | Keep, retarget in phase 7 | The runtime is fine; its tools name today's labels |
 | `storage/db.ts` and its migrations | Rewrite | One clean schema instead of six steps |
@@ -321,7 +322,7 @@ A sidebar replaces the top bar and shows only the modules that are on. On a phon
 
 ## How to build it
 
-- On a `rewrite` branch, with the old pages kept until phase 1 replaces them.
+- The old pages stayed until the new ones could replace them, and are now deleted.
 - `src/db`, `src/core` and `src/modules/<name>`; the shared money and document code in `packages/shared`, and
   the server in `server`, added in phase 9.
 - Schema changes just edit the schema until the first release; migrations start after it.

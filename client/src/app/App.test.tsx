@@ -1,351 +1,247 @@
-import { render, screen, waitFor, within } from "@testing-library/react"
-import { createAgent } from "@ui-sdk/react/agent"
-import { describe, expect, test } from "vitest"
-import App from "./App"
-import { blankInvoice } from "../invoices/invoice"
-import { renderApp, savedInvoices, seed } from "../test/app"
+import { act, screen, waitFor, within } from "@testing-library/react"
+import { afterEach, expect, test, vi } from "vitest"
+import type { AppModule } from "../core/modules"
+import { issueDocument, saveDraft } from "../db/repos/documents"
+import { saveParty } from "../db/repos/parties"
+import type { Store } from "../db/store"
 import { disk } from "../test/disk"
+import { createDatabase, renderApp } from "./testing"
 
-let approve = false
-const agent = createAgent({ allow: (step) => !step.confirm || approve })
+afterEach(() => vi.restoreAllMocks())
 
-const fieldLabels = [
-  "Invoice number",
-  "Currency",
-  "Issue date",
-  "Due date",
-  "Business name",
-  "Your email",
-  "Your address",
-  "Client name",
-  "Client email",
-  "Client address",
-  "Item 1 description",
-  "Item 1 quantity",
-  "Item 1 rate",
-  "Discount",
-  "Tax rate",
-  "Notes",
-  "Status",
-]
+const links = () =>
+  within(screen.getByRole("navigation", { name: "Main" }))
+    .getAllByRole("link")
+    .map((link) => link.textContent)
 
-const total = () => screen.getByTestId("total").textContent
-const field = (name: string) => screen.getByRole<HTMLInputElement>("textbox", { name })
-const heading = () => document.querySelector("main .page-head h2, main .empty h2")?.textContent
-const rows = () =>
-  within(screen.getByRole("table"))
-    .getAllByRole("row")
-    .slice(1)
-    .map((row) =>
-      within(row)
-        .getAllByRole("cell")
-        .slice(0, 6)
-        .map((cell) => cell.textContent),
-    )
+const heading = (name: string) => screen.findByRole("heading", { level: 1, name })
 
-function named(entries: ReturnType<typeof agent.snapshot>) {
-  const shown = entries.filter(
-    (entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed",
-  )
-  for (const entry of shown) {
-    expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
-  }
-  return shown.map((entry) => entry.label)
+test("a module switch updates the nav at once and survives a close and reopen", async () => {
+  const { user, router } = renderApp()
+  await createDatabase(user, "Shop", router)
+  expect(links()).toEqual(["Home", "Invoices", "Sales receipts", "Payments", "Clients", "Items", "Expenses", "Stock", "Reports", "Settings"])
+
+  await user.click(screen.getByRole("link", { name: "Settings" }))
+  await user.click(await screen.findByRole("link", { name: "Modules" }))
+  await user.click(await screen.findByRole("switch", { name: "Stock" }))
+  await waitFor(() => expect(links()).not.toContain("Stock"))
+  await user.click(screen.getByRole("switch", { name: "Quotes" }))
+  await waitFor(() => expect(links()).toContain("Quotes"))
+
+  await user.click(screen.getByRole("button", { name: "Close file" }))
+  await user.click(await screen.findByRole("button", { name: "Reopen books.db" }))
+  await screen.findByRole("navigation", { name: "Main" })
+  await waitFor(() => expect(links()).toContain("Quotes"))
+  expect(links()).not.toContain("Stock")
+})
+
+test("the pages under Stock keep it current in the sidebar", async () => {
+  const { user, router } = renderApp("/suppliers")
+  await createDatabase(user, "Shop", router)
+  await heading("Suppliers")
+  const nav = screen.getByRole("navigation", { name: "Main" })
+  expect(nav.querySelector("[aria-current]")?.textContent).toBe("Stock")
+})
+
+test("a page whose module is off says so and links to Settings", async () => {
+  const { user, router } = renderApp("/time")
+  await createDatabase(user, "Shop", router)
+  await heading("Time is off")
+  await user.click(screen.getByRole("link", { name: "Go to Settings" }))
+  expect(router.state.location.pathname).toBe("/settings/modules")
+  await user.click(await screen.findByRole("switch", { name: "Time" }))
+  await waitFor(() => expect(links()).toContain("Time"))
+  await user.click(screen.getByRole("link", { name: "Time" }))
+  await heading("Time")
+})
+
+test.each([
+  ["/", "Home"],
+  ["/reports", "Reports"],
+  ["/nothing/here", "Page not found"],
+])("%s shows %s", async (path, title) => {
+  const { user, router } = renderApp(path)
+  await createDatabase(user, "Services", router)
+  await heading(title)
+})
+
+test("lists show what the repositories saved", async () => {
+  let store!: Store
+  const { user, router } = renderApp("/clients", { onStore: (next) => next && (store = next) })
+  await createDatabase(user, "Services", router)
+  await screen.findByRole("heading", { name: "No clients yet" })
+  await act(() => store.write((db) => saveParty(db, { name: "Globex", is_client: true })))
+  expect(await screen.findByRole("cell", { name: "Globex" })).toBeTruthy()
+})
+
+test("a failed save shows in the footer, keeps the file open, and can be retried", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {})
+  const { user, router } = renderApp("/settings/modules")
+  await createDatabase(user, "Services", router)
+  const file = (await (await import("../db/dbFile")).openFile())!
+  const write = vi.spyOn(file, "write").mockRejectedValue(new Error("disk full"))
+
+  await user.click(await screen.findByRole("switch", { name: "Stock" }))
+  const footer = () => within(document.querySelector<HTMLElement>(".nx-file")!)
+  await waitFor(() => expect(footer().queryByRole("button", { name: "Retry save" })).toBeTruthy())
+  await user.click(screen.getByRole("button", { name: "Close file" }))
+  expect(await screen.findByText("Couldn't close books.db")).toBeTruthy()
+  expect(screen.getByText(/^Still open/)).toBeTruthy()
+  expect(screen.getByRole("navigation", { name: "Main" })).toBeTruthy()
+
+  write.mockRestore()
+  await user.click(footer().getByRole("button", { name: "Retry save" }))
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Retry save" })).toBeNull())
+  await user.click(screen.getByRole("button", { name: "Close file" }))
+  await screen.findByRole("button", { name: "Reopen books.db" })
+  expect(screen.queryByRole("navigation", { name: "Main" })).toBeNull()
+})
+
+test("a failed save raises one toast, however often it fails again, and retries from it", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {})
+  let store!: Store
+  const { user, router } = renderApp("/", { onStore: (next) => next && (store = next) })
+  await createDatabase(user, "Services", router)
+  await act(() => store.flush())
+  const file = (await (await import("../db/dbFile")).openFile())!
+  const write = vi.spyOn(file, "write").mockRejectedValue(new Error("disk full"))
+  const add = (name: string) =>
+    act(async () => {
+      await store.write((db) => saveParty(db, { name, is_client: true }))
+      await store.flush()
+    })
+  const toasts = () => document.querySelectorAll('[data-slot="toast"]')
+
+  await add("A")
+  await screen.findByText("Couldn't save books.db")
+  await add("B")
+  await user.click(within(toasts()[0] as HTMLElement).getByRole("button", { name: "Retry save" }))
+  expect(toasts()).toHaveLength(1)
+
+  await user.click(screen.getByRole("button", { name: "Close file" }))
+  await screen.findByText("Couldn't close books.db")
+  expect(toasts()).toHaveLength(1)
+  expect(screen.queryByText("Couldn't save books.db")).toBeNull()
+
+  write.mockRestore()
+  await user.click(within(toasts()[0] as HTMLElement).getByRole("button", { name: "Retry save" }))
+  await waitFor(() => expect(toasts()).toHaveLength(0))
+})
+
+async function command(user: ReturnType<typeof renderApp>["user"], name: string) {
+  await user.keyboard("{Control>}k{/Control}")
+  const input = await screen.findByRole("combobox", { name: "Search commands" })
+  await waitFor(() => expect(document.activeElement).toBe(input))
+  await user.click(screen.getByRole("option", { name }))
 }
 
-describe("invoice list", () => {
-  test("a new database starts with an empty list", async () => {
-    await renderApp()
-    expect(window.location.pathname).toBe("/invoices")
-    expect(heading()).toBe("Invoices")
-    expect(screen.getByText("No invoices in invoices.db yet.")).toBeTruthy()
-  })
+test("commands go to each visible page and close the file", async () => {
+  const { user, router } = renderApp()
+  await createDatabase(user, "Services", router)
+  await waitFor(() => expect(links()).toContain("Time"))
+  for (const [name, path] of [
+    ["Invoices", "/invoices"],
+    ["Quotes", "/quotes"],
+    ["Clients", "/clients"],
+    ["Home", "/"],
+  ]) {
+    await command(user, name)
+    await waitFor(() => expect(router.state.location.pathname).toBe(path))
+  }
+  await user.keyboard("{Control>}k{/Control}")
+  await screen.findByRole("combobox", { name: "Search commands" })
+  expect(screen.queryByRole("option", { name: "Stock" })).toBeNull()
+  await user.keyboard("{Escape}")
 
-  test("lists every invoice, newest first, with its total", async () => {
-    await seed(
-      {
-        number: "INV-0001",
-        toName: "Globex",
-        issueDate: "2026-12-01",
-        items: [{ id: "a", description: "Design", quantity: 3, rate: 100 }],
-      },
-      {
-        number: "INV-0002",
-        currency: "EUR",
-        taxRate: 0.1,
-        items: [{ id: "b", description: "Hosting", quantity: 1, rate: 50 }],
-      },
-    )
-    await renderApp()
-
-    expect(rows().map((row) => [row[0], row[1], row[4], row[5]])).toEqual([
-      ["INV-0002", "No client yet", "Draft", "€55.00"],
-      ["INV-0001", "Globex", "Draft", "$300.00"],
-    ])
-    const labels = named(agent.snapshot())
-    for (const label of ["New invoice", "Edit INV-0001", "Delete INV-0001", "Mark paid INV-0001", "Theme"]) {
-      expect(labels, `${label} is missing from the snapshot`).toContain(label)
-    }
-  })
-
-  test("marks an invoice paid from the list, and drops it from coming due", async () => {
-    await seed({
-      number: "INV-0001",
-      toName: "Globex",
-      dueDate: "2027-01-19",
-      items: [{ id: "a", description: "Design", quantity: 1, rate: 100 }],
-    })
-    const { user } = await renderApp()
-    await user.click(screen.getByRole("button", { name: "Mark paid INV-0001" }))
-    expect(await screen.findByText("Invoice marked paid")).toBeTruthy()
-    expect(rows()[0][4]).toBe("Paid")
-    expect(screen.queryByRole("button", { name: "Mark paid INV-0001" })).toBeNull()
-    await waitFor(async () => expect((await savedInvoices())[0].status).toBe("paid"))
-  })
-
-  test("Delete asks first, and Keep it keeps the invoice", async () => {
-    await seed({ number: "INV-0001", toName: "Globex" }, { number: "INV-0002", toName: "Initech" })
-    const { user } = await renderApp()
-
-    const trigger = screen.getByRole("button", { name: "Delete INV-0002" })
-    await user.click(trigger)
-    const dialog = await screen.findByRole("alertdialog", { name: "Delete invoice INV-0002?" })
-    await user.click(within(dialog).getByRole("button", { name: "Keep it" }))
-    expect(rows()).toHaveLength(2)
-    expect(document.activeElement).toBe(trigger)
-
-    await user.click(trigger)
-    await user.click(await screen.findByRole("button", { name: "Delete" }))
-    expect(rows().map((row) => row[0])).toEqual(["INV-0001"])
-    expect(await screen.findByText("Invoice deleted")).toBeTruthy()
-    await waitFor(async () =>
-      expect((await savedInvoices()).map((invoice) => invoice.number)).toEqual(["INV-0001"]),
-    )
-  })
-
-  test("an agent needs a person to delete an invoice", async () => {
-    await seed({ number: "INV-0001", toName: "Globex" })
-    await renderApp()
-    const remove = { steps: [{ ref: "Delete INV-0001", action: "press", args: ["Delete"] }] }
-
-    approve = false
-    expect((await agent.act(remove)).ok).toBe(false)
-    expect(rows()).toHaveLength(1)
-
-    approve = true
-    expect((await agent.act(remove)).ok).toBe(true)
-    approve = false
-    expect(screen.getByText("No invoices in invoices.db yet.")).toBeTruthy()
-  })
+  await command(user, "Close file")
+  await screen.findByRole("button", { name: "Reopen books.db" })
+  expect(disk.read()).toBeTruthy()
 })
 
-describe("create page", () => {
-  test("an agent can find and fill every field, then create the invoice", async () => {
-    const { user } = await renderApp()
-    await user.click(screen.getByRole("link", { name: "New invoice" }))
-    expect(window.location.pathname).toBe("/invoices/new")
-
-    const labels = named(agent.snapshot())
-    for (const label of [
-      ...fieldLabels,
-      "Add line item",
-      "Remove item 1",
-      "Create invoice",
-      "Cancel",
-    ]) {
-      expect(labels, `${label} is missing from the snapshot`).toContain(label)
-    }
-
-    const result = await agent.act({
-      steps: [
-        { ref: "Invoice number", action: "setValue", args: ["INV-0042"] },
-        { ref: "Currency", action: "setValue", args: ["Euro (EUR)"] },
-        { ref: "Issue date", action: "setValue", args: ["2026-12-01"] },
-        { ref: "Due date", action: "setValue", args: ["2026-12-31"] },
-        { ref: "Business name", action: "setValue", args: ["Acme Studio"] },
-        { ref: "Your email", action: "setValue", args: ["billing@acme.test"] },
-        { ref: "Your address", action: "setValue", args: ["1 Main St"] },
-        { ref: "Client name", action: "setValue", args: ["Globex"] },
-        { ref: "Client email", action: "setValue", args: ["ap@globex.test"] },
-        { ref: "Client address", action: "setValue", args: ["9 Side Rd"] },
-        { ref: "Item 1 description", action: "setValue", args: ["Design work"] },
-        { ref: "Item 1 quantity", action: "setValue", args: [3] },
-        { ref: "Item 1 rate", action: "setValue", args: [100] },
-        { ref: "Discount", action: "setValue", args: [50] },
-        { ref: "Tax rate", action: "setValue", args: [0.1] },
-        { ref: "Notes", action: "setValue", args: ["Thanks!"] },
-        { ref: "Status", action: "setValue", args: ["Sent"] },
-      ],
-    })
-    expect(result.ok, result.error?.message).toBe(true)
-
-    const preview = within(screen.getByRole("article", { name: "Invoice preview" }))
-    expect(preview.getByText("Acme Studio")).toBeTruthy()
-    expect(total()).toBe("€275.00")
-
-    const created = await agent.act({ steps: [{ ref: "Create invoice", action: "press" }] })
-    expect(created.ok, created.error?.message).toBe(true)
-    await waitFor(() => expect(window.location.pathname).toBe("/invoices"))
-    expect(rows()).toEqual([
-      ["INV-0042", "Globex", expect.any(String), expect.any(String), "Sent", "€275.00"],
-    ])
-
-    const [saved] = await savedInvoices()
-    expect(saved).toMatchObject({
-      number: "INV-0042",
-      currency: "EUR",
-      status: "sent",
-      taxRate: 0.1,
-      notes: "Thanks!",
-    })
-    expect(saved.items).toMatchObject([{ description: "Design work", quantity: 3, rate: 100 }])
-  })
-
-  test("counts up and keeps your business details", async () => {
-    await seed({ number: "INV-0007", fromName: "Acme Studio", toName: "Globex", currency: "GBP" })
-    await renderApp("/invoices/new")
-
-    expect(field("Invoice number").value).toBe("INV-0008")
-    expect(field("Business name").value).toBe("Acme Studio")
-    expect(field("Client name").value).toBe("")
-    expect(screen.getByRole("combobox", { name: "Currency" }).textContent).toContain("GBP")
-  })
-
-  test("adds and removes line items, and keeps the last one", async () => {
-    const { user } = await renderApp("/invoices/new")
-
-    const removeFirst = screen.getByRole("button", { name: "Remove item 1" })
-    expect(removeFirst).toHaveProperty("disabled", true)
-
-    await user.click(screen.getByRole("button", { name: "Add line item" }))
-    expect(field("Item 2 description")).toBeTruthy()
-    expect(removeFirst).toHaveProperty("disabled", false)
-
-    await user.type(field("Item 2 description"), "Hosting")
-    await user.click(screen.getByRole("button", { name: "Remove item 1" }))
-    expect(screen.queryByRole("textbox", { name: "Item 2 description" })).toBeNull()
-    expect(field("Item 1 description").value).toBe("Hosting")
-  })
-
-  test("typing updates the line amount and total", async () => {
-    const { user } = await renderApp("/invoices/new")
-
-    const quantity = field("Item 1 quantity")
-    const rate = field("Item 1 rate")
-    await user.clear(quantity)
-    await user.type(quantity, "2{Enter}")
-    await user.clear(rate)
-    await user.type(rate, "40{Enter}")
-    expect(total()).toBe("$80.00")
-  })
-
-  test("refuses a number another invoice already uses", async () => {
-    await seed({ number: "INV-0001" })
-    const { user } = await renderApp("/invoices/new")
-    await user.clear(field("Invoice number"))
-    await user.type(field("Invoice number"), "INV-0001")
-    await user.click(screen.getByRole("button", { name: "Create invoice" }))
-
-    expect(await screen.findByText("INV-0001 is already used")).toBeTruthy()
-    expect(window.location.pathname).toBe("/invoices/new")
-    expect(await savedInvoices()).toHaveLength(1)
-  })
-
-  test("Cancel with no changes goes straight back to the list", async () => {
-    const { user } = await renderApp("/invoices/new")
-    await user.click(screen.getByRole("link", { name: "Cancel" }))
-    expect(heading()).toBe("Invoices")
-  })
+test("one broken page leaves the shell usable", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {})
+  const Broken = (): never => {
+    throw new Error("boom")
+  }
+  const broken: AppModule = {
+    id: "stock",
+    name: "Stock",
+    description: "Breaks.",
+    nav: [{ id: "stock", label: "Stock", path: "stock" }],
+    routes: [{ path: "stock", element: <Broken /> }],
+  }
+  const { user, router } = renderApp("/stock", { modules: [broken] })
+  await createDatabase(user, "Shop", router)
+  await heading("This page hit a problem")
+  await user.click(screen.getByRole("link", { name: "Reports" }))
+  await heading("Reports")
 })
 
-describe("edit page", () => {
-  test("saves changes to an invoice", async () => {
-    await seed({ number: "INV-0001", toName: "Globex" })
-    const { user } = await renderApp()
-    await user.click(screen.getByRole("link", { name: "Edit INV-0001" }))
-    expect(heading()).toBe("Edit INV-0001")
-
-    const save = screen.getByRole("button", { name: "Save changes" })
-    expect(save).toHaveProperty("disabled", true)
-    await user.clear(field("Client name"))
-    await user.type(field("Client name"), "Initech")
-    expect(save).toHaveProperty("disabled", false)
-    await user.click(save)
-
-    expect(await screen.findByText("Changes saved")).toBeTruthy()
-    expect(save).toHaveProperty("disabled", true)
-    expect((await savedInvoices())[0].toName).toBe("Initech")
-
-    await user.click(screen.getByRole("link", { name: "Back to invoices" }))
-    expect(rows()[0][1]).toBe("Initech")
-  })
-
-  test("asks before leaving with unsaved changes", async () => {
-    await seed({ number: "INV-0001", toName: "Globex" })
-    const { user } = await renderApp()
-    await user.click(screen.getByRole("link", { name: "Edit INV-0001" }))
-    await user.type(field("Client name"), " Corp")
-
-    await user.click(screen.getByRole("link", { name: "Back to invoices" }))
-    await user.click(await screen.findByRole("button", { name: "Stay" }))
-    expect(field("Client name").value).toBe("Globex Corp")
-
-    await user.click(screen.getByRole("link", { name: "Back to invoices" }))
-    await user.click(await screen.findByRole("button", { name: "Leave" }))
-    expect(heading()).toBe("Invoices")
-    expect(rows()[0][1]).toBe("Globex")
-  })
-
-  test("deletes the invoice and goes back to the list", async () => {
-    const [invoice] = await seed({ number: "INV-0001" }, { number: "INV-0002" })
-    const { user } = await renderApp(`/invoices/${invoice.id}`)
-
-    await user.click(screen.getByRole("button", { name: "Delete invoice" }))
-    await user.click(await screen.findByRole("button", { name: "Delete" }))
-    await waitFor(() => expect(heading()).toBe("Invoices"))
-    expect(rows().map((row) => row[0])).toEqual(["INV-0002"])
-  })
-
-  test("says so when the invoice doesn't exist", async () => {
-    await seed({ number: "INV-0001" })
-    await renderApp("/invoices/nope")
-    expect(heading()).toBe("Invoice not found")
-  })
-
-  test("a reload reopens the file on the same page", async () => {
-    const [invoice] = await seed({ number: "INV-0001", toName: "Umbrella" })
-    const { unmount } = await renderApp(`/invoices/${invoice.id}`)
-    unmount()
-
-    render(<App />)
-    expect(
-      (await screen.findByRole<HTMLInputElement>("textbox", { name: "Client name" })).value,
-    ).toBe("Umbrella")
-    expect(heading()).toBe("Edit INV-0001")
-  })
+test("coming back to the route finds the file still open", async () => {
+  const first = renderApp()
+  await createDatabase(first.user, "Services", first.router)
+  first.unmount()
+  renderApp("/", { books: first.books })
+  expect(await screen.findByRole("navigation", { name: "Main" })).toBeTruthy()
 })
 
-describe("files", () => {
-  test("moves the draft from browser storage into a new database", async () => {
-    localStorage.setItem(
-      "invoice-builder:draft",
-      JSON.stringify({
-        ...blankInvoice({ number: "INV-0300", toName: "Old draft" }),
-        id: undefined,
-      }),
-    )
-    await renderApp()
-
-    expect(rows()[0].slice(0, 2)).toEqual(["INV-0300", "Old draft"])
-    expect(localStorage.getItem("invoice-builder:draft")).toBeNull()
-    expect((await savedInvoices())[0].toName).toBe("Old draft")
+test("commands start things and find clients and issued documents as they're typed", async () => {
+  let store: Store | null = null
+  const { user, router } = renderApp("/", { onStore: (next) => (store = next) })
+  await createDatabase(user, "Services", router)
+  await act(async () => {
+    await store!.write((db) => {
+      const party_id = saveParty(db, { name: "Globex", is_client: true })
+      const lines = [{ id: "found-1", name: "Work", quantity: "1", unit_price: "5" }]
+      saveDraft(db, { id: "found", type: "invoice", party_id, issue_date: "2026-01-01", lines })
+      issueDocument(db, "found")
+    })
   })
 
-  test("says so when a file isn't an invoice database", async () => {
-    disk.put(new TextEncoder().encode("hello"))
-    render(<App />)
+  for (const [name, path] of [
+    ["New invoice", "/invoices/new"],
+    ["Record payment", "/payments/new"],
+    ["Credit notes", "/credit-notes"],
+  ]) {
+    await command(user, name)
+    await waitFor(() => expect(router.state.location.pathname).toBe(path))
+  }
 
-    expect(await screen.findByText("Couldn't reopen your database")).toBeTruthy()
-    expect(screen.getByRole("button", { name: "Open database…" })).toBeTruthy()
-  })
+  const type = async (text: string) => {
+    await user.keyboard("{Control>}k{/Control}")
+    const input = await screen.findByRole("combobox", { name: "Search commands" })
+    await waitFor(() => expect(document.activeElement).toBe(input))
+    expect((input as HTMLInputElement).value).toBe("")
+    await user.type(input, text)
+  }
+  await type("inv-0001")
+  await user.click(await screen.findByRole("option", { name: /Invoice INV-0001/ }))
+  await waitFor(() => expect(router.state.location.pathname).toBe("/invoices/found"))
+  await type("glob")
+  await user.click(await screen.findByRole("option", { name: /^Globex/ }))
+  await waitFor(() => expect(router.state.location.pathname).toMatch(/^\/clients\//))
+})
+
+test("Stock's commands and pages are there only while it's on", async () => {
+  const { user, router } = renderApp()
+  await createDatabase(user, "Shop", router)
+  const commands = async () => {
+    await user.click(screen.getByRole("button", { name: /^Commands/ }))
+    const names = (await screen.findAllByRole("option")).map((option) => option.textContent)
+    await user.keyboard("{Escape}")
+    return names
+  }
+  const stockCommands = ["New sales receipt", "New purchase order", "Count stock", "Add supplier"]
+  expect(await commands()).toEqual(expect.arrayContaining(stockCommands))
+  await act(() => router.navigate("/stock"))
+  await screen.findByRole("navigation", { name: "Stock sections" })
+
+  await act(() => router.navigate("/settings/modules"))
+  await user.click(await screen.findByRole("switch", { name: "Stock" }))
+  await waitFor(() => expect(links()).not.toContain("Stock"))
+  expect(links()).not.toContain("Sales receipts")
+  const left = await commands()
+  for (const name of stockCommands) expect(left).not.toContain(name)
+  await act(() => router.navigate("/stock/count"))
+  await heading("Stock is off")
 })

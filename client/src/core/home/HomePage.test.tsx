@@ -37,7 +37,7 @@ test("with no invoices it offers to make one", async () => {
   const { user, router } = await renderRoutes(routes, "")
   await screen.findByRole("heading", { name: "No invoices yet" })
   await user.click(screen.getByRole("link", { name: "New invoice" }))
-  expect(router.state.location.pathname).toBe("/next/invoices/new")
+  expect(router.state.location.pathname).toBe("/invoices/new")
 })
 
 test("shows the figures of one currency, linked to the list", async () => {
@@ -52,13 +52,13 @@ test("shows the figures of one currency, linked to the list", async () => {
   expect(tile("Drafts")).toContain("$7.00")
   expect(tile("Received this month")).toContain("$40.00")
   expect(screen.getByRole("link", { name: "Owed to you" }).getAttribute("href")).toBe(
-    "/next/invoices?show=unpaid",
+    "/invoices?show=unpaid",
   )
   expect(screen.getByRole("link", { name: "Overdue" }).getAttribute("href")).toBe(
-    "/next/invoices?show=overdue",
+    "/invoices?show=overdue",
   )
   expect(screen.getByRole("link", { name: "Drafts" }).getAttribute("href")).toBe(
-    "/next/invoices?show=draft",
+    "/invoices?show=draft",
   )
   expect(screen.queryByRole("radiogroup", { name: "Currency" })).toBeNull()
 
@@ -66,7 +66,7 @@ test("shows the figures of one currency, linked to the list", async () => {
   expect(aging.getByText("Over 90 days late")).toBeTruthy()
   const top = within(screen.getByRole("region", { name: "Top clients" }))
   expect(top.getByRole("link", { name: "Globex" }).getAttribute("href")).toBe(
-    `/next/clients/${client}`,
+    `/clients/${client}`,
   )
   expect(top.getByText("$150.00")).toBeTruthy()
   const due = within(screen.getByRole("region", { name: "Coming due" }))
@@ -159,6 +159,6 @@ test("while Stock is on, it says how many items to reorder", async () => {
   const found = await screen.findByRole("group", { name: "To reorder" })
   expect(found.textContent).toContain("1item is at or below the reorder level")
   expect(screen.getByRole("link", { name: "To reorder" }).getAttribute("href")).toBe(
-    "/next/stock?show=low",
+    "/stock?show=low",
   )
 })

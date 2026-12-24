@@ -7,8 +7,8 @@ import { DatabaseOpenError } from "../../db/open"
 import { modulesQuery, organizationQuery } from "../../db/repos/settings"
 import { loadSql } from "../../db/testing"
 import type { Store } from "../../db/store"
-import { fakeStorage } from "../../next/fakeStorage"
-import { opfsBooks } from "../../storage/opfsFile"
+import { fakeStorage } from "../../app/fakeStorage"
+import { opfsBooks } from "../../db/opfsFile"
 import { disk } from "../../test/disk"
 import { ConnectScreen } from "./ConnectScreen"
 
@@ -74,7 +74,7 @@ test("without permission it waits for a click", async () => {
 
 test("opening an existing file connects, and a dismissed picker says nothing", async () => {
   await remembered()
-  disk.put(disk.read("books"), "books")
+  disk.put(disk.read())
   const open = vi.fn(pickedFiles.open).mockResolvedValueOnce(null)
   const { user, onConnect } = show({ open }, false)
   await user.click(button("Open database…"))
@@ -102,17 +102,17 @@ async function oldApp() {
 
 async function newer() {
   await remembered()
-  const db = new (await loadSql()).Database(disk.read("books")!)
+  const db = new (await loadSql()).Database(disk.read()!)
   db.exec("PRAGMA user_version = 99")
   return db.export()
 }
 
 test.each([
-  ["from the old Open Invoice", oldApp],
+  ["from an early version of Open Invoice", oldApp],
   ["isn't an Open Invoice database", async () => new TextEncoder().encode("hello")],
   ["from a newer version", newer],
 ])("a file that is %s is explained, and you can start over", async (words, make) => {
-  disk.put(await make(), "books")
+  disk.put(await make())
   const { user, onConnect } = show({}, false)
   await user.click(button("Open database…"))
   expect((await screen.findByRole("alert")).textContent).toContain(words)
@@ -150,7 +150,7 @@ test("a browser with pickers still uses the picker path", async () => {
   await user.click(button("Create database…"))
   await connected(onConnect)
   expect(create).toHaveBeenCalledOnce()
-  expect(disk.read("books")).toBeTruthy()
+  expect(disk.read()).toBeTruthy()
 })
 
 test("without a picker, create and open need none and books stay in this browser", async () => {

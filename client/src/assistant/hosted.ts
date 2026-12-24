@@ -11,7 +11,8 @@ export type AskHosted = (request: CallsRequest) => Promise<ToolCall[]>
 // The kind of page that's open: anything that isn't a plain word, such as a record's ID, is ":id".
 const template = (path: string) =>
   path
-    .replace(/\/+$/, "")
+    .replace(/\/+/g, "/")
+    .replace(/(?<=.)\/$/, "")
     .split("/")
     .map((segment) => (/^[a-z-]*$/.test(segment) ? segment : ":id"))
     .join("/")

@@ -17,7 +17,7 @@ export type ReadCallsRequest =
 type SchemaProperty = { type?: string; enum?: unknown[] }
 
 const REQUEST_KEYS: readonly string[] = ["version", "command", "page", "today"]
-const PAGE_PATTERN = /^\/next(?:\/(?:[a-z-]+|:id))*$/
+const PAGE_PATTERN = /^\/(?:(?:[a-z-]+|:id)(?:\/(?:[a-z-]+|:id))*)?$/
 const DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/
 const DECIMAL_PATTERN = /^-?\d+(?:\.\d+)?$/
 const TOOL_BY_NAME = new Map(TOOLS.map((tool) => [tool.name, tool] as const))
@@ -57,7 +57,7 @@ export function readCallsRequest(raw: unknown): ReadCallsRequest {
   if (length(trimmed) < 1 || length(trimmed) > COMMAND_MAX)
     return invalid(`The command must be 1 to ${COMMAND_MAX} characters.`)
   if (typeof page !== "string" || page.length > 100 || !PAGE_PATTERN.test(page))
-    return invalid("The page must be a page of the app, such as /next/invoices.")
+    return invalid("The page must be a page of the app, such as /invoices.")
   if (typeof today !== "string" || !isCalendarDate(today)) return invalid("The date must be a real day, as YYYY-MM-DD.")
 
   return { ok: true, request: { version, command: trimmed, page, today } }

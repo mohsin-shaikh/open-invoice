@@ -28,7 +28,7 @@ function expectIsolated(response: Response) {
 
 describe("the built app", () => {
   it("serves the app and its page addresses", async () => {
-    for (const path of ["/", "/index.html", "/next/invoices", "/next/invoices/3f2a-9/edit", "/assets"]) {
+    for (const path of ["/", "/index.html", "/invoices", "/invoices/3f2a-9/edit", "/assets"]) {
       const response = await get(path)
       expect(response.status).toBe(200)
       expect(await response.text()).toBe("<!doctype html>the app")
@@ -77,7 +77,7 @@ describe("the built app", () => {
 
   it("says to build when there's no dist", async () => {
     const { app } = setup({ env: { STATIC_DIR: join(folder, "missing") } })
-    for (const path of ["/", "/next/invoices"]) {
+    for (const path of ["/", "/invoices"]) {
       const response = await app.request(path)
       expect(response.status).toBe(503)
       expect(await response.text()).toContain("npm run build")

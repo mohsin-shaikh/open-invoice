@@ -77,12 +77,12 @@ function worker() {
 test("offline, every page is the version last loaded, whichever page that was", async () => {
   const app = worker()
   await app.install()
-  await app.visit("/next/clients")
+  await app.visit("/clients")
   app.net.version = 2
-  expect(await app.visit("/next")).toBe("page 2")
+  expect(await app.visit("/")).toBe("page 2")
   app.net.online = false
-  expect(await app.visit("/next/invoices/123")).toBe("page 2")
-  expect(await app.visit("/next/clients")).toBe("page 2")
+  expect(await app.visit("/invoices/123")).toBe("page 2")
+  expect(await app.visit("/clients")).toBe("page 2")
 })
 
 test("offline, scripts already loaded still come back, and others fail", async () => {

@@ -21,7 +21,7 @@ const commands = [
   },
 ]
 
-const shell = (path = "/next") =>
+const shell = (path = "/") =>
   renderAt(
     <Shell nav={navItems(testModules, presets.both)} commands={commands} footer="books.db">
       Body
@@ -36,7 +36,7 @@ afterEach(() => {
 
 describe("shell", () => {
   test("marks the current page, including its subpages", () => {
-    shell("/next/invoices/42")
+    shell("/invoices/42")
     const nav = screen.getByRole("navigation", { name: "Main" })
     const current = within(nav)
       .getAllByRole("link")
@@ -105,7 +105,7 @@ describe("drawer on a narrow screen", () => {
     const { user, router } = shell()
     await user.click(screen.getByRole("button", { name: "Open menu" }))
     await user.click(await screen.findByRole("link", { name: "Stock" }))
-    expect(router.state.location.pathname).toBe("/next/stock")
+    expect(router.state.location.pathname).toBe("/stock")
     await waitFor(() => expect(screen.queryByRole("navigation", { name: "Main" })).toBeNull())
   })
 })

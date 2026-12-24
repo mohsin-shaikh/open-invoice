@@ -1,7 +1,7 @@
 import { receiptsIn } from "../db/receipts"
 import { createStore } from "../db/store"
 import { newDatabase } from "../db/testing"
-import type { ReceiptFolder } from "../storage/dbFile"
+import type { ReceiptFolder } from "../db/dbFile"
 
 type Entries = Map<string, Uint8Array<ArrayBuffer> | Entries>
 

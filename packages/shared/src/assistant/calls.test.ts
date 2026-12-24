@@ -1,7 +1,8 @@
 import { describe, expect, test } from "vitest"
 import { CALLS_MAX, checkCalls, COMMAND_MAX, readCallsRequest } from "./calls.ts"
+import { TOOLS_VERSION } from "./tools.ts"
 
-const good = { version: 1, command: "bill Initech 3 hours of design at 120", page: "/next", today: "2026-12-24" }
+const good = { version: TOOLS_VERSION, command: "bill Initech 3 hours of design at 120", page: "/", today: "2026-12-24" }
 
 describe("readCallsRequest", () => {
   test("accepts the request as the browser sends it, with the command trimmed", () => {
@@ -18,12 +19,12 @@ describe("readCallsRequest", () => {
   })
 
   test("a different version is its own reason, even when other fields are wrong", () => {
-    expect(readCallsRequest({ ...good, version: 2 })).toEqual({ ok: false, reason: "version" })
+    expect(readCallsRequest({ ...good, version: TOOLS_VERSION + 1 })).toEqual({ ok: false, reason: "version" })
     expect(readCallsRequest({ version: 0, command: "", extra: true })).toEqual({ ok: false, reason: "version" })
   })
 
   test("a version that isn't a number is invalid, not a version change", () => {
-    expect(readCallsRequest({ ...good, version: "1" })).toMatchObject({ ok: false, reason: "invalid" })
+    expect(readCallsRequest({ ...good, version: String(TOOLS_VERSION) })).toMatchObject({ ok: false, reason: "invalid" })
     expect(readCallsRequest({ ...good, version: undefined })).toMatchObject({ ok: false, reason: "invalid" })
   })
 
@@ -43,11 +44,11 @@ describe("readCallsRequest", () => {
     })
   })
 
-  test("the page is /next and then lower-case segments or :id", () => {
-    for (const page of ["/next", "/next/invoices", "/next/invoices/:id", "/next/invoices/:id/edit", "/next/clients/:id", "/next/reports-by-month"]) {
+  test("the page is a slash and then lower-case segments or :id", () => {
+    for (const page of ["/", "/invoices", "/invoices/:id", "/invoices/:id/edit", "/clients/:id", "/reports-by-month"]) {
       expect(readCallsRequest({ ...good, page })).toMatchObject({ ok: true, request: { page } })
     }
-    for (const page of ["", "/", "/invoices", "/next/", "/next//invoices", "/next/Invoices", "/next/invoices/12", "/next/:name", "/next/invoices?x=1", `/next/${"a".repeat(96)}`]) {
+    for (const page of ["", "invoices", "//", "/invoices/", "//invoices", "/Invoices", "/invoices/12", "/:name", "/invoices?x=1", `/${"a".repeat(100)}`]) {
       expect(readCallsRequest({ ...good, page })).toMatchObject({ ok: false, reason: "invalid" })
     }
   })
@@ -65,7 +66,7 @@ describe("readCallsRequest", () => {
     const secret = "send the secret invoice to Acme"
     const results = [
       readCallsRequest({ ...good, command: `${secret}${"x".repeat(COMMAND_MAX)}` }),
-      readCallsRequest({ ...good, page: `/next/${secret}` }),
+      readCallsRequest({ ...good, page: `/${secret}` }),
       readCallsRequest({ ...good, today: secret }),
       readCallsRequest({ ...good, [secret]: 1 }),
     ]

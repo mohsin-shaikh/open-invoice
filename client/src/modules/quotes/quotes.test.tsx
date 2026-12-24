@@ -60,7 +60,7 @@ async function open(path = "quotes/one", { issued = true } = {}) {
       if (issued) issueDocument(db, "one")
     }),
   )
-  await act(() => view.router.navigate(`/next/${path}`))
+  await act(() => view.router.navigate(`/${path}`))
   const read = (id: string) => view.store.write((db) => getDocument(db, id)!)
   const invoices = () => view.store.write((db) => listDocuments(db, { type: "invoice" }))
   return { ...view, read, invoices }
@@ -147,7 +147,7 @@ test("a deposit, then the rest, leaves the quote invoiced", async () => {
   fireEvent.click(create)
 
   await heading("Edit draft")
-  expect(view.router.state.location.pathname).toMatch(/^\/next\/invoices\/.+\/edit$/)
+  expect(view.router.state.location.pathname).toMatch(/^\/invoices\/.+\/edit$/)
   expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1 }))
   expect(await view.invoices()).toHaveLength(1)
   expect((await view.read("one")).status).toBe("accepted")
@@ -157,7 +157,7 @@ test("a deposit, then the rest, leaves the quote invoiced", async () => {
   expect(screen.queryByRole("combobox", { name: "Currency" })).toBeNull()
   expect(screen.getByRole("textbox", { name: "PO number" })).toBeTruthy()
   expect((await screen.findByRole("link", { name: "QUO-0001" })).getAttribute("href")).toBe(
-    "/next/quotes/one",
+    "/quotes/one",
   )
   expect(screen.getByText("Left to invoice, before tax").nextSibling!.textContent).toBe("$100.00")
 
@@ -165,7 +165,7 @@ test("a deposit, then the rest, leaves the quote invoiced", async () => {
   const origin = screen.getByText(/^From quote/)
   expect(within(origin).getByRole("link", { name: "QUO-0001" })).toBeTruthy()
 
-  await act(() => view.router.navigate("/next/quotes/one"))
+  await act(() => view.router.navigate("/quotes/one"))
   await user.click(await find("Create invoice…"))
   dialog = await dialogFor()
   expect(within(dialog).queryByText(/also marks/)).toBeNull()
@@ -175,7 +175,7 @@ test("a deposit, then the rest, leaves the quote invoiced", async () => {
   await heading("Edit draft")
   await issueHere(view, "INV-0002")
 
-  await act(() => view.router.navigate("/next/quotes/one"))
+  await act(() => view.router.navigate("/quotes/one"))
   await heading("Quote QUO-0001")
   await screen.findByText("Invoiced", { selector: ".nx-title *" })
   expect(screen.queryByRole("button", { name: "Create invoice…" })).toBeNull()
@@ -231,16 +231,16 @@ test("a draft invoice blocks voiding until it's deleted", async () => {
   await heading("Edit draft")
   const [{ id }] = await view.invoices()
 
-  await act(() => view.router.navigate("/next/quotes/one"))
+  await act(() => view.router.navigate("/quotes/one"))
   await user.click(await find("Void…"))
   let asked = await screen.findByRole("alertdialog", { name: "QUO-0001 can't be voided yet" })
   expect(within(asked).getByRole("link", { name: "Draft invoice" })).toBeTruthy()
   expect(within(asked).queryByRole("button", { name: "Void quote" })).toBeNull()
   await user.click(within(asked).getByRole("button", { name: "Close" }))
 
-  await act(() => view.router.navigate(`/next/invoices/${id}`))
+  await act(() => view.router.navigate(`/invoices/${id}`))
   await user.click(await find("Delete"))
-  await act(() => view.router.navigate("/next/quotes/one"))
+  await act(() => view.router.navigate("/quotes/one"))
   expect(await screen.findByText("An invoice was drafted, then deleted")).toBeTruthy()
   await user.click(await find("Void…"))
   asked = await screen.findByRole("alertdialog", { name: "Void QUO-0001?" })
@@ -299,14 +299,14 @@ test("the client's page lists quotes and schedules only while their modules are 
       setModule(db, "recurring", true)
     }),
   )
-  await act(() => view.router.navigate(`/next/clients/${view.client}`))
+  await act(() => view.router.navigate(`/clients/${view.client}`))
   expect(await screen.findByRole("link", { name: "QUO-0001" })).toBeTruthy()
   expect(screen.getByRole("link", { name: "Retainer" })).toBeTruthy()
   expect(screen.getByRole("link", { name: "New quote" }).getAttribute("href")).toBe(
-    `/next/quotes/new?client=${view.client}`,
+    `/quotes/new?client=${view.client}`,
   )
   expect(screen.getByRole("link", { name: "New recurring invoice" }).getAttribute("href")).toBe(
-    `/next/recurring/new?client=${view.client}`,
+    `/recurring/new?client=${view.client}`,
   )
 
   await act(() =>
@@ -328,7 +328,7 @@ test("an invoice says where it came from, linked only while the module is on", a
   await user.click(within(await dialogFor()).getByRole("button", { name: "Create invoice" }))
   await heading("Edit draft")
   const [{ id }] = await view.invoices()
-  await act(() => view.router.navigate(`/next/invoices/${id}`))
+  await act(() => view.router.navigate(`/invoices/${id}`))
   await heading("Draft invoice")
   expect(screen.queryByRole("link", { name: "Make recurring" })).toBeNull()
   expect(screen.getAllByRole("link", { name: "QUO-0001" }).length).toBeGreaterThan(0)
@@ -342,7 +342,7 @@ test("an invoice says where it came from, linked only while the module is on", a
   await waitFor(() => expect(screen.queryByRole("link", { name: "QUO-0001" })).toBeNull())
   expect(screen.getByText(/^From quote/).textContent).toBe("From quote QUO-0001")
   expect(screen.getByRole("link", { name: "Make recurring" }).getAttribute("href")).toBe(
-    `/next/recurring/new?invoice=${id}`,
+    `/recurring/new?invoice=${id}`,
   )
 })
 

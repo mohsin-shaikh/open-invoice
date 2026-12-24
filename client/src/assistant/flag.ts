@@ -12,14 +12,7 @@ function setting() {
   return readKept(key)
 }
 
-// The app at /next: on unless hidden.
+// On unless hidden.
 export const assistantShown = () => setting() !== "off"
-
-// The old app: dev builds only, and only when switched on.
-export function assistantEnabled() {
-  if (!import.meta.env.DEV) return false
-  const value = setting()
-  return value === "on" || value === "webgpu"
-}
 
 export const assistantDevice = (): "cpu" | "webgpu" => (readKept(key) === "webgpu" ? "webgpu" : "cpu")

@@ -9,14 +9,14 @@ is in the code on this branch, except where a part is marked **future**.
 flowchart LR
   subgraph Browser["Browser tab (localhost:5173)"]
     direction TB
-    UI["App pages<br/>Dashboard · Invoices · Clients<br/>(React + ui-sdk)"]
-    Store["Store<br/>useStore() over SQLite (sql.js)"]
-    File[("invoices.db<br/>File System Access")]
+    UI["App pages<br/>Home · Invoices · Clients · more<br/>(React + ui-sdk)"]
+    Store["Store<br/>useQuery · write, over SQLite (sql.js)"]
+    File[("books.db<br/>a picked file, or browser storage")]
     Bridge["Agent bridge: window.agent<br/>snapshot · query · act<br/>(client/src/agent/agent.ts)"]
-    Approval["Approval dialog<br/>(askPerson, for deletes)"]
-    Box["Assistant chat panel (dev only)<br/>AssistantPanel.tsx + chat.ts"]
+    Approval["Approval dialog<br/>(askPerson, for marked steps)"]
+    Box["Assistant chat panel<br/>AssistantPanel.tsx + chat.ts"]
     Runner["Runner<br/>checks the plan, runs it step by step<br/>(runner.ts, plan.ts, page.ts)"]
-    Planner["Needle planner + app tools<br/>(needle/planner.ts, needle/tools.ts)"]
+    Planner["Planner + app tools<br/>(choose.ts, hosted.ts)<br/>(needle/planner.ts, needle/tools.ts)"]
     subgraph Worker["Web Worker (needle.worker.ts)"]
       direction TB
       Needle["Needle 3 decoder<br/>tokenizer · engram hashing · greedy decode<br/>(needle/model.ts)"]
@@ -26,6 +26,7 @@ flowchart LR
   end
 
   HF[("Hugging Face<br/>needle3.cact 35 MB + graph 1.8 MB<br/>kept in Cache Storage")]
+  Server["Our server (Hono)<br/>and a small hosted model"]
   LocalRelay["Local relay CLI<br/>ws://127.0.0.1:9333–9348"]
   OutsideAI["Outside AI tools<br/>(e.g. Claude Code via .mcp.json)"]
 
@@ -36,6 +37,7 @@ flowchart LR
   Runner -- "snapshot (labels only)" --> Bridge
   Runner -- "act (steps)" --> Bridge
   Runner --> Planner
+  Planner -- "command, kind of page, date<br/>(only if Online is chosen)" --> Server
   Planner -- "system line + tools + command" --> Worker
   Needle --> ORT
   Worker -- "first load" --> HF
@@ -46,30 +48,31 @@ flowchart LR
 
 ## The parts
 
-**App pages and store.** The pages (`client/src/invoices`, `client/src/clients`, `client/src/dashboard`) read and write
-data only through `useStore()` (`client/src/storage/store.ts`). The store keeps a SQLite database in
-memory (sql.js) and saves it to an `invoices.db` file the person picks, through the browser's File
-System Access API.
+**App pages and store.** `client/src/app/App.tsx` opens a database, then matches the pages: the core ones
+(`client/src/core`) and those of the modules switched on (`client/src/modules`). Pages read with `useQuery` and
+write with `store.write` (`client/src/db/hooks.ts`), calling functions in `client/src/db/repos`. The store
+keeps a SQLite database in memory (sql.js) and saves it to a `books.db` file the person picks, through the
+browser's File System Access API, or keeps it in browser storage where files can't be picked. It rereads only
+the areas a save changed, lets one tab edit at a time, and keeps dated backups.
 
-**Database schema.** `client/src/storage/billingSchema.ts` defines `organizations`, `clients`, `tax_rates`,
-`products`, `invoices`, `invoice_items`, `payments` and `invoice_events`; `recurring` comes from an
-earlier migration in `client/src/storage/db.ts`. Totals and payments are whole numbers in the currency's
-smallest unit; prices, quantities and rates are decimal text. Each invoice keeps a copy of both
-parties' details. `recalculate` refreshes its totals and status after every save, and `markOverdue`
-runs when a file opens. Nothing uses `tax_rates`, `products` or the `void` status yet.
+**Database schema.** `client/src/db/schema.ts` defines the tables. Invoices, quotes, credit notes and the other
+papers share one `documents` table with `document_lines`. Money is a whole number in the currency's smallest
+unit. Triggers (`triggers.ts`) protect issued documents, views (`views.ts`) work out balances, and every
+change is recorded so it can be replayed (`replay.ts`). The math is in `packages/shared`.
 
 **Agent bridge (`window.agent`).** `client/src/agent/agent.ts` creates the ui-sdk bridge. It can list the
 page's components by label (`snapshot`), find components and their choices (`query`), and run
 steps on them (`act`), such as `{ ref: "Client name", action: "setValue", args: ["Acme"] }`. Steps
-on anything marked `data-agent-confirm`, such as deleting an invoice, wait for the approval dialog
+on anything marked `data-agent-confirm`, such as deleting a draft, wait for the approval dialog
 (`askPerson`). No caller, the assistant included, can skip it, because the check lives in the
 bridge's `allow`. In dev builds the bridge is also on `window.agent`.
 
-**Assistant chat panel (dev only).** `client/src/assistant/AssistantPanel.tsx` is a chat docked on the
-right of every page, turned on with `?assistant` in the address. `Root.tsx` renders it next to the
-routed page, not inside it, so changing pages never unmounts it, and it collapses to a round button
-in the corner (Escape or the arrow button; the choice is kept in `localStorage`). On wide screens
-the page makes room for it; below 64rem it lies over the page. The conversation lives in
+**Assistant chat panel.** `client/src/assistant/AssistantPanel.tsx` is a chat docked on the right of every
+page. It shows unless `?assistant=off` hides it. `App.tsx` renders it next to the routed page, not inside it,
+so changing pages never unmounts it, and it collapses to a round button in the corner (Escape or the arrow
+button; the choice is kept in `localStorage`). On wide screens the page makes room for it; below 64rem it
+lies over the page. The person chooses the online model or the on-device one (`choose.ts`, and
+[phase-9.md](phase-9.md)). The conversation lives in
 `client/src/assistant/chat.ts`, a store outside React: a command keeps running while the panel is
 collapsed or the runner changes pages, Stop ends it before its plan runs, and the last 60 messages
 are kept in `localStorage` across reloads (a run cut off by a reload reads as stopped). Each reply
@@ -92,10 +95,10 @@ commands only pay for their own words. Requests run one at a time.
 a list of tools and a command, it answers with a list of function calls. `needle/tools.ts`
 defines app-level tools (`create_invoice`, `add_line_item`, `set_tax`, `set_currency`,
 `set_due_date`, `set_discount`, `set_notes`, `pick_client`, `save_invoice`, `open_invoice`,
-`find_invoice`, `mark_paid`, `delete_invoice`, `add_client`, `update_client`, `delete_client`,
+`find_invoice`, `mark_paid`, `delete_invoice`, `delete_draft`, `add_client`, `update_client`, `delete_client`,
 `go_to_page`) and turns each call into bridge steps for the page it's on. For example, `add_client`
-on the dashboard becomes: press "New client", set "Name", "Email" and "Address", press "Add
-client". The model only picks the tool and pulls out the values; the steps are always ours.
+on the home page becomes: go to "Clients", press "New client", set "Client name", "Client email" and
+"Billing address line 1", press "Save". The model only picks the tool and pulls out the values; the steps are always ours.
 A call that needs an open invoice (`add_line_item`, `set_tax`, `set_due_date`, `set_discount`)
 starts a new one when none is open, named for a client the command gives ("invoice for Acme …",
 "bill Acme …"), once per command, and only when the words ask for invoice work (invoice, bill,
@@ -115,11 +118,6 @@ new; a call that only differs by empty arguments (`rate: null`) counts as a repe
 a function that doesn't exist is skipped, and a reply with only such calls answers "I can't do that
 here yet." When nothing could be done, the answer says why. The `feedback` option also tells Needle
 what couldn't be done; it's off until an eval run shows it helps (`npm run eval -- --feedback`).
-
-**Invoices billed by name.** An invoice whose client was typed into "Client name" (as the assistant
-does) rather than picked from "Saved client" is linked to the one saved client with that name,
-ignoring case and spaces, whenever an invoice or client is saved and when a file opens
-(`linkByName` in `client/src/storage/db.ts`), so client counts include it.
 
 **Runner.** `client/src/assistant/runner.ts` reads the page (`snapshot`, cut to labels by `page.ts`),
 gets a plan from the planner, checks it (`plan.ts`: at most 20 steps, at most one delete, dates and
@@ -153,13 +151,13 @@ sequenceDiagram
   W-->>Pl: [add_client(name: Acme, email: info@acme.com)]
   Pl->>W: same, plus "Already done: add_client(…)"
   W-->>Pl: same call again (dropped) or nothing
-  Pl-->>R: plan: New client, Name, Email, Add client
+  Pl-->>R: plan: New client, Client name, Client email, Save
   R->>R: check the plan (steps, deletes, values)
   R->>B: act([press New client])
   B->>App: opens the new client page
-  R->>B: act([set Name, set Email, press Add client])
+  R->>B: act([set Client name, set Client email, press Save])
   B->>App: fills the form and saves
-  App-->>App: store writes invoices.db
+  App-->>App: store writes books.db
   R-->>AB: Done
   AB-->>P: "Done.", and the steps, time and tokens/s under it
 ```
@@ -171,7 +169,7 @@ the approval dialog. If they say no, the run ends and the model doesn't get anot
 
 ```mermaid
 flowchart LR
-  Cmds["eval/commands.json<br/>18 commands × 3 wordings"]
+  Cmds["eval/commands.json<br/>24 commands × 3 wordings"]
   Pages["eval/pages.json<br/>labels of each start page"]
   RunModel["npm run eval<br/>eval/run-model.ts"]
   NodeNeedle["Needle 3 on onnxruntime-node<br/>eval/needle-node.ts<br/>(files in eval/.cache)"]
@@ -198,8 +196,4 @@ the approval dialog. Every `npm test` also runs each expected plan end to end an
 
 - **Fine-tuning** Needle for this app's commands, if clearer tool descriptions don't lift the score
   past 85% (see `docs/in-browser-model-plan.md`).
-- **A hosted model first, Needle as the fallback**, through a Hono server that also serves the app.
-  Proposed in [phase-9.md](phase-9.md). It replaces the earlier idea of running Needle on a server.
-- **Production use** of the assistant: it's in dev builds only. A production host would need the
-  COOP and COEP headers, and onnxruntime-web's thread file served next to the worker.
 - **Bridge gaps** listed in the plan's section 7, such as saves that report the invoice number.
