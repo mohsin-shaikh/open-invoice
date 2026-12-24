@@ -42,7 +42,7 @@ const status = {
   on: true,
   provider: "Example AI",
   termsUrl: "https://example.com/terms",
-  version: 2,
+  version: 3,
 }
 
 let calls: () => Promise<Response>
@@ -165,7 +165,7 @@ describe("online", () => {
     const day = new Date()
     const two = (n: number) => String(n).padStart(2, "0")
     expect(init!.body).toBe(
-      `{"version":2,"command":"what is new","page":"/clients","today":"${day.getFullYear()}-${two(day.getMonth() + 1)}-${two(day.getDate())}"}`,
+      `{"version":3,"command":"what is new","page":"/clients","today":"${day.getFullYear()}-${two(day.getMonth() + 1)}-${two(day.getDate())}"}`,
     )
     expect(within(conversation()).getByText("Planned by Example AI")).toBeTruthy()
     expect(needle.asked + needle.loads).toBe(0)

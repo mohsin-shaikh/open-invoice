@@ -5,7 +5,46 @@ export type DaysFromToday = { inDays: number }
 /** A tax as the person said it, "18%" or "GST": the runner finds its option on the page. */
 export type TaxNamed = { tax: string }
 export type StepArg = string | number | boolean | null | DaysFromToday | TaxNamed
-export type PlanStep = { ref: string; action: string; args?: StepArg[] }
+/** What a step's `resolve` can see and do while the plan runs. */
+export type Live = {
+  path(): string
+  /** The bridge's snapshot, without what has left the page. */
+  entries(): LiveEntry[]
+  /** Runs steps on the bridge that change nothing, such as searching a list. False if one failed. */
+  act(steps: PlanStep[]): Promise<boolean>
+  /** Waits until `test` holds. False if it never did. */
+  wait(test: () => boolean, timeout?: number): Promise<boolean>
+}
+
+export type LiveEntry = {
+  ref?: unknown
+  label?: unknown
+  component?: unknown
+  value?: unknown
+  items?: { value: string; label: string }[]
+  // What a dialog offers to press.
+  buttons?: string[]
+}
+
+/** The steps to run instead, or why the plan stops here. `said` is an answer rather than a failure. */
+export type Resolved = PlanStep[] | { problem: string; said?: boolean }
+
+export type PlanStep = {
+  ref: string
+  action: string
+  args?: StepArg[]
+  // The rest is only in online plans, made by our code, never read from a model.
+  /** Runs when the plan gets to this step, and says what to do in its place. */
+  resolve?: (live: Live) => Promise<Resolved>
+  /** Checks that the press before it saved: when it says there's a problem, nothing was. */
+  checks?: boolean
+  /** What the step stands for deletes or voids something. */
+  destroys?: boolean
+  /** The row pressed isn't a client's, so it isn't the client the conversation is about. */
+  of?: "record"
+  // The ref is a control's whole label, not words that longer labels have too.
+  exact?: boolean
+}
 export type StepsPlan = { steps: PlanStep[] }
 export type SayPlan = { say: string }
 export type Plan = StepsPlan | SayPlan
@@ -71,6 +110,10 @@ function matchingBrace(text: string, start: number) {
   return -1
 }
 
+/** A plan as a model would write it, without what only the runner reads. */
+export const writtenPlan = (plan: Plan) =>
+  JSON.stringify(plan, (key, value: unknown) => (key === "destroys" || key === "checks" || key === "of" || key === "exact" ? undefined : value))
+
 // Words small models use for the two actions the prompt teaches.
 const actionAliases: Record<string, string> = {
   click: "press",
@@ -94,12 +137,23 @@ function checkArg(arg: unknown): arg is StepArg {
   return Number.isInteger(arg.inDays) || (typeof arg.tax === "string" && arg.tax.trim() !== "")
 }
 
+// The buttons that delete or void something.
+const destroys = /^(?:delete\b.*|void (?:invoice|quote|credit note|receipt|order|payment))$/i
+
 // Things that can't be undone by the plan. The bridge asks the person before each one as well.
 export function isDeleteStep(step: PlanStep) {
   return (
-    /^delete\b/i.test(step.ref) ||
-    step.args?.some((arg) => arg === "Delete" || arg === "Void invoice") === true
+    step.destroys === true ||
+    destroys.test(step.ref) ||
+    step.args?.some((arg) => typeof arg === "string" && destroys.test(arg)) === true
   )
+}
+
+/** The limits on a whole plan: its length, and one delete or void. */
+export function checkPlan(steps: PlanStep[], maxSteps = MAX_STEPS): ReadResult {
+  if (steps.length > maxSteps) return { ok: false, reason: `A plan can have at most ${maxSteps} steps.` }
+  if (steps.filter(isDeleteStep).length > 1) return { ok: false, reason: "A plan can delete one thing at most." }
+  return { ok: true, plan: { steps } }
 }
 
 // Parses and checks the model's output: JSON, plan shape, known actions, size and delete limits.
@@ -151,9 +205,7 @@ export function readPlan(text: string): ReadResult {
     steps.push(step)
   }
 
-  if (steps.filter(isDeleteStep).length > 1)
-    return { ok: false, reason: "A plan can delete one thing at most." }
-  return { ok: true, plan: { steps } }
+  return checkPlan(steps)
 }
 
 // Local calendar day as YYYY-MM-DD, the format the date inputs take.
@@ -235,7 +287,8 @@ export function findTax(
 export function segments(steps: PlanStep[]): PlanStep[][] {
   const parts: PlanStep[][] = [[]]
   for (const step of steps) {
-    const moves = step.action === "press" || step.action === "run"
+    // A step that's resolved when the plan gets to it stands alone too.
+    const moves = step.action === "press" || step.action === "run" || Boolean(step.resolve)
     if (moves) parts.push([])
     parts[parts.length - 1].push(step)
     if (moves) parts.push([])

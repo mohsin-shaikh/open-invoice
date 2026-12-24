@@ -1,6 +1,6 @@
 // POST /api/v1/assistant/calls: one command in, the tool calls out.
 
-import { checkCalls, readCallsRequest, TOOLS, type CallsReply, type CallsRequest } from "@open-invoice/shared"
+import { checkCalls, ONLINE_TOOLS, readCallsRequest, type CallsReply, type CallsRequest } from "@open-invoice/shared"
 import type { Context } from "hono"
 import { readBody } from "./body.ts"
 import type { Limits } from "./limits.ts"
@@ -56,7 +56,7 @@ async function ask(provider: Provider, request: CallsRequest, browser: AbortSign
     })
     const answer = controller.signal.aborted
       ? aborted
-      : provider({ system: systemText(request), command: request.command, tools: TOOLS, signal: controller.signal })
+      : provider({ system: systemText(request), command: request.command, tools: ONLINE_TOOLS, signal: controller.signal })
     return await Promise.race([answer, aborted])
   } catch (error) {
     if (timedOut) throw new Refusal(504, "timeout", "The model took too long to answer.")
@@ -118,7 +118,7 @@ export function callsHandler({ provider, model, checkAccess, limits, now, log }:
 
       answer = await ask(provider, read.request, c.req.raw.signal)
       limits.spend(answer.inputTokens + answer.outputTokens)
-      const { calls, dropped } = checkCalls(answer.calls)
+      const { calls, dropped } = checkCalls(answer.calls, ONLINE_TOOLS)
       if (!calls.length && dropped)
         throw new Refusal(502, "unusable_answer", "The model's answer couldn't be used.")
       record(200, null)

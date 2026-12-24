@@ -176,7 +176,14 @@ function Form({
       </p>
       <div className="nx-dialog-actions">
         <Button onClick={onClose}>Cancel</Button>
-        <Button type="submit" data-variant="solid">
+        <Button
+          type="submit"
+          data-variant="solid"
+          data-agent-confirm={`Receives ${lines
+            .filter((line) => values[line.line_id].quantity.trim())
+            .map((line) => `${values[line.line_id].quantity.trim()} ${line.name}`)
+            .join(", ")} into stock on ${order.number}`}
+        >
           Receive
         </Button>
       </div>

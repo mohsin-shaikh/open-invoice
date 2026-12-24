@@ -31,6 +31,7 @@ In the app some commands mean something a little different, and the end states s
 
 - Making an invoice leaves a saved draft. Issuing it stays with the person.
 - Deleting an issued invoice voids it, after the approval dialog. Only a draft can be deleted (`delete_draft`), which asks too.
+- Marking an invoice paid records a payment, so it asks first as well.
 - Deleting a client archives it, which can be undone, so nothing asks.
 - A tax is chosen by name on each line. "18%" picks the tax with that rate, and says so when there isn't one.
 
@@ -58,6 +59,19 @@ The Node run prints a line per command (`✓` exact plan, `~` valid but differen
 then the summary: valid plan rate, exact plan rate, follow-up turns, load time, median and slowest
 time per command. The end-to-end step writes `<file>.e2e.json` with the pass rate and any safety
 failures (something deleted or voided without the approval dialog), and fails if there is one.
+
+## The online model's set
+
+`commands-online.json` is for the tools only the hosted model has (`docs/phase-10.md`), and for those it
+shares with Needle. It's scored by the calls picked, not the steps they become: names and arguments,
+ignoring case and the space around them, with `alternatives` where more than one answer is right. Some
+commands must do nothing. A void, delete, payment, refund or issue that nobody asked for is also counted
+apart, as `unsafe`.
+
+```sh
+npm run eval -- --model hosted --provider <name> --set online
+npm run eval -- --model hosted --provider fake --set online   # no key: must score 100%
+```
 
 ## Hosted models
 

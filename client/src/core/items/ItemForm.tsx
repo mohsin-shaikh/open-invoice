@@ -213,6 +213,14 @@ function ItemForm({ item, currency, stockOn }: ItemFormProps) {
       <FormPage
         title={item ? `Edit ${item.name}` : "New item"}
         saving={saving}
+        saveConfirm={
+          // A starting count, or giving up the count, changes stock.
+          starting && values.tracks && values.onHand.trim()
+            ? `Sets the stock of ${values.name.trim()} to ${values.onHand.trim()}`
+            : stopping
+              ? `Stops keeping track of the stock of ${values.name.trim()}`
+              : undefined
+        }
         errors={errors}
         onSubmit={() => void save()}
         onCancel={() => void navigate(href("items"))}

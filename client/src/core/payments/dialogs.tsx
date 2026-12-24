@@ -208,7 +208,14 @@ function ApplyForm({ source, first, doneRef, onClose }: FormProps & { first?: st
       <Problem>{tried && !total ? "Enter an amount for at least one invoice." : problem}</Problem>
       <div className="nx-dialog-actions">
         <Button onClick={onClose}>Cancel</Button>
-        <Button type="submit" data-variant="solid">
+        <Button
+          type="submit"
+          data-variant="solid"
+          data-agent-confirm={`Applies ${money(total, currency)} of credit from ${source.label} to ${invoices
+            .filter((invoice) => allocations.some(({ document_id }) => document_id === invoice.id))
+            .map((invoice) => invoice.number)
+            .join(", ")}`}
+        >
           Apply credit
         </Button>
       </div>

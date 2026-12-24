@@ -249,6 +249,12 @@ function CountForm({ items }: { items: StockItem[] }) {
       <FormPage
         title="Count stock"
         saveLabel="Save count"
+        saveConfirm={`Sets the stock of ${items
+          .flatMap((item) => {
+            const counted = entries[item.id]?.counted.trim()
+            return counted ? [`${item.name} to ${counted}`] : []
+          })
+          .join(", ") || "nothing"}`}
         saving={saving}
         errors={summary}
         onSubmit={() => void save()}

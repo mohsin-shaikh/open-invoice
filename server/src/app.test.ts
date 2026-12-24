@@ -1,4 +1,4 @@
-import { TOOLS, TOOLS_VERSION } from "@open-invoice/shared"
+import { ONLINE_TOOLS, TOOLS_VERSION } from "@open-invoice/shared"
 import { describe, expect, it, vi } from "vitest"
 import { createApp } from "./app.ts"
 import { readConfig } from "./config.ts"
@@ -23,7 +23,7 @@ describe("calls", () => {
     expect(await response.json()).toEqual({ calls: [call] })
     expect(asked).toHaveLength(1)
     expect(asked[0].command).toBe(COMMAND)
-    expect(asked[0].tools).toBe(TOOLS)
+    expect(asked[0].tools).toBe(ONLINE_TOOLS)
     expect(asked[0].system).toContain("Today is Thursday, 2026-12-24.")
     expect(asked[0].system).toContain("the home page")
   })

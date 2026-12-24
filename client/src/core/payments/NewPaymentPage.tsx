@@ -158,6 +158,9 @@ function PaymentForm({ clientId, invoice }: { clientId: string; invoice: Documen
       <FormPage
         title="Record payment"
         saveLabel="Record payment"
+        saveConfirm={`Records a payment of ${minorToDecimal(received, currency)} ${currency} from ${
+          party?.name ?? "the client"
+        }`}
         saving={saving}
         errors={errors}
         onSubmit={() => void save()}

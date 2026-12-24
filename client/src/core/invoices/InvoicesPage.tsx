@@ -11,7 +11,7 @@ import { href } from "../modules"
 import { formatDate, today, useRead } from "../read"
 import { StatusBadge } from "../StatusBadge"
 import { ReminderDialog } from "../reminders"
-import { useInvoiceActions } from "./actions"
+import { markPaidConfirm, useInvoiceActions } from "./actions"
 import { download, invoicesCsv } from "./csv"
 import { VoidDialog } from "./VoidDialog"
 
@@ -162,7 +162,12 @@ export function InvoicesPage() {
       ...(owes(row)
         ? [
             go("pay", "Record payment", `${page}?pay`),
-            { id: "paid", label: "Mark paid", run: () => void actions.markPaid(row.id) },
+            {
+              id: "paid",
+              label: "Mark paid",
+              run: () => void actions.markPaid(row.id),
+              confirm: markPaidConfirm(row.number!, row.balance, row.currency),
+            },
             { id: "remind", label: "Remind…", run: () => setReminding(row.id) },
           ]
         : []),

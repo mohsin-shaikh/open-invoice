@@ -48,10 +48,13 @@ function Problem({ errors }: { errors: FormError[] }) {
 }
 
 function DialogForm({
+  confirm,
   onSave,
   onClose,
   children,
 }: {
+  /** What an assistant's "Save" asks the person. */
+  confirm: string
   onSave: () => void
   onClose: () => void
   children: ReactNode
@@ -68,7 +71,7 @@ function DialogForm({
       {children}
       <div className="nx-dialog-actions">
         <Button onClick={onClose}>Cancel</Button>
-        <Button type="submit" data-variant="solid">
+        <Button type="submit" data-variant="solid" data-agent-confirm={confirm}>
           Save
         </Button>
       </div>
@@ -118,7 +121,11 @@ function CountForm({ item, onClose }: { item: StockItem; onClose: () => void }) 
 
   const change = difference(counted, expected)
   return (
-    <DialogForm onSave={submit} onClose={onClose}>
+    <DialogForm
+      confirm={`Sets the stock of ${item.name} to ${withUnit(counted.trim() || "0", item)}`}
+      onSave={submit}
+      onClose={onClose}
+    >
       <p>Expected: {withUnit(expected, item)}</p>
       <DecimalInput
         label="What's there"
@@ -182,7 +189,15 @@ function AdjustForm({ item, onClose }: { item: StockItem; onClose: () => void })
     (error) => !Object.keys(ADJUST_LABELS).some((path) => error.fieldId === fieldId(path)),
   )
   return (
-    <DialogForm onSave={submit} onClose={onClose}>
+    <DialogForm
+      confirm={
+        adding
+          ? `Adds ${withUnit(quantity.trim() || "0", item)} of ${item.name} to stock`
+          : `Takes ${withUnit(quantity.trim() || "0", item)} of ${item.name} out of stock`
+      }
+      onSave={submit}
+      onClose={onClose}
+    >
       <p>On hand: {withUnit(item.on_hand, item)}</p>
       <Field className="nx-choices">
         <FieldLabel>Change</FieldLabel>

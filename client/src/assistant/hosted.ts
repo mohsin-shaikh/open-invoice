@@ -1,10 +1,11 @@
 // Plans a command with the hosted model, through our server. What leaves the computer is built here
 // and nowhere else: see docs/phase-9.md, "What leaves the computer".
 
-import { checkCalls, TOOLS_VERSION, type CallsRequest, type ToolCall } from "@open-invoice/shared"
+import { checkCalls, ONLINE_TOOLS, TOOLS_VERSION, type CallsRequest, type ToolCall } from "@open-invoice/shared"
 import type { PageContext } from "./page.ts"
 import { isoDay } from "./plan.ts"
 import { planCommand, type Planned } from "./planCommand.ts"
+import { online } from "./online/index.ts"
 
 export type AskHosted = (request: CallsRequest) => Promise<ToolCall[]>
 
@@ -32,7 +33,7 @@ export function planWithHosted(
     command,
     page,
     async (round) => ({ calls: await ask(callsRequest(command, page, round.today)) }),
-    { today, rounds: 1, lastClient },
+    { today, rounds: 1, lastClient, online },
   )
 }
 
@@ -139,7 +140,7 @@ export function askServer(code: string, options: HostedOptions = {}): AskHosted 
     )
     const list = (reply as { calls?: unknown } | null)?.calls
     if (!Array.isArray(list)) throw new HostedError("reply")
-    const { calls, dropped } = checkCalls(list)
+    const { calls, dropped } = checkCalls(list, ONLINE_TOOLS)
     if (!calls.length && dropped) throw new HostedError("reply")
     return calls
   }

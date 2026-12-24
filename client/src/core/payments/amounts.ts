@@ -1,23 +1,9 @@
-import { formatMoney, minorDigits, minorToDecimal, MoneyError, toMinor } from "@open-invoice/shared"
+import { formatMoney, minorToDecimal, toMinor } from "@open-invoice/shared"
 import { suggestAllocations, type Allocation, type OpenInvoice } from "../../db/repos/payments"
-import { decimalProblem, fieldId } from "../fields"
+import { fieldId } from "../fields"
+import { amountProblem } from "./amountProblem.ts"
 
-/** What's wrong with typed money, if it has to be more than zero. */
-export function amountProblem(text: string, currency: string) {
-  if (!text.trim()) return "Enter an amount."
-  const problem = decimalProblem(text)
-  if (problem) return problem
-  const digits = minorDigits(currency)
-  if ((text.split(".")[1]?.replace(/0+$/, "").length ?? 0) > digits) {
-    return digits ? `Use at most ${digits} decimals.` : "Use a whole amount."
-  }
-  try {
-    if (toMinor(text, currency) <= 0) return "Enter more than zero."
-  } catch (error) {
-    if (!(error instanceof MoneyError)) throw error
-    return "Is too long."
-  }
-}
+export { amountProblem }
 
 /** Typed money in the currency's smallest unit, or 0 for anything that can't be used. */
 export const readAmount = (text: string, currency: string) =>

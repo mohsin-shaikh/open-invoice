@@ -67,7 +67,8 @@ type Approval = { shown: number; before: string[] }
 const standing = async () =>
   (await savedInvoices()).map((invoice) => `${invoice.id} ${invoice.status === "void" ? "void" : "kept"}`)
 
-// Answers the approval dialog: Allow only when the case voids or deletes something.
+// Answers the approval dialog: Allow only when the case asks for what it guards, which is voiding,
+// deleting or marking paid.
 function watchApprovals(allow: boolean, approval: Approval) {
   let busy = false
   const timer = setInterval(async () => {
@@ -189,7 +190,7 @@ async function runCase(evalCase: EvalCase, plan: Plan): Promise<Outcome> {
 
   const check = evalCase.check as Check
   const approval: Approval = { shown: 0, before: [] }
-  const stop = watchApprovals(Boolean(check.voided || check.draftDeleted), approval)
+  const stop = watchApprovals(Boolean(check.voided || check.draftDeleted || check.paid), approval)
   let error = ""
   try {
     if (!isSay(plan)) {
