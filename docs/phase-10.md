@@ -1,3 +1,5 @@
+The on-device model was removed on 2026-12-24. See phase-11.md.
+
 # Phase 10: the online assistant works across the app
 
 Status: built 2026-12-24. Not yet scored with a real online model.

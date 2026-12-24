@@ -21,11 +21,6 @@ afterAll(() => rmSync(folder, { recursive: true, force: true }))
 
 const get = (path: string, method = "GET") => setup({ env: { STATIC_DIR: dist } }).app.request(path, { method })
 
-function expectIsolated(response: Response) {
-  expect(response.headers.get("cross-origin-opener-policy")).toBe("same-origin")
-  expect(response.headers.get("cross-origin-embedder-policy")).toBe("require-corp")
-}
-
 describe("the built app", () => {
   it("serves the app and its page addresses", async () => {
     for (const path of ["/", "/index.html", "/invoices", "/invoices/3f2a-9/edit", "/assets"]) {
@@ -34,7 +29,6 @@ describe("the built app", () => {
       expect(await response.text()).toBe("<!doctype html>the app")
       expect(response.headers.get("cache-control")).toBe("no-cache")
       expect(response.headers.get("content-type")).toContain("text/html")
-      expectIsolated(response)
     }
   })
 
@@ -42,10 +36,8 @@ describe("the built app", () => {
     const asset = await get("/assets/main-abc123.js")
     expect(await asset.text()).toBe("// main")
     expect(asset.headers.get("cache-control")).toBe("public, max-age=31536000, immutable")
-    expectIsolated(asset)
     const worker = await get("/sw.js")
     expect(worker.headers.get("cache-control")).toBe("no-cache")
-    expectIsolated(worker)
   })
 
   it("doesn't answer a missing file with a page", async () => {
@@ -53,7 +45,6 @@ describe("the built app", () => {
       const response = await get(path)
       expect(response.status).toBe(404)
       expect(response.headers.get("cache-control")).toBe("no-cache")
-      expectIsolated(response)
     }
     expect((await get("/", "POST")).status).toBe(404)
   })
@@ -81,7 +72,6 @@ describe("the built app", () => {
       const response = await app.request(path)
       expect(response.status).toBe(503)
       expect(await response.text()).toContain("npm run build")
-      expectIsolated(response)
     }
     expect((await app.request("/api/health")).status).toBe(200)
   })

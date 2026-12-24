@@ -27,25 +27,11 @@ function webmcpRelay(): Plugin {
   }
 }
 
-// Cross-origin isolation, so the assistant's model can use several WebAssembly threads
-// (SharedArrayBuffer). The app loads nothing from other origins without CORS, and the WebMCP
-// relay's frame is a blob URL, which inherits the page's policy. A production host needs the same
-// two headers on the page and its scripts. ISOLATION=off npm run dev turns them off.
-const isolation =
-  process.env.ISOLATION === "off"
-    ? undefined
-    : { "Cross-Origin-Opener-Policy": "same-origin", "Cross-Origin-Embedder-Policy": "require-corp" }
-
 export default defineConfig({
   plugins: [react(), webmcpRelay()],
   server: {
     port: 5173,
     strictPort: true,
-    headers: isolation,
     proxy: { "/api": "http://localhost:8787" },
   },
-  preview: { headers: isolation },
-  // onnxruntime-web starts its WASM threads from its own file (ort.webgpu.bundle.min.mjs, next to
-  // import.meta.url). Pre-bundled into .vite/deps, that file isn't there, so serve it as it ships.
-  optimizeDeps: { exclude: ["onnxruntime-web"] },
 })

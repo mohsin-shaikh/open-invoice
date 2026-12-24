@@ -30,14 +30,14 @@ describe("tools", () => {
 })
 
 describe("eval/commands.json", () => {
-  const cases = (JSON.parse(commandsText) as { cases: { id: number; needleCalls?: unknown[] }[] }).cases
+  const cases = (JSON.parse(commandsText) as { cases: { id: number; idealCalls?: unknown[] }[] }).cases
 
-  test("every case's needleCalls passes checkCalls with nothing dropped", () => {
-    const withCalls = cases.filter((evalCase) => evalCase.needleCalls !== undefined)
+  test("every case's idealCalls passes checkCalls with nothing dropped", () => {
+    const withCalls = cases.filter((evalCase) => evalCase.idealCalls !== undefined)
     expect(withCalls.length).toBeGreaterThan(0)
     for (const evalCase of withCalls) {
-      expect(checkCalls(evalCase.needleCalls), `case ${evalCase.id}`).toEqual({
-        calls: evalCase.needleCalls,
+      expect(checkCalls(evalCase.idealCalls), `case ${evalCase.id}`).toEqual({
+        calls: evalCase.idealCalls,
         dropped: 0,
       })
     }

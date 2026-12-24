@@ -1,4 +1,4 @@
-// The built app, with the headers its threads and its cache need.
+// The built app, with the headers its cache needs.
 
 import { existsSync } from "node:fs"
 import { readFile } from "node:fs/promises"
@@ -18,9 +18,6 @@ export function serveApp(app: Hono, root: string) {
 
   app.use(async (c, next) => {
     await next()
-    // Cross-origin isolation, for the on-device model's WebAssembly threads.
-    c.res.headers.set("Cross-Origin-Opener-Policy", "same-origin")
-    c.res.headers.set("Cross-Origin-Embedder-Policy", "require-corp")
     if (!c.res.headers.has("Cache-Control")) c.res.headers.set("Cache-Control", "no-cache")
   })
 

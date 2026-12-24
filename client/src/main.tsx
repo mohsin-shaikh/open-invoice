@@ -6,8 +6,10 @@ import "@ui-sdk/core/web.css"
 import "./styles/global.css"
 import "./styles/app.css"
 import { AppRoot } from "./app/AppRoot.tsx"
+import { removeOldKeys } from "./assistant/oldKeys.ts"
 import { registerServiceWorker } from "./offline/register.ts"
 
+removeOldKeys()
 registerServiceWorker()
 
 createRoot(document.getElementById("root")!).render(

@@ -3,7 +3,7 @@
 
 import type { OnlinePage } from "@open-invoice/shared"
 import type { ModuleId } from "../../db/repos/settings.ts"
-import { stepsFor } from "../needle/tools.ts"
+import { stepsFor } from "../callSteps.ts"
 import type { PlanStep } from "../plan.ts"
 import { byName, findRows, isNumber, isProblem, LISTS, saidNumber, theOne, type Row } from "./find.ts"
 import {
@@ -140,7 +140,7 @@ export function openFromList(
 export const navigationHandlers: Handlers = {
   go_to_page(args, cursor) {
     const page = String(args.page)
-    // The pages the on-device model also has are planned as they are for it.
+    // The pages callSteps.ts knows are planned by it.
     if (!Object.hasOwn(PAGES, page) || ["home", "invoices", "clients", "items", "payments", "reports", "settings"].includes(page))
       return stepsFor({ name: "go_to_page", arguments: args }, cursor)
     const steps = goToPage(page as OnlinePage, cursor)

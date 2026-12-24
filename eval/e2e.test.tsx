@@ -248,7 +248,7 @@ describe("label contract", () => {
     }
     for (const [path, labels] of Object.entries(FORM_LABELS)) {
       const real = pages[path].labels.map((line) => line.slice(0, line.lastIndexOf(":")))
-      expect(real, `labels the prompt promises on ${path}`).toEqual(expect.arrayContaining([...labels]))
+      expect(real, `labels the tools use on ${path}`).toEqual(expect.arrayContaining([...labels]))
     }
     const text = `${JSON.stringify(pages, null, 2)}\n`
     if (process.env.UPDATE_PAGES || !existsSync(pagesFile)) writeFileSync(pagesFile, text)

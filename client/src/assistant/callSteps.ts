@@ -1,9 +1,9 @@
-// Needle 3 picks function calls; it doesn't write step plans. So it gets app-level tools shaped
-// like what people ask for, and our code turns each call into window.agent steps for the page
-// it's on. The model only routes and pulls out values; the steps are always the right ones.
+// A model picks function calls; it doesn't write step plans. So it gets app-level tools shaped like
+// what people ask for, and our code turns each call into window.agent steps for the page it's on.
+// The model only routes and pulls out values; the steps are always the right ones.
 
-import type { PlanStep, StepArg } from "../plan.ts"
-import type { PageContext } from "../page.ts"
+import type { PlanStep, StepArg } from "./plan.ts"
+import type { PageContext } from "./page.ts"
 import type { AssistantPage, ToolCall } from "@open-invoice/shared"
 
 // Each page's address and its name in the command menu, which is how the steps get there.
@@ -18,18 +18,6 @@ const PAGES: Record<AssistantPage, readonly [string, string]> = {
 }
 
 type PageName = keyof typeof PAGES
-
-export const SYSTEM = "You run an invoice app. Call a function only when the request fits one."
-
-// Needle was trained with a leading date line, like "date: 2026-10-04 Sun 12:00". The time is
-// fixed at noon, as in the reference script, so the prompt (and its cached prefix) only changes
-// once a day instead of every minute.
-export function systemPrompt(today: Date) {
-  const pad = (n: number) => String(n).padStart(2, "0")
-  const day = today.toLocaleDateString("en-US", { weekday: "short" })
-  const date = `${today.getFullYear()}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}`
-  return `date: ${date} ${day} 12:00; ${SYSTEM}`
-}
 
 // Where a plan has got to, so each call can start from the right page.
 export type Cursor = {
@@ -186,7 +174,7 @@ export function clientIn(command: string): string | undefined {
   return name
 }
 
-// A line item's amounts: the model's, unless it left the rate out, as a small model often does
+// A line item's amounts: the model's, unless it left the rate out, as a small model may do
 // with "logo 5000" (it reads 5000 as the quantity). Then the person's own words decide.
 function itemAmounts(cursor: Cursor, args: Record<string, unknown>) {
   const quantity = value(args, "quantity")
@@ -232,7 +220,7 @@ function startInvoice(cursor: Cursor, call: string): PlanStep[] | undefined {
 
 const emailIn = (text: string) => text.match(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/)?.[0]
 
-// Needle may still answer "update the email to …" with add_client. The words decide that it's a change.
+// A model may still answer "update the email to …" with add_client. The words decide that it's a change.
 function asksToChange(command: string) {
   return /^\s*(?:please |pls |can you |could you )*(?:update|change|edit|set|fix|correct|rename|replace)\b/i.test(command) ||
     /\b(?:update|change|edit|fix|correct)\b.*\b(?:email|address|name)\b/i.test(command)
@@ -268,7 +256,7 @@ function capitalisedClient(command: string): string | undefined {
   return undefined
 }
 
-// Needle can take an invoice request for a client one: "initech invoice: design, 3 x 120" came back
+// A model can take an invoice request for a client one: "initech invoice: design, 3 x 120" came back
 // as a new address, "3 x 120". Words about an invoice, with none about a client's details, never
 // add or change a client.
 function onlyAboutInvoice(cursor: Cursor, call: string) {
@@ -458,7 +446,7 @@ export function stepsFor(call: ToolCall, cursor: Cursor): PlanStep[] {
       return steps
     case "find_invoice":
     case "open_invoice": {
-      // Needle sometimes answers "show me my clients" with open_invoice({number: "clients"}).
+      // A model may answer "show me my clients" with open_invoice({number: "clients"}).
       const page = pageNames[String(args.number ?? "").trim().toLowerCase()]
       if (page) return [...steps, ...goTo(cursor, page)]
       if (!/\d/.test(String(args.number ?? ""))) {
@@ -534,25 +522,4 @@ export function stepsFor(call: ToolCall, cursor: Cursor): PlanStep[] {
     default:
       throw new UnknownCall(`No function "${call.name}".`)
   }
-}
-
-// All the calls of one reply, plus closing an invoice that was started but not saved. A call that
-// names a function or page we don't have is skipped, not fatal, so one odd call doesn't sink the
-// rest of the reply.
-export function stepsForCalls(
-  calls: ToolCall[],
-  cursor: Cursor,
-  { finish = true }: { finish?: boolean } = {},
-): { steps: PlanStep[]; skipped: string[] } {
-  const steps: PlanStep[] = []
-  const skipped: string[] = []
-  for (const call of calls) {
-    try {
-      steps.push(...stepsFor(call, cursor))
-    } catch (error) {
-      if (!(error instanceof UnknownCall)) throw error
-      skipped.push(error.message)
-    }
-  }
-  return { steps: finish ? [...steps, ...finishCreate(cursor)] : steps, skipped }
 }

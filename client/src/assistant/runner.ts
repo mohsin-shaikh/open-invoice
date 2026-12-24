@@ -14,7 +14,6 @@ import {
   type ReadResult,
 } from "./plan.ts"
 import { pageFromSnapshot, type PageContext } from "./page.ts"
-import type { HostedCause } from "./hosted.ts"
 
 export type ActResult = {
   ok?: boolean
@@ -28,27 +27,23 @@ export type Bridge = {
 }
 
 export type RunEvent =
-  | { kind: "thinking"; by?: "online" | "device" }
+  | { kind: "thinking" }
   | { kind: "plan"; plan: Plan }
   | { kind: "running"; steps: PlanStep[] }
 
-// Which model planned a command; "none" is a command that only asks for a page.
+// Who planned a command; "none" is a command that only asks for a page, which needs no model.
 export type PlannedWith = {
-  model: "online" | "device" | "none"
+  model: "online" | "none"
   provider?: string
-  // Why the on-device model took over from the online one.
-  fallback?: HostedCause
 }
 
-// Turns a command and the open page into a checked plan (choose.ts picks who does).
+// Turns a command and the open page into a checked plan (planner.ts).
 export type Planner = (
   command: string,
   page: PageContext,
   options: { today: Date; signal?: AbortSignal; onEvent: (event: RunEvent) => void; lastClient?: string },
 ) => Promise<{
   read: ReadResult
-  replies: string[]
-  generateMs: number[]
   calls?: { name: string; arguments: Record<string, unknown> }[]
   by?: PlannedWith
 }>
@@ -61,9 +56,6 @@ export type RunResult = {
   done: PlanStep[]
   // Why the model's reply couldn't be used, when it couldn't.
   reason?: string
-  // Every raw model reply, for debugging and the eval.
-  replies: string[]
-  generateMs: number[]
   by?: PlannedWith
 }
 
@@ -342,38 +334,34 @@ export async function runCommand(
   { bridge, planner, today = new Date(), path = currentPath, signal, onEvent = () => {}, lastClient }: Options,
 ): Promise<RunResult> {
   const page = readPage(bridge, path)
-  const { read, replies, generateMs, calls, by } = await planner(command, page, { today, signal, onEvent, lastClient })
+  const { read, calls, by } = await planner(command, page, { today, signal, onEvent, lastClient })
   if (!read.ok) {
     return {
       status: "failed",
       message: "I couldn't work out how to do that. Try saying it another way.",
       reason: read.reason,
       done: [],
-      replies,
-      generateMs,
       by,
     }
   }
 
   const plan = normalisePlan(read.plan, today)
   onEvent({ kind: "plan", plan })
-  if (isSay(plan)) return { status: "said", message: plan.say, plan, done: [], replies, generateMs, by }
+  if (isSay(plan)) return { status: "said", message: plan.say, plan, done: [], by }
 
   onEvent({ kind: "running", steps: plan.steps })
-  // Only an online plan is tidied up after: the on-device model's runs are as they were.
-  const before = by?.model === "online" ? new Set(openDialogs()) : undefined
+  // What was open already isn't this plan's to close.
+  const before = new Set(openDialogs())
   let result: Executed
   try {
     result = await executePlan(plan.steps, { bridge, path, signal })
   } catch (error) {
     // Stop was pressed, or something broke.
-    if (before) await closeDialogs(before)
+    await closeDialogs(before)
     throw error
   }
-  if (before && !result.ok) {
-    // What was typed into a dialog went with it.
-    if (await closeDialogs(before)) result.books.filled = []
-  }
+  // What was typed into a dialog went with it.
+  if (!result.ok && (await closeDialogs(before))) result.books.filled = []
   if (result.ok) {
     const found = calls?.some((call) => call.name === "find_invoice")
     return {
@@ -381,19 +369,11 @@ export async function runCommand(
       message: found ? invoiceSummary(result.row) : "Done.",
       plan,
       done: result.done,
-      replies,
-      generateMs,
       by,
     }
   }
-  // The on-device model's messages count steps; the online one's say what happened to the books.
-  const message =
-    by?.model === "online"
-      ? outcome(result, bridge, path)
-      : result.plain
-        ? result.error
-        : failure(result.done, result.error)
-  return { status: result.said ? "said" : "failed", message, plan, done: result.done, replies, generateMs, by }
+  const message = outcome(result, bridge, path)
+  return { status: result.said ? "said" : "failed", message, plan, done: result.done, by }
 }
 
 // A row of the invoice list: number, client, issued, due, status, total, balance.

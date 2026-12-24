@@ -4,32 +4,10 @@ import { Textarea } from "@ui-sdk/react/textarea"
 import { useEffect, useRef, useState, useSyncExternalStore } from "react"
 import { ChatIcon, ChevronRightIcon, SendIcon } from "../shared/icons"
 import { assistantChat, tooLong, type AssistantMessage, type Chat } from "./chat"
-import { assistantChoice, type Choice } from "./choice"
-import { ChooseModel } from "./ChooseModel"
-import { providerName, type HostedCause } from "./hosted"
-import { assistantModel, type ModelState } from "./model"
+import { AssistantSetup } from "./AssistantSetup"
+import { providerName } from "./hosted"
 import type { PlanStep } from "./plan"
-
-function modelLine(state: ModelState, name: string, size: string) {
-  switch (state.status) {
-    case "idle":
-      return `${name} loads in the background (about ${size} the first time).`
-    case "loading":
-      return `Getting ${name} ready, ${state.percent}%`
-    case "warming":
-      return `Warming up ${name}…`
-    case "ready":
-      return `${name} on ${deviceName(state)}. Loaded in ${(state.loadMs / 1000).toFixed(1)} s, warmed up in ${(state.warmMs / 1000).toFixed(1)} s.`
-    case "failed":
-      return `${name} couldn't load: ${state.error}`
-  }
-}
-
-function deviceName(state: Extract<ModelState, { status: "ready" }>) {
-  if (state.device !== "wasm") return "WebGPU"
-  const isolation = state.isolated ? "cross-origin isolated" : "not cross-origin isolated"
-  return `the CPU, ${state.threads} thread${state.threads === 1 ? "" : "s"} (${isolation})`
-}
+import { assistantSetup, type Setup } from "./setup"
 
 function stepText(step: PlanStep) {
   const args = step.args?.length ? ` ${step.args.map((arg) => JSON.stringify(arg)).join(", ")}` : ""
@@ -41,51 +19,24 @@ function detailsLabel(message: AssistantMessage) {
   return message.status === "failed" ? "Why" : "Details"
 }
 
-const causes: Record<HostedCause, string> = {
-  offline: "You're offline",
-  unreachable: "The server couldn't be reached",
-  timeout: "The online model took too long",
-  access: "Your access code wasn't accepted",
-  version: "The app and the server are different versions",
-  limit: "You've reached the limit for online commands",
-  server: "The server had a problem",
-  reply: "The server's answer couldn't be used",
-}
-
 function modelNote({ by, provider }: AssistantMessage) {
   if (by === "online") return `Planned by ${provider ?? "the online model"}`
-  if (by === "device") return "Planned on this computer"
   return by === "none" ? "No model needed" : ""
-}
-
-function fallbackNote({ by, fallback }: AssistantMessage) {
-  if (!fallback) return ""
-  const took = by === "device" ? ", so the on-device model did this" : ""
-  const fix = fallback === "access" ? " Check it in Settings → Assistant." : ""
-  return `${causes[fallback]}${took}.${fix}`
-}
-
-// The on-device model can get a quantity or a price wrong and still finish, so its invoices get a warning.
-function needsChecking({ by, status, done }: AssistantMessage) {
-  if (by !== "device") return false
-  if (done.some((step) => /^Line \d+ > (Quantity|Unit price)$|^Totals > Discount$/.test(step.ref))) return true
-  return status === "done" && done.some((step) => step.ref === "New invoice")
 }
 
 function Reply({ message }: { message: AssistantMessage }) {
   const settled = message.status !== "working"
-  const hasDetails = settled && (message.done.length > 0 || message.reason || message.replies.length > 0 || message.cost)
+  const hasDetails = settled && (message.done.length > 0 || message.reason)
+  const by = modelNote(message)
   return (
     <div className="assistant-msg" data-role="assistant" data-status={message.status}>
       <p>{message.text || "Working on it…"}</p>
-      {needsChecking(message) && <p>Check the amounts before you issue it.</p>}
-      {message.fallback && <p>{fallbackNote(message)}</p>}
-      {message.fallback === "version" && (
+      {message.cause === "version" && (
         <Button className="assistant-reload" onClick={() => window.location.reload()}>
           Reload
         </Button>
       )}
-      {message.by && <p className="assistant-by">{modelNote(message)}</p>}
+      {by && <p className="assistant-by">{by}</p>}
       {hasDetails && (
         <details className="assistant-details" open={message.status === "failed" && Boolean(message.reason)}>
           <summary>{detailsLabel(message)}</summary>
@@ -102,14 +53,7 @@ function Reply({ message }: { message: AssistantMessage }) {
             </p>
           )}
           {message.reason && <p>Why the reply couldn't be used: {message.reason}</p>}
-          {message.seconds !== undefined && (
-            <p className="muted">
-              {message.seconds.toFixed(1)} s in all{message.cost ? `; ${message.cost}` : ""}
-            </p>
-          )}
-          {message.replies.map((reply, index) => (
-            <pre key={index}>{`Turn ${index + 1}: ${reply}`}</pre>
-          ))}
+          {message.seconds !== undefined && <p className="muted">{message.seconds.toFixed(1)} s in all</p>}
         </details>
       )}
     </div>
@@ -117,20 +61,17 @@ function Reply({ message }: { message: AssistantMessage }) {
 }
 
 // A chat docked on the right of every page. Root renders it outside the routed page, and the
-// conversation and the model live in module stores, so changing pages or collapsing loses nothing.
+// conversation and the setup live in module stores, so changing pages or collapsing loses nothing.
 // It's marked data-agent-hidden: the model plans from the page, never from its own chat.
 function AssistantPanel({
   chat = assistantChat,
-  model = assistantModel,
-  choice = assistantChoice,
+  setup = assistantSetup,
 }: {
   chat?: Chat
-  model?: typeof assistantModel
-  choice?: Choice
+  setup?: Setup
 }) {
   const { messages, busy, open, unread } = useSyncExternalStore(chat.subscribe, chat.getState)
-  const modelState = useSyncExternalStore(model.subscribe, model.getState)
-  const { model: chosen } = useSyncExternalStore(choice.subscribe, choice.getState)
+  const { on } = useSyncExternalStore(setup.subscribe, setup.getState)
   const [provider, setProvider] = useState<string | null>(null)
   const [draft, setDraft] = useState("")
   const [problem, setProblem] = useState("")
@@ -140,27 +81,22 @@ function AssistantPanel({
   const log = useRef<HTMLDivElement>(null)
   const moveFocus = useRef(false)
 
-  // Online leaves the on-device model alone until it's needed, and so does not having chosen.
   useEffect(() => {
-    if (chosen === "device") return model.loadWhenIdle()
-  }, [model, chosen])
-
-  useEffect(() => {
-    if (chosen !== "online" || !open) return
+    if (!on || !open) return
     let live = true
     void providerName().then((name) => live && setProvider(name))
     return () => {
       live = false
     }
-  }, [chosen, open])
+  }, [on, open])
 
   useEffect(() => {
     if (!moveFocus.current) return
     moveFocus.current = false
     if (!open) launcher.current?.focus()
-    // The choice comes first, and its radios are disabled until the server has answered.
+    // Turning it on comes first, and the message box isn't there until then.
     else (input.current ?? panel.current)?.focus()
-  }, [open, chosen])
+  }, [open, on])
 
   useEffect(() => {
     if (log.current) log.current.scrollTop = log.current.scrollHeight
@@ -174,8 +110,12 @@ function AssistantPanel({
   const submit = () => {
     if (busy || !draft.trim()) return
     if (tooLong(draft)) return setProblem(`That's too long. Keep it to ${COMMAND_MAX} characters.`)
-    void chat.send(draft)
+    const sent = draft
     setDraft("")
+    // Unanswered, it goes back in the box, unless something else has been typed since.
+    void chat.send(sent).then((answered) => {
+      if (!answered) setDraft((current) => current || sent)
+    })
   }
 
   if (!open) {
@@ -195,14 +135,6 @@ function AssistantPanel({
       </Button>
     )
   }
-
-  const needle = modelLine(modelState, model.name, model.size)
-  // With Online on, the on-device model is only worth a word while it's standing in and not ready.
-  const standingIn = modelState.status !== "idle" && modelState.status !== "ready"
-  const inUse =
-    chosen === "online"
-      ? `Using the online model${provider ? ` (${provider})` : ""}.${standingIn ? ` ${needle}` : ""}`
-      : `Using the on-device model. ${needle}`
 
   return (
     <aside
@@ -228,13 +160,12 @@ function AssistantPanel({
         </Button>
       </header>
 
-      {!chosen ? (
+      {!on ? (
         <div className="assistant-first">
-          <p>Which model should plan your commands? You can change this in Settings → Assistant.</p>
-          <ChooseModel
-            choice={choice}
-            size={model.size}
-            onChosen={() => {
+          <p>An online model plans your commands. Read what's sent, then enter your access code.</p>
+          <AssistantSetup
+            setup={setup}
+            onTurnedOn={() => {
               moveFocus.current = true
             }}
           />
@@ -279,9 +210,6 @@ function AssistantPanel({
               setDraft(value)
               setProblem("")
             }}
-            onFocus={() => {
-              if (chosen === "device") model.load()
-            }}
           />
           {busy ? (
             <Button type="button" onClick={() => chat.stop()}>
@@ -297,7 +225,7 @@ function AssistantPanel({
           {problem}
         </p>
         <p className="assistant-model muted" aria-live="polite">
-          {inUse}
+          Using the online model{provider ? ` (${provider})` : ""}.
         </p>
         </>
       )}

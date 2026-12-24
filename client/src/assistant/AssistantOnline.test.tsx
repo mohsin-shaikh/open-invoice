@@ -1,40 +1,11 @@
-// The real panel over the real books, with a fake server and a stand-in for Needle.
+// The real panel over the real books, with a fake server.
 
 import { screen, waitFor, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import { agent } from "../agent/agent"
 import { closeBooks, renderBooks, savedInvoices, seedBooks } from "../test/books"
 import { assistantChat } from "./chat"
-import { assistantChoice } from "./choice"
-
-const needle = vi.hoisted(() => ({ reply: "", asked: 0, loads: 0, state: "idle", downloads: [] as string[] }))
-vi.mock("./model", async () => {
-  const { planWithNeedle } = await import("./needle/planner")
-  const idle = { status: "idle" }
-  const files = { status: "absent" }
-  return {
-    assistantModel: {
-      name: "Needle 3",
-      size: "64 MB",
-      planner: (command: string, page: never, { today }: { today: Date }) => {
-        needle.asked++
-        return planWithNeedle(command, page, async () => needle.reply, { today })
-      },
-      subscribe: () => () => {},
-      getState: () => idle,
-      getFiles: () => files,
-      checkDownloaded: async () => false,
-      download: () => needle.downloads.push("download"),
-      removeDownload: async () => needle.downloads.push("remove"),
-      load: () => needle.loads++,
-      loadWhenIdle: () => {
-        needle.loads++
-        return () => {}
-      },
-      takeLog: () => [],
-    },
-  }
-})
+import { assistantSetup } from "./setup"
 
 const create = { name: "create_invoice", arguments: { client: "Acme", description: "logo", rate: 5000 } }
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
@@ -60,11 +31,9 @@ const conversation = () => within(panel()).getByRole("log", { name: "Conversatio
 const box = () => screen.findByRole("textbox", { name: "Message the assistant" })
 
 beforeEach(() => {
-  assistantChoice.setModel(null)
+  assistantSetup.turnOff()
   assistantChat.clear()
   assistantChat.setOpen(true)
-  Object.assign(needle, { asked: 0, loads: 0, downloads: [] })
-  needle.reply = `<tool_call>${JSON.stringify([create])}</tool_call>`
   calls = async () => json({ calls: [create] })
   fetcher.mockClear()
   vi.stubGlobal("fetch", fetcher)
@@ -75,85 +44,44 @@ afterEach(async () => {
   vi.unstubAllGlobals()
 })
 
-function online() {
-  assistantChoice.setCode("right")
-  assistantChoice.setModel("online")
-}
+const online = () => assistantSetup.turnOn("right")
 
-describe("before a choice", () => {
-  test("starts collapsed, then shows the choice without loading or sending a command", async () => {
+describe("before it's turned on", () => {
+  test("starts collapsed, then shows what's sent without sending a command", async () => {
     localStorage.removeItem("assistant:panel")
     const { createChat } = await import("./chat")
-    const fresh = createChat({ model: {} as never, bridge: {} as never })
+    const fresh = createChat({ planner: {} as never, bridge: {} as never })
     expect(fresh.getState().open).toBe(false)
 
     const { user } = await renderBooks()
-    const online = await screen.findByRole("radio", { name: "Online" })
+    const code = await screen.findByLabelText("Access code")
     expect(screen.queryByRole("textbox", { name: "Message the assistant" })).toBeNull()
     await within(panel()).findByRole("link", { name: "Example AI's terms" })
     expect(within(panel()).getByText(/Never sent: your books/)).toBeTruthy()
-    expect(needle.loads).toBe(0)
 
-    await user.click(online)
-    const code = await within(panel()).findByLabelText("Access code")
     await user.type(code, "wrong")
-    await user.click(within(panel()).getByRole("button", { name: "Turn on Online" }))
+    await user.click(within(panel()).getByRole("button", { name: "Turn on the assistant" }))
     await within(panel()).findByText("That access code isn't right.")
-    expect(assistantChoice.getState()).toMatchObject({ model: null, code: "" })
+    expect(assistantSetup.getState()).toEqual({ on: false, code: "" })
 
     await user.clear(code)
     await user.type(code, "right{Enter}")
     const input = await box()
     await waitFor(() => expect(document.activeElement).toBe(input))
-    expect(assistantChoice.getState()).toMatchObject({ model: "online", code: "right" })
+    expect(assistantSetup.getState()).toEqual({ on: true, code: "right" })
     expect(commandsSent()).toHaveLength(0)
-    expect(needle.loads).toBe(0)
   })
 
-  test("Online can't be picked when the server can't be reached", async () => {
+  test("can't be turned on when the server can't be reached", async () => {
     vi.stubGlobal("fetch", async () => new Response("<!doctype html>"))
     await renderBooks()
-    await screen.findByText("Online isn't available: the server can't be reached.")
-    expect(screen.getByRole("radio", { name: "Online" }).getAttribute("aria-disabled")).toBe("true")
+    await screen.findByText("The assistant isn't available: the server can't be reached.")
+    expect(screen.queryByRole("button", { name: "Turn on the assistant" })).toBeNull()
   })
-
-  test("choosing this computer loads Needle and sends no command", async () => {
-    const { user } = await renderBooks()
-    await user.click(await screen.findByRole("radio", { name: "On this computer" }))
-    await user.click(screen.getByRole("button", { name: "Use this computer" }))
-    await user.type(await box(), "make an invoice for Acme{Enter}")
-    await within(conversation()).findByText("Done.", {}, { timeout: 8000 })
-    expect(within(conversation()).getByText("Planned on this computer")).toBeTruthy()
-    expect(within(conversation()).getByText("Check the amounts before you issue it.")).toBeTruthy()
-    expect(needle.loads).toBeGreaterThan(0)
-    expect(commandsSent()).toHaveLength(0)
-  }, 15_000)
-})
-
-describe("the warning about amounts", () => {
-  const warning = "Check the amounts before you issue it."
-
-  test("isn't shown for the online model's invoice", async () => {
-    assistantChoice.setCode("right")
-    assistantChoice.setModel("online")
-    const { user } = await renderBooks()
-    await user.type(await box(), "make an invoice for Acme{Enter}")
-    await within(conversation()).findByText("Done.", {}, { timeout: 8000 })
-    expect(within(conversation()).queryByText(warning)).toBeNull()
-  }, 15_000)
-
-  test("isn't shown when the on-device model did something else", async () => {
-    assistantChoice.setModel("device")
-    needle.reply = `<tool_call>${JSON.stringify([{ name: "add_client", arguments: { name: "Hooli" } }])}</tool_call>`
-    const { user } = await renderBooks()
-    await user.type(await box(), "add a client called Hooli{Enter}")
-    await within(conversation()).findByText("Done.", {}, { timeout: 8000 })
-    expect(within(conversation()).queryByText(warning)).toBeNull()
-  }, 15_000)
 })
 
 describe("online", () => {
-  test("sends no client name from the page, and leaves Needle alone", async () => {
+  test("sends no client name from the page, and says who planned", async () => {
     await seedBooks({ clients: [{ name: "Initech" }, { name: "Hooli" }] })
     online()
     calls = async () => json({ calls: [] })
@@ -168,32 +96,42 @@ describe("online", () => {
       `{"version":3,"command":"what is new","page":"/clients","today":"${day.getFullYear()}-${two(day.getMonth() + 1)}-${two(day.getDate())}"}`,
     )
     expect(within(conversation()).getByText("Planned by Example AI")).toBeTruthy()
-    expect(needle.asked + needle.loads).toBe(0)
   }, 15_000)
 
-  test("a server that fails makes one invoice, and says who did it", async () => {
+  test("a server that fails changes nothing, and gives the command back", async () => {
     online()
     calls = async () => json({}, 500)
     const { user } = await renderBooks()
-    await user.type(await box(), "make an invoice for Acme{Enter}")
-    await within(conversation()).findByText("Done.", {}, { timeout: 8000 })
-    expect(within(conversation()).getByText("The server had a problem, so the on-device model did this.")).toBeTruthy()
-    await waitFor(async () => expect(await savedInvoices()).toHaveLength(1))
-    expect(needle.asked).toBe(1)
+    const input = (await box()) as HTMLTextAreaElement
+    await user.type(input, "make an invoice for Acme{Enter}")
+    await within(conversation()).findByText("The assistant's server had a problem. Try again in a moment.")
+    await waitFor(() => expect(input.value).toBe("make an invoice for Acme"))
+    expect(await savedInvoices()).toHaveLength(0)
   }, 15_000)
 
-  test("a server that answers late makes no second invoice", async () => {
+  test("what's typed while it waits isn't replaced", async () => {
+    online()
+    let answer!: (response: Response) => void
+    calls = () => new Promise((resolve) => (answer = resolve))
+    const { user } = await renderBooks()
+    const input = (await box()) as HTMLTextAreaElement
+    await user.type(input, "make an invoice for Acme{Enter}")
+    await user.type(input, "something else")
+    answer(json({}, 500))
+    await within(conversation()).findByText(/had a problem/)
+    expect(input.value).toBe("something else")
+  }, 15_000)
+
+  test("a server that answers late makes no invoice", async () => {
     online()
     let answer!: (response: Response) => void
     calls = () => new Promise((resolve) => (answer = resolve))
     const { user } = await renderBooks()
     await user.type(await box(), "make an invoice for Acme{Enter}")
-    await within(conversation()).findByText("Done.", {}, { timeout: 15_000 })
-    expect(within(conversation()).getByText(/took too long/)).toBeTruthy()
+    await within(conversation()).findByText(/took too long/, {}, { timeout: 15_000 })
     answer(json({ calls: [create] }))
     await new Promise((resolve) => setTimeout(resolve, 500))
-    expect(await savedInvoices()).toHaveLength(1)
-    expect(within(conversation()).getAllByText("Done.")).toHaveLength(1)
+    expect(await savedInvoices()).toHaveLength(0)
   }, 30_000)
 
   test("Stop runs nothing, even when the answer arrives afterwards", async () => {
@@ -207,13 +145,13 @@ describe("online", () => {
     await new Promise((resolve) => setTimeout(resolve, 500))
     expect(within(conversation()).getByText("Stopped.")).toBeTruthy()
     expect(await savedInvoices()).toHaveLength(0)
-    expect(needle.asked).toBe(0)
+    // Stopped by the person, so the box stays empty.
+    expect((screen.getByRole("textbox", { name: "Message the assistant" }) as HTMLTextAreaElement).value).toBe("")
   }, 15_000)
 
   test("offers to reload when the versions differ", async () => {
     online()
     calls = async () => json({}, 409)
-    needle.reply = "no idea"
     const { user } = await renderBooks()
     await user.type(await box(), "make an invoice for Acme{Enter}")
     await within(conversation()).findByRole("button", { name: "Reload" })
@@ -234,43 +172,39 @@ describe("online", () => {
 })
 
 describe("Settings → Assistant", () => {
-  test("changes the code and keeps the offline model", async () => {
+  test("changes the code, and turns it off and on again", async () => {
     online()
     assistantChat.setOpen(false)
     const { user } = await renderBooks("/settings/assistant")
-    const keep = await screen.findByRole("switch", { name: "Keep the offline model on this computer" })
-    expect(screen.getByText("Not downloaded.")).toBeTruthy()
-    await user.click(keep)
-    expect(needle.downloads).toEqual(["download"])
-    expect(assistantChoice.getState().keepOffline).toBe(true)
-    await user.click(keep)
-    expect(needle.downloads).toEqual(["download", "remove"])
-
-    const code = screen.getByLabelText("Access code") as HTMLInputElement
+    const code = (await screen.findByLabelText("Access code")) as HTMLInputElement
     expect(code.type).toBe("password")
+    expect(screen.getByText(/The assistant is on\./)).toBeTruthy()
     await user.clear(code)
     await user.type(code, "wrong{Enter}")
     await screen.findByText("That access code isn't right.")
-    expect(assistantChoice.getState().code).toBe("right")
-    await user.click(screen.getByRole("button", { name: "Remove code" }))
-    expect(assistantChoice.getState().code).toBe("")
+    expect(assistantSetup.getState().code).toBe("right")
 
-    await user.click(screen.getByRole("radio", { name: "On this computer" }))
-    await user.click(screen.getByRole("button", { name: "Use this computer" }))
-    expect(assistantChoice.getState().model).toBe("device")
-    expect(screen.queryByRole("switch", { name: /offline model/ })).toBeNull()
+    await user.click(screen.getByRole("button", { name: "Turn off and remove code" }))
+    expect(assistantSetup.getState()).toEqual({ on: false, code: "" })
+    expect(screen.getByText(/The assistant is off\./)).toBeTruthy()
+
+    await user.type(screen.getByLabelText("Access code"), "right")
+    await user.click(await screen.findByRole("button", { name: "Turn on the assistant" }))
+    await screen.findByRole("button", { name: "Save code" })
+    expect(assistantSetup.getState()).toEqual({ on: true, code: "right" })
+    expect(commandsSent()).toHaveLength(0)
   }, 15_000)
 
   test("no agent can see or change any of it", async () => {
     online()
     await renderBooks("/settings/assistant")
-    await screen.findByRole("switch", { name: /offline model/ })
+    await screen.findByRole("button", { name: "Save code" })
     const seen = JSON.stringify(agent.snapshot())
-    for (const hidden of ["Access code", "On this computer", "Which model", "offline model", "Remove code", "Save code"])
+    for (const hidden of ["Access code", "Turn off and remove code", "Save code", "Never sent"])
       expect(seen).not.toContain(hidden)
     expect(seen).not.toContain("right")
-    const result = await agent.act({ steps: [{ ref: "On this computer", action: "press" }] })
+    const result = await agent.act({ steps: [{ ref: "Turn off and remove code", action: "press" }] })
     expect(result.ok).toBeFalsy()
-    expect(assistantChoice.getState().model).toBe("online")
+    expect(assistantSetup.getState().on).toBe(true)
   }, 15_000)
 })

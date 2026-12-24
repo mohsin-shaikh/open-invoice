@@ -1,51 +1,42 @@
-import { screen, waitFor, within } from "@testing-library/react"
+import { render, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import { agent } from "../agent/agent"
 import { closeBooks, renderBooks, savedInvoices } from "../test/books"
+import AssistantPanel from "./AssistantPanel"
 import { assistantChat, createChat, lastClientIn, type ChatMessage } from "./chat"
-import { assistantChoice } from "./choice"
 import type { PlanStep } from "./plan"
 import type { Bridge, Planner } from "./runner"
+import { assistantSetup } from "./setup"
 
-// A stand-in for the Needle worker: every query gets `script.reply`.
-const script = vi.hoisted(() => ({ reply: "" }))
-vi.mock("./model", async () => {
-  const { planWithNeedle } = await import("./needle/planner")
-  const ready = { status: "ready", device: "wasm", loadMs: 1200, warmMs: 400, threads: 4, isolated: true } as const
-  const planner: Planner = (command, page, { today }) =>
-    planWithNeedle(command, page, async () => script.reply, { today })
-  return {
-    assistantModel: {
-      name: "Needle 3",
-      size: "64 MB",
-      planner,
-      subscribe: () => () => {},
-      getState: () => ready,
-      load() {},
-      loadWhenIdle() {},
-      takeLog: () => [],
-    },
-  }
-})
+// A stand-in server: every command gets the calls in `script`.
+const script = vi.hoisted(() => ({ calls: [] as unknown[], fails: undefined as number | undefined }))
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
+const server = async (url: string) => {
+  if (url === "/api/v1/assistant/status") return json({ on: true, provider: "Example AI", termsUrl: null, version: 3 })
+  return script.fails ? json({}, script.fails) : json({ calls: script.calls })
+}
 
-const calls = (list: unknown[]) => `<think>ok</think><tool_call>${JSON.stringify(list)}</tool_call>`
 const panel = () => screen.getByRole("complementary", { name: "Assistant" })
 const conversation = () => within(panel()).getByRole("log", { name: "Conversation" })
 const message = () => within(panel()).getByRole<HTMLTextAreaElement>("textbox", { name: "Message the assistant" })
 
 beforeEach(() => {
-  assistantChoice.setModel("device")
+  assistantSetup.turnOn("right")
   assistantChat.clear()
   assistantChat.setOpen(true)
-  script.reply = calls([])
+  Object.assign(script, { calls: [], fails: undefined })
   localStorage.setItem("assistant", "on")
+  vi.stubGlobal("fetch", server)
 })
 
-afterEach(closeBooks)
+afterEach(async () => {
+  await closeBooks()
+  vi.unstubAllGlobals()
+})
 
 describe("assistant panel", () => {
   test("runs a command, and the conversation stays when the page changes", async () => {
-    script.reply = calls([{ name: "create_invoice", arguments: { client: "Acme", description: "logo", rate: "5000" } }])
+    script.calls = [{ name: "create_invoice", arguments: { client: "Acme", description: "logo", rate: 5000 } }]
     const { user } = await renderBooks("/invoices")
     await user.type(await screen.findByRole("textbox", { name: "Message the assistant" }), "make an invoice for Acme{Enter}")
 
@@ -68,20 +59,34 @@ describe("assistant panel", () => {
     expect(assistantChat.getState().messages).toHaveLength(0)
   })
 
-  test("shows why a reply couldn't be used, with the raw reply", async () => {
-    script.reply = "I am not sure what you mean"
+  test("shows why a plan couldn't be used", async () => {
+    script.calls = ["INV-0001", "INV-0002"].map((number) => ({ name: "delete_invoice", arguments: { number } }))
     const { user } = await renderBooks("/invoices")
-    await user.type(await screen.findByRole("textbox", { name: "Message the assistant" }), "do the thing{Enter}")
+    await user.type(await screen.findByRole("textbox", { name: "Message the assistant" }), "void 1 and 2{Enter}")
     await within(conversation()).findByText(/couldn't work out how to do that/)
-    expect(within(conversation()).getByText(/Why the reply couldn't be used/)).toBeTruthy()
-    expect(within(conversation()).getAllByText(/Turn 1: I am not sure what you mean/).length).toBeGreaterThan(0)
+    expect(within(conversation()).getByText(/A plan can delete one thing at most/)).toBeTruthy()
+    // It answered, so the box isn't filled again.
+    expect(message().value).toBe("")
+  })
+
+  test("an unanswered command goes back in the box, ready to send again", async () => {
+    script.fails = 500
+    const { user } = await renderBooks("/invoices")
+    await user.type(await screen.findByRole("textbox", { name: "Message the assistant" }), "make an invoice for Acme{Enter}")
+    await within(conversation()).findByText("The assistant's server had a problem. Try again in a moment.")
+    await waitFor(() => expect(message().value).toBe("make an invoice for Acme"))
+
+    script.fails = undefined
+    await user.click(message())
+    await user.keyboard("{Enter}")
+    await within(conversation()).findByText("I can't do that here yet.")
+    expect(message().value).toBe("")
   })
 
   test("Escape collapses it to a button that remembers, and opening it again keeps the chat", async () => {
-    script.reply = "Hello there"
     const { user, unmount } = await renderBooks("/invoices")
     await user.type(await screen.findByRole("textbox", { name: "Message the assistant" }), "hi{Enter}")
-    await within(conversation()).findByText(/couldn't work out/)
+    await within(conversation()).findByText("I can't do that here yet.")
 
     await user.keyboard("{Escape}")
     const launcher = await screen.findByRole("button", { name: "Open assistant" })
@@ -107,7 +112,7 @@ describe("assistant panel", () => {
 
 describe("chat store", () => {
   test("knows the client the conversation was last about", () => {
-    const reply = (done: PlanStep[]): ChatMessage => ({ id: "r", role: "assistant", status: "done", text: "Done.", done, replies: [] })
+    const reply = (done: PlanStep[]): ChatMessage => ({ id: "r", role: "assistant", status: "done", text: "Done.", done })
     expect(
       lastClientIn([
         reply([{ ref: "New client", action: "press" }, { ref: "Client name", action: "setValue", args: ["example client"] }]),
@@ -120,19 +125,18 @@ describe("chat store", () => {
   })
 
   const bridge = { snapshot: () => [], act: async () => ({ ok: true }) } as unknown as Bridge
-  const model = (planner: Planner) => ({ name: "Needle 3", planner, getState: () => ({ status: "ready" }), takeLog: () => [] })
 
   test("keeps the conversation across a reload, and a run cut off by it reads as stopped", async () => {
     let finish = () => {}
     const planner: Planner = () =>
       new Promise((resolve) => {
-        finish = () => resolve({ read: { ok: true, plan: { say: "Hi" } }, replies: [], generateMs: [] })
+        finish = () => resolve({ read: { ok: true, plan: { say: "Hi" } } })
       })
-    const chat = createChat({ model: model(planner), bridge, path: () => "/" })
+    const chat = createChat({ planner, bridge, path: () => "/" })
     const sent = chat.send("hello")
     await waitFor(() => expect(chat.getState().busy).toBe(true))
 
-    const reloaded = createChat({ model: model(planner), bridge, path: () => "/" })
+    const reloaded = createChat({ planner, bridge, path: () => "/" })
     expect(reloaded.getState().messages.map((entry) => entry.role === "assistant" ? entry.status : entry.text)).toEqual([
       "hello",
       "stopped",
@@ -142,15 +146,32 @@ describe("chat store", () => {
     expect(chat.getState().messages[1]).toMatchObject({ status: "said", text: "Hi" })
   })
 
+  test("loads chats saved with an on-device model's messages", async () => {
+    const old = { role: "assistant", status: "done", text: "Done.", done: [], replies: ["<think>"], cost: "1 turn" }
+    localStorage.setItem(
+      "assistant:chat",
+      JSON.stringify([
+        { ...old, id: "a", by: "device" },
+        { ...old, id: "b", by: "device", fallback: "version" },
+      ]),
+    )
+    const chat = createChat({ planner: {} as never, bridge, path: () => "/" })
+    chat.setOpen(true)
+    render(<AssistantPanel chat={chat} />)
+    expect(await screen.findAllByText("Done.")).toHaveLength(2)
+    expect(document.querySelector(".assistant-by")).toBeNull()
+    expect(screen.queryByRole("button", { name: "Reload" })).toBeNull()
+  })
+
   test("Stop ends a run before its plan can run", async () => {
     let finish = () => {}
     const planner: Planner = () =>
       new Promise((resolve) => {
         finish = () =>
-          resolve({ read: { ok: true, plan: { steps: [{ ref: "New invoice", action: "press" }] } }, replies: [], generateMs: [] })
+          resolve({ read: { ok: true, plan: { steps: [{ ref: "New invoice", action: "press" }] } } })
       })
     const act = vi.fn(async () => ({ ok: true }))
-    const chat = createChat({ model: model(planner), bridge: { snapshot: () => [], act }, path: () => "/" })
+    const chat = createChat({ planner, bridge: { snapshot: () => [], act }, path: () => "/" })
     const sent = chat.send("make an invoice")
     chat.stop()
     finish()
