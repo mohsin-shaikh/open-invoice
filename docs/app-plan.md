@@ -327,7 +327,8 @@ A sidebar replaces the top bar and shows only the modules that are on. On a phon
 - The old pages stayed until the new ones could replace them, and are now deleted.
 - `src/db`, `src/core` and `src/modules/<name>`; the shared money and document code in `packages/shared`, and
   the server in `server`, added in phase 9.
-- Schema changes just edit the schema until the first release; migrations start after it.
+- Every schema change comes with a migration from version 7 on
+  ([architecture.md](architecture.md#changing-the-schema)).
 - Each phase ends with tests, lint, a build and a click through in the browser.
 
 ## Left out on purpose

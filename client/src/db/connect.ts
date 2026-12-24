@@ -1,4 +1,5 @@
 import type { Database } from "sql.js"
+import { keepBeforeUpgrade } from "./backups.ts"
 import {
   canUseFiles,
   createFile,
@@ -9,10 +10,10 @@ import {
 } from "./dbFile.ts"
 import { canUseOpfs, opfsBooks } from "./opfsFile.ts"
 import { loadSql } from "./sqlite.ts"
-import { createDatabase, exportDatabase, openDatabase } from "./open.ts"
-import { transaction } from "./query.ts"
-import { receiptsIn } from "./receipts.ts"
-import { seed, type Setup } from "./repos/settings.ts"
+import { createDatabase, exportDatabase, openDatabase, versionIn } from "./open.ts"
+import { row, transaction } from "./query.ts"
+import { noReceipts, receiptsIn, type Receipts } from "./receipts.ts"
+import { getOrganization, seed, type Setup } from "./repos/settings.ts"
 import { createStore, type Store } from "./store.ts"
 
 /** Another tab is editing. */
@@ -43,6 +44,21 @@ async function lockEditing(): Promise<() => Promise<void>> {
   })
 }
 
+// Opening upgraded the books only in memory, and the next save changes the file.
+async function keepOriginal(db: Database, bytes: Uint8Array, receipts: Receipts) {
+  const version = versionIn(bytes)
+  if (version === row(db, "PRAGMA user_version")!.user_version) return
+  try {
+    const place = { id: getOrganization(db).id, directory: () => receipts.directory() }
+    await keepBeforeUpgrade(place, bytes, version)
+  } catch (error) {
+    // Refusing to open would lock the person out of their books.
+    console.warn(error)
+    const why = error instanceof Error ? ` ${error.message}` : ""
+    return `The copy of your books from before this update couldn't be saved.${why}`
+  }
+}
+
 // The lock comes first: a save picker can already clear a file that another tab is editing.
 async function connect(pick: () => Promise<DbFile | null>, setup?: Setup): Promise<Store | null> {
   const release = await lockEditing()
@@ -54,17 +70,20 @@ async function connect(pick: () => Promise<DbFile | null>, setup?: Setup): Promi
       return null
     }
     const SQL = await loadSql()
+    let original: Uint8Array | undefined
     if (setup) {
       const created = (db = createDatabase(SQL))
       transaction(created, () => seed(created, setup))
       await file.write(exportDatabase(created))
     } else {
-      db = openDatabase(SQL, await file.read())
+      original = await file.read()
+      db = openDatabase(SQL, original)
     }
     // Not being able to reopen it later is no reason to refuse it now.
     await file.remember?.().catch((error: unknown) => console.warn(error))
     const receipts = file.receipts && receiptsIn(file.receipts)
-    return createStore({ db, file, release, receipts })
+    const upgradeProblem = original && (await keepOriginal(db, original, receipts ?? noReceipts))
+    return createStore({ db, file, release, receipts, upgradeProblem })
   } catch (error) {
     db?.close()
     await release()

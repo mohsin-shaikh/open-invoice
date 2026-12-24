@@ -1,5 +1,6 @@
 import { expect, test } from "vitest"
 import { createDatabase, DatabaseOpenError, exportDatabase, openDatabase } from "./open.ts"
+import { FIRST_VERSION } from "./migrations.ts"
 import { row } from "./query.ts"
 import { APPLICATION_ID, SCHEMA_VERSION } from "./schema.ts"
 import { add, loadSql, newDatabase } from "./testing.ts"
@@ -28,7 +29,7 @@ test("refuses files it shouldn't touch", async () => {
   const newer = createDatabase(SQL)
   newer.exec(`PRAGMA user_version = ${SCHEMA_VERSION + 1}`)
   const older = createDatabase(SQL)
-  older.exec(`PRAGMA user_version = ${SCHEMA_VERSION - 1}`)
+  older.exec(`PRAGMA user_version = ${FIRST_VERSION - 1}`)
 
   const cases: [Uint8Array, string][] = [
     [file("CREATE TABLE notes (id TEXT)"), "not_ours"],

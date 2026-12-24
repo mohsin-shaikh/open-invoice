@@ -4,7 +4,15 @@ import { books } from "../db/repos/testing.ts"
 import { createStore } from "../db/store.ts"
 import { fakeStorage } from "../app/fakeStorage.ts"
 import { memoryFolder, type MemoryFolder } from "../test/folder.ts"
-import { backupDay, backupName, hasBackup, listBackups, readBackup, writeBackup } from "./backups.ts"
+import {
+  backupDay,
+  backupName,
+  hasBackup,
+  keepBeforeUpgrade,
+  listBackups,
+  readBackup,
+  writeBackup,
+} from "./backups.ts"
 
 type Folder = Map<string, unknown>
 const copies = (root: unknown, id = "org") =>
@@ -131,4 +139,25 @@ test("a write that fails leaves no empty copy", async () => {
   await expect(writeBackup(placeIn(memory), new Uint8Array([1]), now)).rejects.toThrow("Disk full")
   expect(await listBackups(placeIn(memory))).toEqual([])
   expect(await hasBackup(placeIn(memory), "2026-12-22")).toBe(false)
+})
+
+test("a copy from before an upgrade is kept beside the day's copy, and pruned like it", async () => {
+  const memory = memoryFolder()
+  memory.access = "ready"
+  const place = placeIn(memory)
+  const now = new Date(2026, 11, 22)
+  await keepBeforeUpgrade(place, new Uint8Array([7]), 7, now)
+  expect(await hasBackup(place, "2026-12-22")).toBe(false)
+  await writeBackup(place, new Uint8Array([8]), now)
+  await keepBeforeUpgrade(place, new Uint8Array([9]), 7, now)
+  await writeBackup(place, new Uint8Array([6]), new Date(2026, 11, 23))
+
+  expect(await listBackups(place)).toEqual([
+    { name: "books-2026-12-23.db", day: "2026-12-23" },
+    { name: "books-2026-12-22.db", day: "2026-12-22" },
+    { name: "books-2026-12-22-v7.db", day: "2026-12-22", version: 7 },
+  ])
+  expect([...(await readBackup(place, "books-2026-12-22-v7.db"))]).toEqual([7])
+  await writeBackup(place, new Uint8Array([1]), new Date(2027, 0, 5))
+  expect((await listBackups(place)).map((backup) => backup.day)).toEqual(["2027-01-05", "2026-12-23"])
 })
