@@ -71,8 +71,11 @@ describe("runCommand", () => {
 
   test("marks an invoice paid from another page", async () => {
     await seedBooks({ ...initech, issued: [{ client: "Initech" }] })
-    await renderBooks("/clients")
-    const result = await run("mark INV-0001 paid", "mark_paid", { number: "INV-0001" })
+    const { user } = await renderBooks("/clients")
+    const pending = run("mark INV-0001 paid", "mark_paid", { number: "INV-0001" })
+    await screen.findByRole("alertdialog", { name: "Allow the assistant to do this?" }, { timeout: 5000 })
+    await user.click(screen.getByRole("button", { name: "Allow" }))
+    const result = await pending
     expect(result.status, result.message).toBe("done")
     await waitFor(async () => expect((await savedInvoices())[0].state).toBe("paid"))
   })
@@ -110,7 +113,10 @@ describe("runCommand", () => {
     const pending = run(command, name, args)
     await screen.findByRole("alertdialog", { name: "Allow the assistant to do this?" }, { timeout: 5000 })
     await user.click(screen.getByRole("button", { name: "Don't allow" }))
-    expect((await pending).status).toBe("failed")
+    const result = await pending
+    expect(result.status).toBe("failed")
+    // The on-device model's messages count the steps, as they always have.
+    expect(result.message).toMatch(/^(I did \d+ steps?, then stopped|Nothing was changed)\. /)
     expect(await savedInvoices()).toEqual(before)
     const keep = screen.queryByRole("button", { name: "Keep it" })
     if (keep) await user.click(keep)

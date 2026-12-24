@@ -24,8 +24,8 @@ describe("tools", () => {
     expect((goTo.parameters.properties as { page: { enum: string[] } }).page.enum).toEqual([...ASSISTANT_PAGES])
   })
 
-  test("the tools version is 1", () => {
-    expect(TOOLS_VERSION).toBe(2)
+  test("the tools version is 3", () => {
+    expect(TOOLS_VERSION).toBe(3)
   })
 })
 

@@ -17,6 +17,9 @@
 //   node eval/run-model.ts --model hosted --provider fake
 //                                                  no key or network: a provider that answers
 //                                                  with Needle's ideal calls
+//   node eval/run-model.ts --model hosted --provider <name> --set online
+//                                                  the online model's set (commands-online.json),
+//                                                  scored by its calls
 //   node eval/run-model.ts --runs 3                the whole set that many times, a results file
 //                                                  for each (default 3 for hosted, else 1)
 
@@ -24,8 +27,9 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { parseArgs } from "node:util"
 import { DEFAULT_ROUNDS, planWithNeedle } from "../client/src/assistant/needle/planner.ts"
 import type { PageContext } from "../client/src/assistant/page.ts"
-import { isoDay, readPlan, type ReadResult } from "../client/src/assistant/plan.ts"
+import { isoDay, readPlan, writtenPlan, type ReadResult } from "../client/src/assistant/plan.ts"
 import { createHostedEval } from "./hosted.ts"
+import { runOnline, type OnlineCase } from "./online.ts"
 import { median, percent, scorePlan, split, type EvalCase } from "./score.ts"
 
 const { values } = parseArgs({
@@ -39,11 +43,13 @@ const { values } = parseArgs({
     provider: { type: "string" },
     "model-id": { type: "string" },
     runs: { type: "string" },
+    set: { type: "string", default: "default" },
   },
 })
 
 const root = new URL("..", import.meta.url).pathname
-const { cases } = JSON.parse(readFileSync(`${root}eval/commands.json`, "utf8")) as { cases: EvalCase[] }
+const readCases = <T>(file: string) => (JSON.parse(readFileSync(`${root}eval/${file}`, "utf8")) as { cases: T[] }).cases
+const cases = readCases<EvalCase>("commands.json")
 const pages = JSON.parse(readFileSync(`${root}eval/pages.json`, "utf8")) as Record<string, PageContext>
 const today = new Date()
 const only = values.case?.map(Number)
@@ -59,6 +65,29 @@ const stop = (message: string): never => {
 const isHosted = values.model === "hosted"
 const times = Number(values.runs ?? (isHosted ? 3 : 1))
 if (!Number.isInteger(times) || times < 1) stop("--runs must be a whole number, 1 or more.")
+if (values.set !== "default") {
+  if (values.set !== "online") stop(`Unknown set "${values.set}". Known: default, online.`)
+  if (!isHosted) stop("--set online needs --model hosted.")
+  const online = readCases<OnlineCase>("commands-online.json")
+  const hosted = createHostedEval({
+    provider: values.provider,
+    modelId: values["model-id"],
+    // What the fake provider answers with.
+    cases: online.map(({ id, wordings, calls }) => ({ id, wordings, needleCalls: calls }) as EvalCase),
+    env: process.env,
+    stop,
+  })
+  await runOnline({
+    cases: online.filter((onlineCase) => !only || only.includes(onlineCase.id)),
+    hosted,
+    times,
+    show: values.show,
+    out: values.out,
+    root,
+  })
+  process.exit(0)
+}
+
 const hosted = isHosted
   ? createHostedEval({ provider: values.provider, modelId: values["model-id"], cases, env: process.env, stop })
   : undefined
@@ -128,7 +157,7 @@ async function runWording(evalCase: EvalCase, wording: string): Promise<Run> {
   if (failure)
     return { case: evalCase.id, wording, replies, generateMs, valid: false, exact: false, reason: failure, failed: true }
   // Score the plan that would run: the one built from the model's calls.
-  const score = scorePlan(read.ok ? JSON.stringify(read.plan) : (replies.at(-1) ?? ""), evalCase, today)
+  const score = scorePlan(read.ok ? writtenPlan(read.plan) : (replies.at(-1) ?? ""), evalCase, today)
   return {
     case: evalCase.id,
     wording,

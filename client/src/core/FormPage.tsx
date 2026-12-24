@@ -9,6 +9,8 @@ export type FormPageProps = {
   onSubmit: () => void
   onCancel: () => void
   saveLabel?: string
+  /** What an assistant's save asks the person, for one that moves money or stock. */
+  saveConfirm?: string
   saving?: boolean
   errors?: readonly FormError[]
   children: ReactNode
@@ -28,6 +30,7 @@ export function FormPage({
   onSubmit,
   onCancel,
   saveLabel = "Save",
+  saveConfirm,
   saving = false,
   errors = [],
   children,
@@ -94,7 +97,7 @@ export function FormPage({
       {children}
       <div className="nx-savebar">
         <Button onClick={onCancel}>Cancel</Button>
-        <Button type="submit" data-variant="solid" disabled={saving}>
+        <Button type="submit" data-variant="solid" disabled={saving} data-agent-confirm={saveConfirm}>
           {saveLabel}
         </Button>
       </div>

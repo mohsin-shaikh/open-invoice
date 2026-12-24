@@ -165,7 +165,14 @@ function RecordForm({ document }: { document: DocumentDetails }) {
         onValueChange={setReference}
       />
       <TextAreaField label="Payment notes" rows={1} value={notes} onValueChange={setNotes} />
-      <Button type="submit">Record payment</Button>
+      <Button
+        type="submit"
+        data-agent-confirm={`Records a payment of ${amount ?? full} ${currency} on ${document.number}${
+          extra > 0 ? `, keeping ${money(extra, currency)} as credit` : ""
+        }`}
+      >
+        Record payment
+      </Button>
     </form>
   )
 }

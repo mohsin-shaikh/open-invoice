@@ -1,0 +1,318 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`ONLINE_TOOLS > the on-device list is what it was 1`] = `
+[
+  {
+    "name": "create_invoice",
+    "parameters": {
+      "properties": {
+        "client": {
+          "description": "Client name",
+          "type": "string",
+        },
+        "description": {
+          "description": "What the line item is for",
+          "type": "string",
+        },
+        "quantity": {
+          "description": "How many, or hours",
+          "type": "number",
+        },
+        "rate": {
+          "description": "Price per unit or hour",
+          "type": "number",
+        },
+      },
+      "required": [
+        "client",
+      ],
+      "type": "object",
+    },
+  },
+  {
+    "name": "add_line_item",
+    "parameters": {
+      "properties": {
+        "description": {
+          "description": "What it's for",
+          "type": "string",
+        },
+        "quantity": {
+          "description": "How many",
+          "type": "number",
+        },
+        "rate": {
+          "description": "Price per unit",
+          "type": "number",
+        },
+      },
+      "required": [
+        "description",
+      ],
+      "type": "object",
+    },
+  },
+  {
+    "name": "set_tax",
+    "parameters": {
+      "properties": {
+        "name": {
+          "description": "Name of the tax, if the request gives one, like GST",
+          "type": "string",
+        },
+        "percent": {
+          "description": "Tax in percent, like 18",
+          "type": "number",
+        },
+      },
+      "required": [],
+      "type": "object",
+    },
+  },
+  {
+    "name": "set_currency",
+    "parameters": {
+      "properties": {
+        "currency": {
+          "description": "Three-letter code, like USD, EUR or INR",
+          "type": "string",
+        },
+      },
+      "required": [
+        "currency",
+      ],
+      "type": "object",
+    },
+  },
+  {
+    "name": "set_due_date",
+    "parameters": {
+      "properties": {
+        "days_from_today": {
+          "description": "Days from today",
+          "type": "number",
+        },
+      },
+      "required": [
+        "days_from_today",
+      ],
+      "type": "object",
+    },
+  },
+  {
+    "name": "set_discount",
+    "parameters": {
+      "properties": {
+        "amount": {
+          "description": "Discount amount",
+          "type": "number",
+        },
+      },
+      "required": [
+        "amount",
+      ],
+      "type": "object",
+    },
+  },
+  {
+    "name": "set_notes",
+    "parameters": {
+      "properties": {
+        "notes": {
+          "description": "The note to put on the invoice",
+          "type": "string",
+        },
+      },
+      "required": [
+        "notes",
+      ],
+      "type": "object",
+    },
+  },
+  {
+    "name": "pick_client",
+    "parameters": {
+      "properties": {
+        "client": {
+          "description": "Saved client name",
+          "type": "string",
+        },
+      },
+      "required": [
+        "client",
+      ],
+      "type": "object",
+    },
+  },
+  {
+    "name": "save_invoice",
+    "parameters": {
+      "properties": {},
+      "required": [],
+      "type": "object",
+    },
+  },
+  {
+    "name": "open_invoice",
+    "parameters": {
+      "properties": {
+        "number": {
+          "description": "Invoice number, like INV-0003",
+          "type": "string",
+        },
+      },
+      "required": [
+        "number",
+      ],
+      "type": "object",
+    },
+  },
+  {
+    "name": "find_invoice",
+    "parameters": {
+      "properties": {
+        "number": {
+          "description": "Invoice number, like INV-0003",
+          "type": "string",
+        },
+      },
+      "required": [
+        "number",
+      ],
+      "type": "object",
+    },
+  },
+  {
+    "name": "mark_paid",
+    "parameters": {
+      "properties": {
+        "number": {
+          "description": "Invoice number, like INV-0003",
+          "type": "string",
+        },
+      },
+      "required": [
+        "number",
+      ],
+      "type": "object",
+    },
+  },
+  {
+    "name": "delete_invoice",
+    "parameters": {
+      "properties": {
+        "number": {
+          "description": "Invoice number, like INV-0003",
+          "type": "string",
+        },
+      },
+      "required": [
+        "number",
+      ],
+      "type": "object",
+    },
+  },
+  {
+    "name": "add_client",
+    "parameters": {
+      "properties": {
+        "address": {
+          "description": "Client postal address",
+          "type": "string",
+        },
+        "email": {
+          "description": "Client email",
+          "type": "string",
+        },
+        "name": {
+          "description": "Client name",
+          "type": "string",
+        },
+      },
+      "required": [
+        "name",
+      ],
+      "type": "object",
+    },
+  },
+  {
+    "name": "update_client",
+    "parameters": {
+      "properties": {
+        "address": {
+          "description": "New client postal address",
+          "type": "string",
+        },
+        "client": {
+          "description": "The client to change, if the name itself is not changing",
+          "type": "string",
+        },
+        "email": {
+          "description": "New client email",
+          "type": "string",
+        },
+        "name": {
+          "description": "New client name",
+          "type": "string",
+        },
+      },
+      "required": [],
+      "type": "object",
+    },
+  },
+  {
+    "name": "delete_draft",
+    "parameters": {
+      "properties": {
+        "client": {
+          "description": "Client name",
+          "type": "string",
+        },
+      },
+      "required": [
+        "client",
+      ],
+      "type": "object",
+    },
+  },
+  {
+    "name": "delete_client",
+    "parameters": {
+      "properties": {
+        "name": {
+          "description": "Client name",
+          "type": "string",
+        },
+      },
+      "required": [
+        "name",
+      ],
+      "type": "object",
+    },
+  },
+  {
+    "name": "go_to_page",
+    "parameters": {
+      "properties": {
+        "page": {
+          "description": "Which page",
+          "enum": [
+            "home",
+            "invoices",
+            "clients",
+            "items",
+            "payments",
+            "reports",
+            "settings",
+          ],
+          "type": "string",
+        },
+      },
+      "required": [
+        "page",
+      ],
+      "type": "object",
+    },
+  },
+]
+`;

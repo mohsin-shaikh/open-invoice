@@ -54,6 +54,17 @@ export async function seedBooks({ clients = [], issued = [], drafts = [] }: Seed
   })
 }
 
+/** Reads the books as they're saved. */
+export const readBooks = <T,>(read: (db: Database) => T) => withBooks(read)
+
+/** Adds to the seeded books, before the app opens them. */
+export const changeBooks = <T,>(change: (db: Database) => T) =>
+  withBooks((db) => {
+    const result = change(db)
+    disk.put(exportDatabase(db))
+    return result
+  })
+
 export const savedInvoices = () =>
   withBooks((db) => listDocuments(db, { type: "invoice" }).map(({ id }) => getDocument(db, id)!))
 

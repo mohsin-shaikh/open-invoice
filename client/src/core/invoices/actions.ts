@@ -1,4 +1,4 @@
-import type { DocumentType } from "@open-invoice/shared"
+import { minorToDecimal, type DocumentType } from "@open-invoice/shared"
 import { toast } from "@ui-sdk/react/toast"
 import { useNavigate } from "react-router"
 import { useStore } from "../../db/hooks"
@@ -15,6 +15,10 @@ import { undoToast } from "../fields"
 import { href } from "../modules"
 import { today } from "../read"
 import { kindOf } from "./kinds"
+
+/** What an assistant's "Mark paid" asks the person. */
+export const markPaidConfirm = (number: string, balance: number, currency: string) =>
+  `Records a payment of ${minorToDecimal(balance, currency)} ${currency} on ${number}, marking it paid`
 
 /** What a list and a document's page both do. Each says so itself when it can't. */
 export function useInvoiceActions() {

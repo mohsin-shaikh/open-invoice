@@ -1,6 +1,6 @@
 # Plan: rewriting Open Invoice
 
-Status: written 2026-12-22, updated 2026-12-24. Phases 0 to 8 are built; [phase 9](phase-9.md) is being built.
+Status: written 2026-12-22, updated 2026-12-24. Phases 0 to 8 are built; [phase 9](phase-9.md) is being built, and [phase 10](phase-10.md) gives the online assistant the rest of the app.
 The old pages are deleted, and the new app has moved from `/next` to the root.
 The app is in development, so this plan drops old file formats and rebuilds the data layer and the screens. How the app works today:
 [architecture.md](architecture.md).

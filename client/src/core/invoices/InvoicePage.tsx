@@ -17,7 +17,7 @@ import { ReminderDialog } from "../reminders"
 import { RecordNotFound } from "../RecordNotFound"
 import { RecordPage } from "../RecordPage"
 import { StatusBadge } from "../StatusBadge"
-import { useInvoiceActions } from "./actions"
+import { markPaidConfirm, useInvoiceActions } from "./actions"
 import { BilledWork } from "./billed"
 import { History } from "./History"
 import { findField } from "./findField"
@@ -81,7 +81,12 @@ function Invoice({ document }: { document: DocumentDetails }) {
               <Button data-variant="solid" onClick={() => findField(AMOUNT_ID)?.focus()}>
                 Record payment
               </Button>
-              <Button onClick={() => void actions.markPaid(id)}>Mark paid</Button>
+              <Button
+                data-agent-confirm={markPaidConfirm(number!, balance, currency)}
+                onClick={() => void actions.markPaid(id)}
+              >
+                Mark paid
+              </Button>
               <Button onClick={() => setReminding(true)}>Remind…</Button>
             </>
           )}

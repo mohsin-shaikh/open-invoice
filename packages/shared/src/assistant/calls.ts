@@ -20,7 +20,6 @@ const REQUEST_KEYS: readonly string[] = ["version", "command", "page", "today"]
 const PAGE_PATTERN = /^\/(?:(?:[a-z-]+|:id)(?:\/(?:[a-z-]+|:id))*)?$/
 const DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/
 const DECIMAL_PATTERN = /^-?\d+(?:\.\d+)?$/
-const TOOL_BY_NAME = new Map(TOOLS.map((tool) => [tool.name, tool] as const))
 
 const invalid = (problem: string) => ({ ok: false as const, reason: "invalid" as const, problem })
 
@@ -64,7 +63,7 @@ export function readCallsRequest(raw: unknown): ReadCallsRequest {
 }
 
 // One value of one argument, or undefined when it's left out.
-function checkValue(property: SchemaProperty, value: unknown): string | number | undefined {
+function checkValue(property: SchemaProperty, value: unknown): string | number | boolean | undefined {
   if (value === undefined || value === null || value === "") return undefined
   if (Array.isArray(property.enum)) return typeof value === "string" && property.enum.includes(value) ? value : undefined
   if (property.type === "string") {
@@ -78,6 +77,10 @@ function checkValue(property: SchemaProperty, value: unknown): string | number |
     const text = value.trim()
     const number = Number(text)
     return DECIMAL_PATTERN.test(text) && Number.isFinite(number) ? number : undefined
+  }
+  if (property.type === "boolean") {
+    if (typeof value === "boolean") return value
+    return value === "true" ? true : value === "false" ? false : undefined
   }
   return undefined
 }
@@ -95,10 +98,10 @@ function checkArguments(tool: ToolSchema, args: Record<string, unknown>) {
   return required.every((key) => hasOwn(kept, key)) ? kept : undefined
 }
 
-function checkCall(item: unknown): ToolCall | undefined {
+function checkCall(item: unknown, tools: readonly ToolSchema[]): ToolCall | undefined {
   try {
     if (!isPlainObject(item) || typeof item.name !== "string") return undefined
-    const tool = TOOL_BY_NAME.get(item.name)
+    const tool = tools.find((known) => known.name === item.name)
     if (!tool) return undefined
     const args = item.arguments ?? {}
     if (!isPlainObject(args)) return undefined
@@ -110,13 +113,17 @@ function checkCall(item: unknown): ToolCall | undefined {
 }
 
 // What a model answered, checked: known tools and values of the right kind only, at most CALLS_MAX.
-// Anything that isn't a list gives no calls and one dropped.
-export function checkCalls(raw: unknown): { calls: ToolCall[]; dropped: number } {
+// Anything that isn't a list gives no calls and one dropped. The server and the browser pass
+// ONLINE_TOOLS; the on-device model's answers are checked against TOOLS.
+export function checkCalls(
+  raw: unknown,
+  tools: readonly ToolSchema[] = TOOLS,
+): { calls: ToolCall[]; dropped: number } {
   if (!Array.isArray(raw)) return { calls: [], dropped: 1 }
   const calls: ToolCall[] = []
   let dropped = 0
   for (let i = 0; i < raw.length; i++) {
-    const call = checkCall(raw[i])
+    const call = checkCall(raw[i], tools)
     if (call && calls.length < CALLS_MAX) calls.push(call)
     else dropped++
   }
