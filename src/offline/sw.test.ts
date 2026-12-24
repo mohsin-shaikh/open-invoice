@@ -18,7 +18,8 @@ function worker() {
   const net = {
     online: true,
     version: 1,
-    fetch: async ({ url }: { url: string }) => {
+    fetch: async (input: string | { url: string }) => {
+      const url = typeof input === "string" ? input : input.url
       if (!net.online) throw new TypeError("offline")
       const script = url.endsWith(".js")
       return new Response(`${script ? "script" : "page"} ${net.version}`, {
@@ -43,8 +44,26 @@ function worker() {
     })
     return (await answer!).text()
   }
+  const handles = (path: string) => {
+    let handled = false
+    listeners.get("fetch")!({
+      request: { url: urlOf(path), method: "GET", mode: "cors", destination: "" },
+      respondWith: (response: Promise<Response>) => {
+        handled = true
+        void response.catch(() => {})
+      },
+    })
+    return handled
+  }
   return {
     net,
+    handles,
+    cached,
+    message: async (urls: string[]) => {
+      let done: unknown
+      listeners.get("message")!({ data: { type: "open-invoice-cache", urls }, waitUntil: (work: unknown) => (done = work) })
+      await done
+    },
     install: async () => {
       let done: unknown
       listeners.get("install")!({ waitUntil: (work: unknown) => (done = work) })
@@ -73,4 +92,12 @@ test("offline, scripts already loaded still come back, and others fail", async (
   app.net.online = false
   expect(await app.script("/assets/app.js")).toBe("script 1")
   await expect(app.script("/assets/other.js")).rejects.toThrow("offline")
+})
+
+test("leaves the server's answers and the assistant's runtime alone", async () => {
+  const app = worker()
+  expect(app.handles("/api/v1/assistant/status")).toBe(false)
+  expect(app.handles("/api/health")).toBe(false)
+  await app.message(["/api/v1/assistant/status", "/assets/ort-wasm-simd-threaded.asyncify-x.wasm", "/assets/a.js"])
+  expect([...app.cached.keys()]).toEqual(["https://app.test/assets/a.js"])
 })

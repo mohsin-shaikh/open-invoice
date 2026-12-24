@@ -9,7 +9,7 @@ import {
 import { lazy, Suspense, useState } from "react"
 import { useLocation, useNavigate, useRoutes } from "react-router"
 import { AgentApproval } from "../agent/AgentApproval"
-import { assistantEnabled } from "../assistant/flag"
+import { assistantShown } from "../assistant/flag"
 import type { CommandSection } from "../core/CommandMenu"
 import { ErrorBoundary } from "../core/ErrorBoundary"
 import { FileStatus } from "../core/FileStatus"
@@ -41,7 +41,7 @@ import "../styles/next.css"
 import { DueDraftsCreator } from "./DueDrafts"
 import { findRecords } from "./findRecords"
 
-const AssistantPanel = import.meta.env.DEV ? lazy(() => import("../assistant/AssistantPanel")) : null
+const AssistantPanel = lazy(() => import("../assistant/AssistantPanel"))
 
 const coreRoutes = [
   ...homeRoutes,
@@ -230,10 +230,13 @@ export function NextApp({ books = defaultBooks, modules = allModules, onStore }:
       {store ? (
         <StoreProvider store={store}>
           <Workspace modules={modules} onClosed={closed} />
-          {AssistantPanel && assistantEnabled() && (
-            <Suspense>
-              <AssistantPanel />
-            </Suspense>
+          {assistantShown() && (
+            // The books stay usable if the assistant's script can't be loaded.
+            <ErrorBoundary fallback={null}>
+              <Suspense>
+                <AssistantPanel />
+              </Suspense>
+            </ErrorBoundary>
           )}
         </StoreProvider>
       ) : (

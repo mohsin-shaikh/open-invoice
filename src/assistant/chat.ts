@@ -2,10 +2,15 @@
 // collapsing, and (through localStorage) a reload. A command keeps running when the panel is
 // collapsed or the route changes, because the run belongs to this store, not to a component.
 
+import { COMMAND_MAX } from "@open-invoice/shared"
 import { agent } from "../agent/agent"
+import { assistantChoice } from "./choice"
+import { createPlanner, PlanError } from "./choose"
+import { providerName, type HostedCause } from "./hosted"
+import { keep, readKept } from "./kept"
 import { assistantModel, type ReplyLog } from "./model"
 import type { PlanStep } from "./plan"
-import { runCommand, type Bridge, type Planner, type RunEvent } from "./runner"
+import { runCommand, type Bridge, type PlannedWith, type Planner, type RunEvent } from "./runner"
 
 export type UserMessage = { id: string; role: "user"; text: string; page: string }
 
@@ -22,6 +27,10 @@ export type AssistantMessage = {
   replies: string[]
   seconds?: number
   cost?: string
+  // Missing on chats saved before there was a choice of models.
+  by?: PlannedWith["model"]
+  provider?: string
+  fallback?: HostedCause
 }
 
 export type ChatMessage = UserMessage | AssistantMessage
@@ -37,7 +46,7 @@ type Model = {
 
 const historyKey = "assistant:chat"
 const openKey = "assistant:panel"
-const keep = 60
+const HISTORY_MAX = 60
 
 // What the model's replies cost: turns, time in the model, and decoding speed.
 export function costLine(log: ReplyLog[]) {
@@ -50,10 +59,15 @@ export function costLine(log: ReplyLog[]) {
   return `${log.length} turn${log.length === 1 ? "" : "s"}, ${(ms / 1000).toFixed(1)} s in the model${speed}${cut}`
 }
 
-function progressLine(event: RunEvent, modelReady: boolean) {
+// Counted as the server counts it.
+export const tooLong = (text: string) => Array.from(text.trim()).length > COMMAND_MAX
+
+const plannedWith = (by: PlannedWith | undefined) => ({ by: by?.model, provider: by?.provider, fallback: by?.fallback })
+
+function progressLine(event: RunEvent, modelReady: boolean, name: string) {
   switch (event.kind) {
     case "thinking":
-      return modelReady ? "Working on it…" : ""
+      return event.by === "online" || modelReady ? "Working on it…" : `Waiting for ${name} to finish loading…`
     case "plan":
       return "say" in event.plan ? "" : `Planned ${event.plan.steps.length} step${event.plan.steps.length === 1 ? "" : "s"}`
     case "running":
@@ -78,7 +92,7 @@ export function lastClientIn(messages: ChatMessage[]): string | undefined {
 
 function readHistory(): ChatMessage[] {
   try {
-    const saved = JSON.parse(localStorage.getItem(historyKey) ?? "[]") as ChatMessage[]
+    const saved = JSON.parse(readKept(historyKey) ?? "[]") as ChatMessage[]
     if (!Array.isArray(saved)) return []
     // A run can't outlive the page; one that was going when the page closed stopped there.
     return saved.map((message) =>
@@ -106,7 +120,7 @@ export function createChat({
   let state: ChatState = {
     messages: readHistory(),
     busy: false,
-    open: localStorage.getItem(openKey) !== "closed",
+    open: readKept(openKey) === "open",
     unread: false,
   }
   let abort: AbortController | null = null
@@ -115,7 +129,7 @@ export function createChat({
   const set = (next: Partial<ChatState>) => {
     state = { ...state, ...next }
     if ("messages" in next) {
-      const settled = state.messages.slice(-keep)
+      const settled = state.messages.slice(-HISTORY_MAX)
       try {
         localStorage.setItem(historyKey, JSON.stringify(settled))
       } catch {
@@ -134,17 +148,15 @@ export function createChat({
 
   async function send(input: string) {
     const text = input.trim()
-    if (!text || state.busy) return false
+    if (!text || state.busy || tooLong(text)) return false
     const reply: AssistantMessage = { id: newId(), role: "assistant", status: "working", text: "", done: [], replies: [] }
     const lastClient = lastClientIn(state.messages)
     const asked: UserMessage = { id: newId(), role: "user", text, page: path() }
-    set({ busy: true, messages: [...state.messages, asked, reply].slice(-keep) })
+    set({ busy: true, messages: [...state.messages, asked, reply].slice(-HISTORY_MAX) })
     const controller = new AbortController()
     abort = controller
     const started = performance.now()
     model.takeLog()
-    if (model.getState().status !== "ready") update(reply.id, { text: `Waiting for ${model.name} to finish loading…` })
-
     // Stopping during planning must not let the plan run afterwards.
     const planner: Planner = async (...args) => {
       const planned = await model.planner(...args)
@@ -161,7 +173,7 @@ export function createChat({
         lastClient,
         onEvent: (event) => {
           if (controller.signal.aborted) return
-          const line = progressLine(event, model.getState().status === "ready")
+          const line = progressLine(event, model.getState().status === "ready", model.name)
           if (line) update(reply.id, { text: line })
           if (event.kind === "plan" && !("say" in event.plan)) update(reply.id, { planned: event.plan.steps.length })
         },
@@ -176,11 +188,18 @@ export function createChat({
         replies: result.replies,
         seconds: (performance.now() - started) / 1000,
         cost: costLine(log),
+        ...plannedWith(result.by),
       })
-      console.info("Assistant run", { model: model.name, command: text, replyLog: log, ...result })
+      if (import.meta.env.DEV) console.info("Assistant run", { model: model.name, command: text, replyLog: log, ...result })
     } catch (error) {
       if (!controller.signal.aborted) {
-        update(reply.id, { status: "failed", text: `Something went wrong: ${String(error)}`, cost: costLine(model.takeLog()) })
+        const known = error instanceof PlanError
+        update(reply.id, {
+          status: "failed",
+          text: known ? error.message : `Something went wrong: ${String(error)}`,
+          cost: costLine(model.takeLog()),
+          ...(known ? plannedWith(error.by) : {}),
+        })
       }
     } finally {
       if (abort === controller) {
@@ -215,7 +234,7 @@ export function createChat({
       set({ messages: [] })
     },
     setOpen(open: boolean) {
-      localStorage.setItem(openKey, open ? "open" : "closed")
+      keep(openKey, open ? "open" : "closed")
       set({ open, unread: open ? false : state.unread })
     },
   }
@@ -223,4 +242,22 @@ export function createChat({
 
 export type Chat = ReturnType<typeof createChat>
 
-export const assistantChat = createChat({ model: assistantModel, bridge: agent as unknown as Bridge })
+const planner = createPlanner({
+  choice: assistantChoice,
+  needle: {
+    planner: (...args) => assistantModel.planner(...args),
+    ready: () => assistantModel.getState().status === "ready",
+    downloaded: () => assistantModel.checkDownloaded(),
+  },
+  provider: providerName,
+})
+
+export const assistantChat = createChat({
+  model: {
+    name: assistantModel.name,
+    planner,
+    getState: () => assistantModel.getState(),
+    takeLog: () => assistantModel.takeLog(),
+  },
+  bridge: agent as unknown as Bridge,
+})

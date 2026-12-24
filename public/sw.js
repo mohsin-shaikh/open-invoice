@@ -29,6 +29,9 @@ self.addEventListener("activate", (event) => {
 function shouldCache(url) {
   if (url.origin !== self.location.origin) return false
   if (url.pathname === "/sw.js") return false
+  if (url.pathname.startsWith("/api/")) return false
+  // The assistant's runtime, which it keeps with its model files.
+  if (/\/ort-wasm[^/]*\.wasm$/.test(url.pathname)) return false
   if (/\.(?:onnx|cact)$/i.test(url.pathname)) return false
   if (/needle3/i.test(url.href)) return false
   return true
@@ -86,6 +89,8 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(request.url)
   if (url.origin !== self.location.origin) return
   if (url.pathname === "/sw.js") return
+  // The server's answers are never cached, and never stood in for.
+  if (url.pathname.startsWith("/api/")) return
   const isPage = request.mode === "navigate" && request.destination === "document"
   event.respondWith(isPage ? page(request) : networkFirst(request))
 })

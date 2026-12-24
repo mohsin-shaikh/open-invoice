@@ -4,6 +4,7 @@
 
 import { findTax, isSay, normalisePlan, segments, type Plan, type PlanStep, type ReadResult } from "./plan.ts"
 import { pageFromSnapshot, type PageContext } from "./page.ts"
+import type { HostedCause } from "./hosted.ts"
 
 export type ActResult = {
   ok?: boolean
@@ -17,11 +18,19 @@ export type Bridge = {
 }
 
 export type RunEvent =
-  | { kind: "thinking" }
+  | { kind: "thinking"; by?: "online" | "device" }
   | { kind: "plan"; plan: Plan }
   | { kind: "running"; steps: PlanStep[] }
 
-// Turns a command and the open page into a checked plan (Needle 3 through needle/planner.ts).
+// Which model planned a command; "none" is a command that only asks for a page.
+export type PlannedWith = {
+  model: "online" | "device" | "none"
+  provider?: string
+  // Why the on-device model took over from the online one.
+  fallback?: HostedCause
+}
+
+// Turns a command and the open page into a checked plan (choose.ts picks who does).
 export type Planner = (
   command: string,
   page: PageContext,
@@ -31,6 +40,7 @@ export type Planner = (
   replies: string[]
   generateMs: number[]
   calls?: { name: string; arguments: Record<string, unknown> }[]
+  by?: PlannedWith
 }>
 
 export type RunResult = {
@@ -44,6 +54,7 @@ export type RunResult = {
   // Every raw model reply, for debugging and the eval.
   replies: string[]
   generateMs: number[]
+  by?: PlannedWith
 }
 
 type Options = {
@@ -166,7 +177,7 @@ export async function runCommand(
   { bridge, planner, today = new Date(), path = currentPath, signal, onEvent = () => {}, lastClient }: Options,
 ): Promise<RunResult> {
   const page = readPage(bridge, path)
-  const { read, replies, generateMs, calls } = await planner(command, page, { today, signal, onEvent, lastClient })
+  const { read, replies, generateMs, calls, by } = await planner(command, page, { today, signal, onEvent, lastClient })
   if (!read.ok) {
     return {
       status: "failed",
@@ -175,12 +186,13 @@ export async function runCommand(
       done: [],
       replies,
       generateMs,
+      by,
     }
   }
 
   const plan = normalisePlan(read.plan, today)
   onEvent({ kind: "plan", plan })
-  if (isSay(plan)) return { status: "said", message: plan.say, plan, done: [], replies, generateMs }
+  if (isSay(plan)) return { status: "said", message: plan.say, plan, done: [], replies, generateMs, by }
 
   onEvent({ kind: "running", steps: plan.steps })
   const result = await executePlan(plan.steps, { bridge, path, signal })
@@ -193,9 +205,10 @@ export async function runCommand(
       done: result.done,
       replies,
       generateMs,
+      by,
     }
   }
-  return { status: "failed", message: failure(result.done, result.error), plan, done: result.done, replies, generateMs }
+  return { status: "failed", message: failure(result.done, result.error), plan, done: result.done, replies, generateMs, by }
 }
 
 // A row of the invoice list: number, client, issued, due, status, total, balance.

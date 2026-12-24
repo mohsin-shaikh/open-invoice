@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import { agent } from "../agent/agent"
 import { closeBooks, renderBooks, savedInvoices } from "../test/books"
 import { assistantChat, createChat, lastClientIn, type ChatMessage } from "./chat"
+import { assistantChoice } from "./choice"
 import type { PlanStep } from "./plan"
 import type { Bridge, Planner } from "./runner"
 
@@ -16,7 +17,7 @@ vi.mock("./model", async () => {
   return {
     assistantModel: {
       name: "Needle 3",
-      size: "37 MB",
+      size: "64 MB",
       planner,
       subscribe: () => () => {},
       getState: () => ready,
@@ -33,6 +34,7 @@ const conversation = () => within(panel()).getByRole("log", { name: "Conversatio
 const message = () => within(panel()).getByRole<HTMLTextAreaElement>("textbox", { name: "Message the assistant" })
 
 beforeEach(() => {
+  assistantChoice.setModel("device")
   assistantChat.clear()
   assistantChat.setOpen(true)
   script.reply = calls([])

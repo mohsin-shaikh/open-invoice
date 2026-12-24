@@ -5,7 +5,7 @@ import { EmptyState } from "./EmptyState"
 type State = { failed: boolean }
 
 /** Give it a `key` per page, so that leaving a broken page clears the error. */
-export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
+export class ErrorBoundary extends Component<{ children: ReactNode; fallback?: ReactNode }, State> {
   state: State = { failed: false }
 
   static getDerivedStateFromError(): State {
@@ -14,6 +14,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
 
   render() {
     if (!this.state.failed) return this.props.children
+    if (this.props.fallback !== undefined) return this.props.fallback
     return (
       <div className="nx-page" role="alert">
         <EmptyState

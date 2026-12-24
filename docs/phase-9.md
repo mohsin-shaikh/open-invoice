@@ -1,6 +1,7 @@
 # Phase 9 contract
 
-Status: agreed 2026-12-24, being built.
+Status: agreed 2026-12-24, being built. Steps 1, 2, 4 and 5 are built. Step 3, choosing the model, waits for an API key:
+step 4 was built before it at the user's request, so no real model has answered yet.
 
 The assistant gets a better model. A small hosted model answers first, through our own server, and Needle 3 stays in
 the browser as the fallback. The plan: [app-plan.md](app-plan.md). What it builds on: [phase-7.md](phase-7.md),
@@ -36,7 +37,7 @@ deletes and voids still ask the person whichever model answered.
 1. **Online on:** the hosted model answers. **Online off:** Needle does, as today.
 2. Needle takes over when the browser is offline, the server can't be reached, it takes longer than 8 seconds, or it
    answers 401, 409, 429 or 5xx. After a failure the server is left alone for 60 seconds, so each command doesn't wait
-   again.
+   again. Being offline fails at once, so it has no such pause.
 3. An answer is never second-guessed. If the hosted model says no tool fits, that is the answer. Needle isn't asked,
    because it is the weaker of the two.
 4. The switch happens only while planning, before any step runs. Needle then plans the whole command from the start. If
@@ -44,10 +45,12 @@ deletes and voids still ask the person whichever model answered.
 5. Stop cancels the request, and a late answer is ignored.
 6. Each reply says which model planned it. When Needle took over, it also says why in plain words: "You're offline, so
    the on-device model did this."
+   Needle can get an amount wrong and still finish, so a reply where it filled in an invoice also says "Check the
+   amounts before you issue it."
 7. Commands that only ask for a page ("clients") still use no model.
 8. The hosted model gets one turn per command, since it can return several calls at once. Needle keeps its 3 rounds.
 
-**Having the fallback ready.** Needle is a 37 MB download and takes about 484 MB of memory on the CPU, so a person who
+**Having the fallback ready.** Needle is a 64 MB download (its 37 MB of files and a 27 MB runtime) and takes about 484 MB of memory on the CPU, so a person who
 uses the online model shouldn't pay for it by default. While Online is on, Needle isn't loaded until it's needed:
 
 - Settings has "Keep the offline model on this computer". It downloads the files now, so the fallback works offline.
