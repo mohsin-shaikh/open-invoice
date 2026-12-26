@@ -1,10 +1,12 @@
+import type { D1Database } from "@cloudflare/workers-types"
 import { ONLINE_TOOLS, TOOLS_VERSION } from "@open-invoice/shared"
-import { describe, expect, it, vi } from "vitest"
-import { createApp } from "./app.ts"
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
+import { createApp, createBrokenApp } from "./app.ts"
 import { readConfig } from "./config.ts"
-import { PER_DAY, PER_MINUTE } from "./limits.ts"
+import { NO_LIMITS, PER_DAY, PER_MINUTE } from "./limits.ts"
 import { createProvider } from "./providers/index.ts"
 import { call, CODE, COMMAND, KEY, OTHER_CODE, request, setup, START } from "./testing.ts"
+import { testD1 } from "./testD1.ts"
 
 const answers = (calls: unknown[]) => async () => ({ calls, inputTokens: 10, outputTokens: 5 })
 
@@ -13,6 +15,21 @@ async function refusal(response: Response) {
   expect(Object.keys(body)).toEqual(["error", "message"])
   return [response.status, body.error]
 }
+
+let d1: { db: D1Database; close(): Promise<void> }
+
+beforeAll(async () => {
+  d1 = await testD1()
+})
+
+afterAll(() => d1.close())
+
+beforeEach(async () => {
+  await d1.db.batch([d1.db.prepare("DELETE FROM assistant_uses"), d1.db.prepare("DELETE FROM assistant_tokens")])
+})
+
+// A server whose limits are kept, for the tests that count.
+const limited = (options: Parameters<typeof setup>[0] = {}) => setup({ db: d1.db, ...options })
 
 describe("calls", () => {
   it("passes the command to the provider and returns the calls", async () => {
@@ -68,8 +85,8 @@ describe("calls", () => {
     expect(await refusal(response)).toEqual([409, "old_version"])
   })
 
-  it("limits a code by the minute, and frees it as the minute slides", async () => {
-    const { send, clock } = setup()
+  it("limits a code by the clock minute", async () => {
+    const { send, clock } = limited()
     for (let i = 0; i < PER_MINUTE; i++) {
       clock.time = START + i * 1000
       expect((await send()).status).toBe(200)
@@ -79,15 +96,14 @@ describe("calls", () => {
     expect(await refusal(refused)).toEqual([429, "rate_limited"])
     // Another code has its own count.
     expect((await send(request, OTHER_CODE)).status).toBe(200)
-    // Refused requests didn't count: exactly one place opens after the first one ages out.
+    // The next minute starts again.
     for (let i = 0; i < 5; i++) await send()
     clock.time = START + 60_000
     expect((await send()).status).toBe(200)
-    expect((await send()).status).toBe(429)
   })
 
   it("limits a code by the UTC day, and starts again at midnight", async () => {
-    const { send, clock } = setup()
+    const { send, clock } = limited()
     for (let i = 0; i < PER_DAY; i++) {
       clock.time = START + i * 4000
       expect((await send()).status).toBe(200)
@@ -102,7 +118,7 @@ describe("calls", () => {
   })
 
   it("takes both limits from the config", async () => {
-    const minute = setup({ env: { CODE_PER_MINUTE: "2", CODE_PER_DAY: "3" } })
+    const minute = limited({ env: { CODE_PER_MINUTE: "2", CODE_PER_DAY: "3" } })
     expect((await minute.send()).status).toBe(200)
     expect((await minute.send()).status).toBe(200)
     expect(await refusal(await minute.send())).toEqual([429, "rate_limited"])
@@ -114,14 +130,14 @@ describe("calls", () => {
 
   it("refuses every command when a limit is 0", async () => {
     for (const name of ["CODE_PER_MINUTE", "CODE_PER_DAY"]) {
-      const { send, asked } = setup({ env: { [name]: "0" } })
+      const { send, asked } = limited({ env: { [name]: "0" } })
       expect(await refusal(await send())).toEqual([429, "rate_limited"])
       expect(asked).toHaveLength(0)
     }
   })
 
   it("stops at the token budget until the next day", async () => {
-    const { send, clock, asked } = setup({ env: { DAILY_TOKENS: "2000" } })
+    const { send, clock, asked } = limited({ env: { DAILY_TOKENS: "2000" } })
     expect((await send()).status).toBe(200)
     expect((await send()).status).toBe(200)
     expect(await refusal(await send(request, OTHER_CODE))).toEqual([503, "budget_used"])
@@ -131,14 +147,23 @@ describe("calls", () => {
   })
 
   it("checks the request before the limits, and the code's limit before the budget", async () => {
-    const { send } = setup({ env: { DAILY_TOKENS: "0" } })
+    const { send } = limited({ env: { DAILY_TOKENS: "0" } })
     expect((await send("nope")).status).toBe(400)
     // A budget refusal doesn't count towards the code's limit.
     for (let i = 0; i <= PER_MINUTE; i++) expect(await refusal(await send())).toEqual([503, "budget_used"])
 
-    const spent = setup({ env: { DAILY_TOKENS: String(1050 * PER_MINUTE) } })
+    const spent = limited({ env: { DAILY_TOKENS: String(1050 * PER_MINUTE) } })
     for (let i = 0; i < PER_MINUTE; i++) await spent.send()
     expect((await spent.send()).status).toBe(429)
+  })
+
+  it("refuses the command as a server error when the database fails", async () => {
+    const broken = { prepare: () => ({ bind: () => ({ run: () => Promise.reject(new Error(COMMAND)) }) }) }
+    const { send, asked, lines } = setup({ db: broken as unknown as D1Database })
+    expect(await refusal(await send())).toEqual([500, "internal"])
+    expect(asked).toHaveLength(0)
+    expect(lines.map((line) => line.error)).toContain("internal")
+    expect(JSON.stringify(lines)).not.toContain("Initech")
   })
 
   it("answers 504 after 7 seconds and cancels the provider", async () => {
@@ -273,6 +298,7 @@ describe("logs", () => {
       config: readConfig({ ASSISTANT_PROVIDER: "openai", OPENAI_API_KEY: KEY, ACCESS_CODES: CODE }),
       provider: async () => ({ calls: [], inputTokens: 0, outputTokens: 0 }),
       // The clock breaks once, while the limits are read.
+      limits: NO_LIMITS,
       now: () => {
         if (++calls === 2) throw new TypeError(`${COMMAND} ${KEY}`)
         return START
@@ -289,6 +315,25 @@ describe("logs", () => {
     expect(lines.map((line) => line.name).filter(Boolean)).toEqual(["TypeError"])
     expect(JSON.stringify(lines)).not.toContain("Initech")
     expect(JSON.stringify(lines)).not.toContain(KEY)
+  })
+})
+
+describe("settings that can't be read", () => {
+  it("fails /api with the reason in the log, and still serves the app", async () => {
+    const lines: Record<string, unknown>[] = []
+    const app = createBrokenApp({
+      reason: "ASSISTANT_PROVIDER must be one of openai, anthropic, google.",
+      assets: { fetch: async () => new Response("the app") },
+      now: () => START,
+      log: (entry) => lines.push(entry),
+    })
+    for (const path of ["/api/health", "/api/v1/assistant/status"]) {
+      const response = await app.request(path)
+      expect(response.headers.get("cache-control")).toBe("no-store")
+      expect(await refusal(response)).toEqual([500, "bad_config"])
+    }
+    expect(lines[0]).toMatchObject({ error: "bad_config", reason: expect.stringContaining("ASSISTANT_PROVIDER") })
+    expect(await (await app.request("/invoices")).text()).toBe("the app")
   })
 })
 

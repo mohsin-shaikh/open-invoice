@@ -36,7 +36,7 @@ Needs Node 22.18 or later (it runs the `.ts` files directly). The eval starts th
 process and sends each wording with the same request the browser sends, so there is nothing else to start.
 Every command and name here is invented, so no real data is sent to a provider.
 
-Put the provider's key in `server/.env` (see `server/.env.example`): `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` or
+Put the provider's key in `.dev.vars` (see `.dev.vars.example`): `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` or
 `GEMINI_API_KEY`. `npm run eval` reads that file. Only the key is taken from it: the model, the limits and the
 daily budget are the eval's own.
 

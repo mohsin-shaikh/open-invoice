@@ -1,78 +1,68 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
-import { join } from "node:path"
-import { afterAll, beforeAll, describe, expect, it } from "vitest"
+import { describe, expect, it } from "vitest"
 import { setup } from "./testing.ts"
 
-let folder: string
-let dist: string
+// Stands for the ASSETS binding: what's asked of it, and a built app holding only its page.
+function assets(built = true) {
+  const asked: string[] = []
+  return {
+    asked,
+    fetch: async (request: Request) => {
+      asked.push(new URL(request.url).pathname)
+      if (!built) return new Response(null, { status: 404 })
+      if (request.headers.get("if-none-match") === '"v1"') return new Response(null, { status: 304 })
+      return new Response(request.method === "HEAD" ? null : "<!doctype html>the app", {
+        headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=0", etag: '"v1"' },
+      })
+    },
+  }
+}
 
-beforeAll(() => {
-  folder = mkdtempSync(join(tmpdir(), "open-invoice-static-"))
-  dist = join(folder, "dist")
-  mkdirSync(join(dist, "assets"), { recursive: true })
-  writeFileSync(join(dist, "index.html"), "<!doctype html>the app")
-  writeFileSync(join(dist, "sw.js"), "// worker")
-  writeFileSync(join(dist, "assets", "main-abc123.js"), "// main")
-  writeFileSync(join(folder, "secret.txt"), "outside")
-})
-
-afterAll(() => rmSync(folder, { recursive: true, force: true }))
-
-const get = (path: string, method = "GET") => setup({ env: { STATIC_DIR: dist } }).app.request(path, { method })
-
-describe("the built app", () => {
-  it("serves the app and its page addresses", async () => {
-    for (const path of ["/", "/index.html", "/invoices", "/invoices/3f2a-9/edit", "/assets"]) {
-      const response = await get(path)
+describe("a request that matched no file", () => {
+  it("gets the app at a page's address", async () => {
+    const files = assets()
+    const { app } = setup({ assets: files })
+    for (const path of ["/", "/invoices", "/invoices/3f2a-9/edit", "/assets"]) {
+      const response = await app.request(path)
       expect(response.status).toBe(200)
       expect(await response.text()).toBe("<!doctype html>the app")
       expect(response.headers.get("cache-control")).toBe("no-cache")
       expect(response.headers.get("content-type")).toContain("text/html")
     }
+    expect(new Set(files.asked)).toEqual(new Set(["/index.html"]))
+    const head = await app.request("/invoices", { method: "HEAD" })
+    expect([head.status, await head.text()]).toEqual([200, ""])
+    const same = await app.request("/invoices", { headers: { "if-none-match": '"v1"' } })
+    expect(same.status).toBe(304)
   })
 
-  it("caches the hashed files for a year and nothing else", async () => {
-    const asset = await get("/assets/main-abc123.js")
-    expect(await asset.text()).toBe("// main")
-    expect(asset.headers.get("cache-control")).toBe("public, max-age=31536000, immutable")
-    const worker = await get("/sw.js")
-    expect(worker.headers.get("cache-control")).toBe("no-cache")
-  })
-
-  it("doesn't answer a missing file with a page", async () => {
-    for (const path of ["/assets/gone-abc.js", "/favicon.ico", "/.env"]) {
-      const response = await get(path)
+  it("gets a 404 for a missing file, never the app", async () => {
+    const files = assets()
+    const { app } = setup({ assets: files })
+    for (const path of ["/assets/gone-abc.js", "/favicon.ico", "/.env", "/index.html"]) {
+      const response = await app.request(path)
       expect(response.status).toBe(404)
       expect(response.headers.get("cache-control")).toBe("no-cache")
     }
-    expect((await get("/", "POST")).status).toBe(404)
+    expect((await app.request("/", { method: "POST" })).status).toBe(404)
+    expect(files.asked).toEqual([])
   })
 
-  it("never reaches outside its folder", async () => {
-    for (const path of [
-      "/../secret.txt",
-      "/%2e%2e/secret.txt",
-      "/..%2fsecret.txt",
-      "/%2e%2e%2fsecret.txt",
-      "/assets/..%2f..%2fsecret.txt",
-      "/..%5csecret.txt",
-      "/%252e%252e%252fsecret.txt",
-      "//secret.txt",
-      "/assets//../../secret.txt",
-    ]) {
-      const response = await get(path)
-      expect(await response.text()).not.toContain("outside")
-    }
+  it("never gets a file under /api", async () => {
+    const files = assets()
+    const response = await setup({ assets: files }).app.request("/api/nope")
+    expect(await response.json()).toMatchObject({ error: "not_found" })
+    expect(files.asked).toEqual([])
   })
 
-  it("says to build when there's no dist", async () => {
-    const { app } = setup({ env: { STATIC_DIR: join(folder, "missing") } })
-    for (const path of ["/", "/invoices"]) {
-      const response = await app.request(path)
-      expect(response.status).toBe(503)
-      expect(await response.text()).toContain("npm run build")
+  it("says to build when there's no built app", async () => {
+    for (const files of [assets(false), undefined]) {
+      const { app } = setup({ assets: files })
+      for (const path of ["/", "/invoices"]) {
+        const response = await app.request(path)
+        expect(response.status).toBe(503)
+        expect(await response.text()).toContain("npm run build")
+      }
+      expect((await app.request("/api/health")).status).toBe(200)
     }
-    expect((await app.request("/api/health")).status).toBe(200)
   })
 })

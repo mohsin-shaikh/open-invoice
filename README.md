@@ -33,6 +33,8 @@ npm install
 npm run dev
 ```
 
+This starts the app and, on your computer, the Worker and its database. No Cloudflare account is needed.
+
 Open http://localhost:5173. To look around with data already in it, choose **Open database…** and pick `sample/books.db`. The app saves changes to the file you open, so use a copy if you want to keep the sample as it is.
 
 Everything except the assistant works without any setup.
@@ -49,13 +51,13 @@ Type a command such as "add a client called Acme, info@acme.com". A hosted model
 - **It's off until you turn it on.** You need an access code from whoever runs the server.
 - **It sends little.** The server and model provider get your command as typed, the kind of page that's open and today's date. A command can include a client's name, email or an amount. Your books, the page's contents and the chat history are not sent.
 
-To set it up, copy the example settings:
+To set it up on your computer, copy the example settings:
 
 ```sh
-cp server/.env.example server/.env
+cp .dev.vars.example .dev.vars
 ```
 
-Then fill in three values in `server/.env` and restart:
+Then fill in three values in `.dev.vars` and restart:
 
 | Name | Value |
 | --- | --- |
@@ -63,22 +65,32 @@ Then fill in three values in `server/.env` and restart:
 | `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` or `GEMINI_API_KEY` | The key for that provider |
 | `ACCESS_CODES` | One or more codes you make up, 20 characters or longer, separated by commas |
 
-`server/.env.example` also lists the limits on commands and tokens. Set a spending limit with your provider too.
+[server/README.md](server/README.md) lists the limits on commands and tokens. Set a spending limit with your provider too.
+
+If you have a `server/.env` from an earlier version, move it to `.dev.vars` at the root. `PORT` and `STATIC_DIR` are no longer read.
 
 ### Other AI agents
 
 In development, the page also offers its tools through [WebMCP](https://github.com/webmachinelearning/webmcp), so an outside agent such as Claude Code can work in the open page. It goes through the same approval step. [How it all fits together](docs/architecture.md) explains the relay it uses.
 
-## Run it with Docker
+## Put it online
 
-One container serves the app and the assistant's server. Create `server/.env` as above first; the assistant stays off if you leave its values empty.
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/mohsin-shaikh/open-invoice)
+
+One click copies this repo to your GitHub or GitLab account, asks for the assistant's settings, creates a [D1](https://developers.cloudflare.com/d1/) database, then builds and deploys the app and its server as one [Cloudflare Worker](https://developers.cloudflare.com/workers/) at an HTTPS address. Later pushes to your copy are built and deployed too.
+
+The app and the assistant fit in Cloudflare's [free plan](https://developers.cloudflare.com/workers/platform/pricing/), within its daily limits: requests for the app's files are free, and the assistant's requests and database use are counted. The [$5 a month plan](https://developers.cloudflare.com/workers/platform/pricing/#workers) raises those limits. The model provider bills you separately.
+
+To deploy from your own computer instead, log in once, then create the database with a first deploy and apply its tables:
 
 ```sh
-docker build -t open-invoice .
-docker run --env-file server/.env -p 8787:8787 open-invoice
+npx wrangler login
+npm run build
+npx wrangler deploy
+npm run deploy
 ```
 
-Then open http://localhost:8787.
+After that, `npm run build && npm run deploy` is enough. Add the settings as secrets, for example `npx wrangler secret put ACCESS_CODES`.
 
 ## Development
 
@@ -89,7 +101,7 @@ npm run build    # type-check, then build to client/dist
 ```
 
 - `client/`: the React app and its SQLite database, which runs in the browser with sql.js
-- `server/`: a Hono server for the assistant, which also serves the built app
+- `server/`: the Cloudflare Worker (Hono) that runs the assistant; `wrangler.jsonc` serves the built app with it
 - `packages/shared/`: money and document math, and the assistant's tools
 - `eval/`: measures how many commands a model gets right ([how it works](eval/README.md))
 

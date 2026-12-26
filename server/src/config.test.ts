@@ -1,4 +1,3 @@
-import { resolve } from "node:path"
 import { describe, expect, it } from "vitest"
 import { readConfig } from "./config.ts"
 
@@ -7,13 +6,11 @@ const code = "c".repeat(20)
 describe("config", () => {
   it("has defaults, with the assistant off", () => {
     expect(readConfig({})).toEqual({
-      port: 8787,
       assistant: null,
       accessCodes: [],
       dailyTokens: 2_000_000,
       codePerMinute: 20,
       codePerDay: 300,
-      staticDir: resolve(import.meta.dirname, "../../client/dist"),
     })
   })
 
@@ -34,9 +31,9 @@ describe("config", () => {
     expect(set.assistant?.model).toBe("another")
   })
 
-  it("reads the codes, the port and the budget", () => {
-    const config = readConfig({ ACCESS_CODES: ` ${code} , ,${code}2`, PORT: "9000", DAILY_TOKENS: "5" })
-    expect(config).toMatchObject({ accessCodes: [code, `${code}2`], port: 9000, dailyTokens: 5 })
+  it("reads the codes and the budget", () => {
+    const config = readConfig({ ACCESS_CODES: ` ${code} , ,${code}2`, DAILY_TOKENS: "5" })
+    expect(config).toMatchObject({ accessCodes: [code, `${code}2`], dailyTokens: 5 })
   })
 
   it("reads the limits for one code", () => {
@@ -60,8 +57,7 @@ describe("config", () => {
   it("refuses values it can't use", () => {
     expect(() => readConfig({ ASSISTANT_PROVIDER: "other" })).toThrow("ASSISTANT_PROVIDER")
     expect(() => readConfig({ ASSISTANT_PROVIDER: "toString" })).toThrow("ASSISTANT_PROVIDER")
-    expect(() => readConfig({ PORT: "eighty" })).toThrow("PORT")
-    expect(() => readConfig({ PORT: "70000" })).toThrow("PORT")
+    expect(() => readConfig({ DAILY_TOKENS: "eighty" })).toThrow("DAILY_TOKENS")
     expect(() => readConfig({ DAILY_TOKENS: "-1" })).toThrow("DAILY_TOKENS")
   })
 })

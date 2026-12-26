@@ -11,16 +11,17 @@
   "scripts": {
     "dev": "concurrently --kill-others --names client,server --prefix-colors cyan,magenta \"npm:dev:client\" \"npm:dev:server\"",
     "dev:client": "vite client",
-    "dev:server": "node --env-file-if-exists=server/.env --watch server/src/index.ts",
-    "server": "node --env-file-if-exists=server/.env server/src/index.ts",
+    "dev:server": "node -e \"require('node:fs').mkdirSync('client/dist', { recursive: true })\" && wrangler d1 migrations apply DB --local -y && wrangler dev --port 8787",
     "build": "tsc -b && vite build client",
+    "deploy": "wrangler d1 migrations apply DB --remote -y && wrangler deploy",
     "lint": "oxlint",
     "preview": "vite preview client",
     "test": "vitest run",
-    "eval": "node --env-file-if-exists=server/.env eval/run-model.ts",
+    "eval": "node --env-file-if-exists=.dev.vars eval/run-model.ts",
     "eval:e2e": "vitest run eval/e2e.test.tsx"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261223.1",
     "@open-invoice/shared": "*",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
@@ -28,11 +29,35 @@
     "@types/node": "^26.6.12",
     "concurrently": "^10.1.0",
     "jsdom": "^31.3.0",
+    "miniflare": "^5.20261217.1",
     "oxlint": "^1.97.0",
     "sql.js": "^1.17.0",
     "typescript": "~7.0.2",
     "vite": "^8.4.3",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "wrangler": "^4.177.0"
   },
-  "license": "AGPL-3.0-only"
+  "license": "AGPL-3.0-only",
+  "cloudflare": {
+    "bindings": {
+      "ASSISTANT_PROVIDER": {
+        "description": "The assistant's model provider: `openai`, `anthropic` or `google`. Leave empty to keep the assistant off."
+      },
+      "OPENAI_API_KEY": {
+        "description": "Needed when the provider is `openai`. [Get a key](https://platform.openai.com/api-keys)."
+      },
+      "ANTHROPIC_API_KEY": {
+        "description": "Needed when the provider is `anthropic`. [Get a key](https://console.anthropic.com/settings/keys)."
+      },
+      "GEMINI_API_KEY": {
+        "description": "Needed when the provider is `google`. [Get a key](https://aistudio.google.com/apikey); use a paid project."
+      },
+      "ACCESS_CODES": {
+        "description": "Codes you make up for the people who may use the assistant, 20 characters or longer, separated by commas. `openssl rand -hex 16` makes one."
+      },
+      "DB": {
+        "description": "Holds the assistant's counts and, later, sent invoices."
+      }
+    }
+  }
 }

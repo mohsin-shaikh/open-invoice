@@ -1,0 +1,23 @@
+// The whole app as one Worker: the built files, the /api routes and the database.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "open-invoice",
+  "main": "server/src/worker.ts",
+  // Also turns on the request's abort signal, which cancels a model call nobody is waiting for.
+  "compatibility_date": "2026-12-17",
+  // For node:crypto.
+  "compatibility_flags": ["nodejs_compat"],
+  // Files are answered before the Worker runs, and none redirects. The Worker decides what a miss gets.
+  "assets": {
+    "directory": "client/dist",
+    "binding": "ASSETS",
+    "html_handling": "none",
+    "not_found_handling": "none"
+  },
+  // No database_id: the deploy button and `wrangler deploy` each create the database and fill it in.
+  "d1_databases": [{ "binding": "DB", "database_name": "open-invoice", "migrations_dir": "server/migrations" }],
+  "observability": { "enabled": true },
+  // Nothing about the project or its packages goes to Cloudflare from the command line.
+  "send_metrics": false,
+  "dependencies_instrumentation": { "enabled": false }
+}
