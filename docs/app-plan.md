@@ -79,7 +79,7 @@ invoice sent and paid online is likely worth more than any later module. Cloud B
 ```
 
 **Cloud A shares single documents, not the database.** The person presses Send, and only that issued document
-goes up. An issued document never changes, so there's nothing to merge. Payments and views wait in an inbox
+goes up. An issued document never changes, so there's nothing to merge; only what's still due on it is told again. Payments and views wait in an inbox
 that the app reads when it's next open, each applied once however often it arrives.
 
 **Cloud B syncs everything** between devices and teammates. It's far harder, so it's separate:
@@ -105,8 +105,8 @@ that the app reads when it's next open, each applied once however often it arriv
 
 **Shape of the server:** TypeScript with Hono on Node, sharing the document types and money math with the app
 through one package. Phase 9 starts it with no database, for the assistant only. Cloud A adds accounts and
-PostgreSQL, which suits the schema you first sent, `organization_id` on every table included.
-Pick the email and payment providers when Cloud A starts, from current prices and terms.
+storage on Cloudflare: Workers and D1. See [phase-12.md](phase-12.md).
+
 
 ## Modules
 
@@ -314,6 +314,7 @@ A sidebar replaces the top bar and shows only the modules that are on. On a phon
 - Account, then Send: an email with the PDF and a link to the invoice.
 - Card and ACH payment on that page, recorded in the app with the provider's fee.
 - Viewed, paid and failed shown in history. Scheduled reminders.
+- The plan: [cloud-a.md](cloud-a.md). Its first step: [phase-12.md](phase-12.md).
 - **Done when:** a payment event delivered twice is recorded once, and the app works as before with the
   cloud unreachable.
 
