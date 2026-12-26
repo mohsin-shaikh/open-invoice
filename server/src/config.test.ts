@@ -6,6 +6,7 @@ const code = "c".repeat(20)
 describe("config", () => {
   it("has defaults, with the assistant off", () => {
     expect(readConfig({})).toEqual({
+      cloud: null,
       assistant: null,
       accessCodes: [],
       dailyTokens: 2_000_000,

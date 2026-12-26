@@ -16,6 +16,8 @@
   },
   // No database_id: the deploy button and `wrangler deploy` each create the database and fill it in.
   "d1_databases": [{ "binding": "DB", "database_name": "open-invoice", "migrations_dir": "server/migrations" }],
+  // Sends the sign-in codes. Unused while the cloud is off.
+  "send_email": [{ "name": "EMAIL" }],
   "observability": { "enabled": true },
   // Nothing about the project or its packages goes to Cloudflare from the command line.
   "send_metrics": false,

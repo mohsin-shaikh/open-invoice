@@ -10,3 +10,8 @@ ANTHROPIC_API_KEY=
 GEMINI_API_KEY=
 # Access codes you make up, 20 characters or longer, separated by commas.
 ACCESS_CODES=
+
+# Accounts, off unless all three are set. See server/README.md.
+# AUTH_SECRET=
+# INVITED_EMAILS=
+# EMAIL_FROM=

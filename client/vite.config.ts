@@ -32,6 +32,8 @@ export default defineConfig({
   server: {
     port: 5173,
     strictPort: true,
-    proxy: { "/api": "http://localhost:8787" },
+    // Not the string form, which changes Host: the Worker refuses a change whose Origin isn't its own address,
+    // and a browser here sends this server's.
+    proxy: { "/api": { target: "http://localhost:8787" } },
   },
 })

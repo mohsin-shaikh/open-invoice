@@ -1,9 +1,9 @@
 # Open Invoice server
 
-The server runs the online assistant. It's a Cloudflare Worker, deployed with the built app's files, so the app and
+The server runs the online assistant and, when you turn them on, [accounts](#accounts). It's a Cloudflare Worker, deployed with the built app's files, so the app and
 the assistant share one address. `wrangler.jsonc` at the root of the repo describes both.
 
-It takes one command and returns the tool calls a small hosted model picked. It doesn't receive or keep the books.
+The assistant takes one command and returns the tool calls a small hosted model picked. It doesn't receive or keep the books.
 Each request carries the command as typed, the page's address (such as `/invoices/:id`), today's date and the
 tool list's version. It keeps no commands, arguments or replies, and it logs none of them. Each log line has the time,
 status, model, token counts, duration, the provider's HTTP status when a call fails, and the first 8 characters of a
@@ -27,14 +27,51 @@ To run it on your computer, copy `.dev.vars.example` to `.dev.vars`, both at the
 | `CODE_PER_MINUTE` | `20` | Commands each access code may send in one clock minute |
 | `CODE_PER_DAY` | `300` | Commands each access code may send in one UTC day |
 | `DAILY_TOKENS` | `2000000` | Tokens the whole server may use in one UTC day |
+| `AUTH_SECRET` | none | For accounts: 32 characters or more. `openssl rand -hex 32` makes one |
+| `INVITED_EMAILS` | none | For accounts: the addresses that may sign in, comma separated |
+| `EMAIL_FROM` | none | For accounts: the address the codes come from, alone, such as `signin@example.com` |
 
 The assistant is on only when a provider is named and its key is set. With no access codes, the server refuses every
-command. If a setting can't be read, every `/api` request answers 500, the log says which setting, and the app's
+command. If an assistant setting can't be read, every `/api` request answers 500, the log says which setting, and the app's
 pages still load.
+
+## Accounts
+
+A person signs in with a six-digit code sent to their email. There are no passwords. Accounts are off unless
+`AUTH_SECRET`, `INVITED_EMAILS` and `EMAIL_FROM` are all set, and there's no screen for them yet. With some set
+but not all, or a bad one, the routes below answer 500 and the log names the setting; the rest works.
+
+| Route | Body | Answers |
+| --- | --- | --- |
+| `GET /api/v1/cloud/status` | | `{ "on": true, "email": null }`, with the address when signed in |
+| `POST /api/v1/cloud/code` | `{ "email" }` | `{ "ok": true }`, invited or not |
+| `POST /api/v1/cloud/sign-in` | `{ "email", "code" }` | `{ "email" }` and the session cookie |
+| `POST /api/v1/cloud/sign-out` | | `{ "ok": true }` |
+| `DELETE /api/v1/cloud/account` | | `{ "ok": true }`, after deleting the account and all it sent |
+
+- A code lasts 10 minutes and allows 3 tries. A new one replaces it.
+- In one clock hour, an email address can be sent 5 codes and tried 10 times, and a network address 20 and 50.
+- A session lasts 30 days. Taking an address out of `INVITED_EMAILS` ends its access at its next request.
+- A request that changes something must have an `Origin` header equal to the address it's sent to.
+- The database keeps each signed-in person's address. Codes, and the addresses in codes and counts, are hashed.
+- Changing `AUTH_SECRET` signs everyone out.
+
+### Email
+
+Codes are sent with [Cloudflare Email Service](https://developers.cloudflare.com/email-service/), through the
+`EMAIL` binding in `wrangler.jsonc`. The domain of `EMAIL_FROM` has to be set up in Email Service in your
+Cloudflare account. On the free plan, email only goes to addresses verified in that account.
+
+On your computer nothing is sent. Add the three settings to `.dev.vars`, ask for a code, and `npm run dev` prints
+the path of a text file holding the email, with the code in it:
+
+```sh
+curl -H 'Origin: http://localhost:8787' -d '{"email":"you@example.com"}' http://localhost:8787/api/v1/cloud/code
+```
 
 ## The database
 
-The counts are kept in the D1 database bound as `DB`. Its tables come from the SQL files in `server/migrations`,
+The counts and accounts are kept in the D1 database bound as `DB`. Its tables come from the SQL files in `server/migrations`,
 which `npm run dev` applies on your computer and `npm run deploy` applies on Cloudflare. A migration that has been
 released never changes: add the next one. The tests run them against the same database engine, on your computer.
 

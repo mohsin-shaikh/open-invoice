@@ -93,3 +93,45 @@ Migrations are SQL files in `server/migrations`, applied by Wrangler. A released
   time, so an app that asks for what follows its last event misses none.
 - Money is a whole number, refused beyond JavaScript's safe range.
 - Errors and logs never hold an invoice's contents.
+
+## 3. Accounts
+
+Sign-in with [Better Auth](https://better-auth.com/docs/guides/cloudflare) on D1: a code by email, no passwords. A
+passkey comes with A2, where connecting payments needs one. The screens come in step 7; this step has only routes.
+
+- **Off by default.** The cloud is on when all three settings are there: `AUTH_SECRET` (32 characters or more),
+  `INVITED_EMAILS` and `EMAIL_FROM`. With none, everything works as today and the routes say `cloud_off`. With some
+  but not all, or a bad one, only the cloud's routes fail, and the log names the setting, never its value.
+- **By invite.** Only an address in `INVITED_EMAILS` gets a code. Everyone gets the same answer in the same time, so
+  nobody can find out who's invited. Taking an address off the list ends its access at its next request.
+- **The code** has 6 digits, works once, lasts 10 minutes and allows 3 tries. It's stored hashed. A new one replaces
+  the old one.
+- **Limits**, in D1 and atomic, as the assistant's are: codes sent and codes tried, for each address and for each
+  network address (`CF-Connecting-IP` only). An uninvited address counts the same as an invited one. Addresses are
+  stored hashed in the counts.
+- **The session** is an `HttpOnly`, `Secure`, `SameSite=Lax` cookie for 30 days. Nothing about it goes in the books.
+- **Only the routes in the table exist.** Better Auth has many more; each of those answers 404.
+- A request that changes something must come from the app's own origin.
+- **One business for each account**, made at the first sign-in, even when two arrive together. A stopped business can
+  still sign in, read its events and leave.
+- **Leaving** deletes the account, its sessions, its business, invoices, logos, links and events, in one batch.
+- **Email** goes through `Mailer` in `server/src/email`, with one adapter for Cloudflare's `EMAIL` binding. Step 6 uses
+  the same one. A failed send is logged as a code, with no address in it.
+
+| Route | Does |
+| --- | --- |
+| `GET /api/v1/cloud/status` | Whether the cloud is on, and who's signed in |
+| `POST /api/v1/cloud/code` | Sends a code to an address |
+| `POST /api/v1/cloud/sign-in` | Address and code in, session out |
+| `POST /api/v1/cloud/sign-out` | Ends this session |
+| `DELETE /api/v1/cloud/account` | Leaves |
+
+`requireBusiness` is the middleware step 4's routes use: it gives the signed-in business's ID, or 401.
+
+Known limits, to settle before anyone outside is invited:
+
+- Someone who knows an invited address can use up its codes and tries for the hour, which keeps its owner from signing
+  in. Sessions already open aren't affected.
+- An address taken off `INVITED_EMAILS` can't sign in to leave, so its data stays until the server's owner deletes it.
+- Measured locally, the first code or sign-in after a cold start takes about 27 to 44 ms of CPU, and later ones 4 to
+  9 ms. Cloudflare's free plan allows 10 ms for a request, so accounts may need the paid plan. A real deploy will tell.

@@ -4,6 +4,7 @@ import { TOOLS_VERSION } from "@open-invoice/shared"
 import { Hono } from "hono"
 import { createAccess } from "./access.ts"
 import { callsHandler, type Log } from "./calls.ts"
+import { createCloud, type CloudServices } from "./cloud/routes.ts"
 import { PROVIDERS, type Config } from "./config.ts"
 import type { Limits } from "./limits.ts"
 import type { Provider } from "./providers/types.ts"
@@ -15,6 +16,8 @@ export type AppOptions = {
   limits: Limits
   // The built app's files. Without them, as in the eval, a page's address says the app isn't built.
   assets?: Assets
+  // Where accounts are kept and email is sent. Without them the cloud can't be on.
+  cloud?: CloudServices
   now: () => number
   log: Log
 }
@@ -52,7 +55,7 @@ export function createBrokenApp({ reason, assets, now, log }: { reason: string; 
   return app
 }
 
-export function createApp({ config, provider, limits, assets, now, log }: AppOptions) {
+export function createApp({ config, provider, limits, assets, cloud, now, log }: AppOptions) {
   const checkAccess = createAccess(config.accessCodes)
   const assistant = config.accessCodes.length && provider ? config.assistant : null
 
@@ -79,6 +82,7 @@ export function createApp({ config, provider, limits, assets, now, log }: AppOpt
         log,
       }),
     )
+    createCloud({ config: config.cloud, services: cloud, now, log }).routes(api)
     api.all("*", (c) => c.json({ error: "not_found", message: "There's nothing at this address." }, 404))
   })
 
