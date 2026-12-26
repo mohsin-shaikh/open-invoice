@@ -1,6 +1,7 @@
 export * from "./assistant/calls.ts"
 export * from "./assistant/onlineTools.ts"
 export * from "./assistant/tools.ts"
+export * from "./cloud/sentInvoice.ts"
 export { allocate } from "./allocate.ts"
 export * from "./countries/index.ts"
 export * from "./currency.ts"
