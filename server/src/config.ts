@@ -1,6 +1,5 @@
-// The environment, read and checked once.
+// The settings, read and checked once: the Worker's env, or a plain object.
 
-import { resolve } from "node:path"
 import { PER_DAY, PER_MINUTE } from "./limits.ts"
 
 export const PROVIDERS = {
@@ -29,14 +28,12 @@ export type ProviderName = keyof typeof PROVIDERS
 export const CODE_MIN = 20
 
 export type Config = {
-  port: number
   // null when no provider is chosen or its key is missing.
   assistant: { provider: ProviderName; model: string; apiKey: string } | null
   accessCodes: string[]
   dailyTokens: number
   codePerMinute: number
   codePerDay: number
-  staticDir: string
 }
 
 const isProvider = (name: string): name is ProviderName => Object.hasOwn(PROVIDERS, name)
@@ -66,13 +63,11 @@ export function readConfig(env: Record<string, string | undefined>): Config {
     throw new Error(`Access code ${short + 1} in ACCESS_CODES is too short. Each needs at least ${CODE_MIN} characters.`)
 
   return {
-    port: wholeNumber("PORT", get("PORT"), 8787, 65535),
     assistant:
       provider && apiKey ? { provider, apiKey, model: get("ASSISTANT_MODEL") ?? PROVIDERS[provider].model } : null,
     accessCodes,
     dailyTokens: wholeNumber("DAILY_TOKENS", get("DAILY_TOKENS"), 2_000_000, Number.MAX_SAFE_INTEGER),
     codePerMinute: wholeNumber("CODE_PER_MINUTE", get("CODE_PER_MINUTE"), PER_MINUTE, Number.MAX_SAFE_INTEGER),
     codePerDay: wholeNumber("CODE_PER_DAY", get("CODE_PER_DAY"), PER_DAY, Number.MAX_SAFE_INTEGER),
-    staticDir: resolve(get("STATIC_DIR") ?? resolve(import.meta.dirname, "../../client/dist")),
   }
 }

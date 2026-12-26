@@ -5,6 +5,7 @@ import { randomBytes } from "node:crypto"
 import type { CallsReply } from "@open-invoice/shared"
 import { createApp } from "../server/src/app.ts"
 import { PROVIDERS, readConfig, type ProviderName } from "../server/src/config.ts"
+import { NO_LIMITS } from "../server/src/limits.ts"
 import { createProvider } from "../server/src/providers/index.ts"
 import type { Provider } from "../server/src/providers/types.ts"
 import { planWithHosted, type AskHosted } from "../client/src/assistant/hosted.ts"
@@ -17,8 +18,6 @@ const PRICES: Record<string, { input: number; output: number }> = {
   "claude-haiku-5-5": { input: 0.1, output: 0.5 },
   "gemini-3.5-flash-lite": { input: 0.3, output: 2.5 },
 }
-
-const NO_LIMIT = "1000000000"
 
 class Failure extends Error {}
 
@@ -54,24 +53,22 @@ export function createHostedEval({
   const real = (fake ? "openai" : provider) as ProviderName
   const { keyVariable, display } = PROVIDERS[real]
   const key = fake ? "fake" : env[keyVariable]?.trim()
-  if (!key) stop(`Set ${keyVariable} in server/.env to run the eval with ${display}.`)
+  if (!key) stop(`Set ${keyVariable} in .dev.vars to run the eval with ${display}.`)
 
   const code = randomBytes(24).toString("hex")
-  // Built here rather than passed on, so settings in server/.env can't change what's measured.
+  // Built here rather than passed on, so settings in .dev.vars can't change what's measured.
   const config = readConfig({
     ASSISTANT_PROVIDER: real,
     ASSISTANT_MODEL: fake ? "fake" : modelId,
     [keyVariable]: key,
     ACCESS_CODES: code,
-    CODE_PER_MINUTE: NO_LIMIT,
-    CODE_PER_DAY: NO_LIMIT,
-    DAILY_TOKENS: NO_LIMIT,
   })
   const assistant = config.assistant!
   let entries: Entry[] = []
   const app = createApp({
     config,
     provider: fake ? fakeProvider(cases) : createProvider(real, assistant),
+    limits: NO_LIMITS,
     now: Date.now,
     log: (entry) => entries.push(entry),
   })

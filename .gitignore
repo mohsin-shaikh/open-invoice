@@ -31,3 +31,9 @@ eval/results
 .env
 .env.*
 !.env.example
+
+# Wrangler's local settings and data
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+.wrangler

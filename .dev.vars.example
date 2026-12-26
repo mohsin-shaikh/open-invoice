@@ -1,0 +1,12 @@
+# The assistant's settings. To run locally, copy this file to .dev.vars, which git ignores, and fill it in.
+# Left empty, the assistant is off and the rest of the app works.
+# The other settings are listed in server/README.md.
+
+# openai, anthropic or google
+ASSISTANT_PROVIDER=
+# Only the key for the provider above is needed.
+OPENAI_API_KEY=
+ANTHROPIC_API_KEY=
+GEMINI_API_KEY=
+# Access codes you make up, 20 characters or longer, separated by commas.
+ACCESS_CODES=

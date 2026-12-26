@@ -111,13 +111,13 @@ export function callsHandler({ provider, model, checkAccess, limits, now, log }:
         throw new Refusal(400, "invalid_request", read.problem)
       }
 
-      const wait = limits.wait(code)
-      if (wait) throw new Refusal(429, "rate_limited", "Too many commands with this access code.", wait)
-      if (!limits.budgetLeft()) throw new Refusal(503, "budget_used", "The server has used today's budget.")
-      limits.count(code)
+      const taken = await limits.take(code)
+      if (taken.refused === "rate")
+        throw new Refusal(429, "rate_limited", "Too many commands with this access code.", taken.wait)
+      if (taken.refused === "budget") throw new Refusal(503, "budget_used", "The server has used today's budget.")
 
       answer = await ask(provider, read.request, c.req.raw.signal)
-      limits.spend(answer.inputTokens + answer.outputTokens)
+      await limits.spend(answer.inputTokens + answer.outputTokens)
       const { calls, dropped } = checkCalls(answer.calls, ONLINE_TOOLS)
       if (!calls.length && dropped)
         throw new Refusal(502, "unusable_answer", "The model's answer couldn't be used.")

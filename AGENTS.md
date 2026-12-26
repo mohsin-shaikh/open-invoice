@@ -18,6 +18,6 @@ To build a new component, also search `node_modules/@ui-sdk/react/docs/core.md` 
 - `client/src/theme`, `client/src/shared`, `client/src/styles`: the color scheme, icons, and global CSS.
 - `client/src/test`: Vitest setup, the in-memory file that stands in for File System Access, and render helpers.
 - `packages/shared`: money and document math, and the assistant's tools, used by the app and the server.
-- `server`: the assistant's server, which also serves the built app.
+- `server`: the Cloudflare Worker that runs the assistant, deployed with the built app (`wrangler.jsonc`). Its D1 migrations are in `server/migrations`.
 
 Tests sit next to what they test. Pages read with `useQuery` and write with `useStore().write`, both from `client/src/db/hooks.ts`, calling functions in `client/src/db/repos`. Pages don't write SQL or open the database themselves.

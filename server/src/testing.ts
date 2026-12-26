@@ -1,9 +1,13 @@
-// A server with a fake provider and a fake clock, for the tests.
+// A server with a fake provider and a fake clock, for the tests. Its limits are kept only when it's
+// given a database.
 
+import type { D1Database } from "@cloudflare/workers-types"
 import { TOOLS_VERSION } from "@open-invoice/shared"
 import { createApp } from "./app.ts"
 import { readConfig } from "./config.ts"
+import { createLimits, NO_LIMITS } from "./limits.ts"
 import type { Provider, ProviderAnswer, ProviderRequest } from "./providers/types.ts"
+import type { Assets } from "./static.ts"
 
 export const CODE = "test-code-aaaaaaaaaaaaaaaa"
 export const OTHER_CODE = "test-code-bbbbbbbbbbbbbbbb"
@@ -21,9 +25,13 @@ export const call = {
 export function setup({
   env = {},
   answer = async () => ({ calls: [call], inputTokens: 1000, outputTokens: 50 }),
+  db,
+  assets,
 }: {
   env?: Record<string, string>
   answer?: (request: ProviderRequest) => Promise<ProviderAnswer>
+  db?: D1Database
+  assets?: Assets
 } = {}) {
   const clock = { time: START }
   const asked: ProviderRequest[] = []
@@ -38,10 +46,22 @@ export function setup({
     asked.push(request)
     return answer(request)
   }
+  const now = () => clock.time
+  const limits = db
+    ? createLimits({
+        db,
+        dailyTokens: config.dailyTokens,
+        perMinute: config.codePerMinute,
+        perDay: config.codePerDay,
+        now,
+      })
+    : NO_LIMITS
   const app = createApp({
     config,
     provider: config.assistant ? provider : null,
-    now: () => clock.time,
+    limits,
+    assets,
+    now,
     log: (entry) => lines.push(entry),
   })
   const send = (body: unknown = request, code: string | null = CODE, init: RequestInit = {}) =>
