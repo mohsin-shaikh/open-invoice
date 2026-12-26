@@ -9,7 +9,45 @@ export type Migration = { to: number; up(db: Database): void }
 
 // Steps are frozen history: each writes its own literal SQL and never imports the current table
 // definitions, which go on changing after it.
-export const migrations: readonly Migration[] = []
+export const migrations: readonly Migration[] = [
+  // Cloud A: what was sent, and the server's events. Version 7's inbox was never written to.
+  {
+    to: 8,
+    up: (db) =>
+      db.exec(`
+        DROP TABLE inbox;
+        CREATE TABLE inbox (
+          business_id TEXT NOT NULL,
+          number INTEGER NOT NULL CHECK (number >= 1),
+          type TEXT NOT NULL,
+          document_id TEXT NOT NULL,
+          data TEXT NOT NULL CHECK (json_valid(data)),
+          created_at TEXT NOT NULL,
+          received_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+          applied_at TEXT,
+          PRIMARY KEY (business_id, number)
+        ) STRICT, WITHOUT ROWID;
+        CREATE TABLE cloud_documents (
+          id TEXT NOT NULL PRIMARY KEY,
+          organization_id TEXT NOT NULL REFERENCES organizations (id),
+          business_id TEXT NOT NULL,
+          document_id TEXT NOT NULL REFERENCES documents (id),
+          client_email TEXT NOT NULL,
+          payment_link TEXT,
+          url TEXT,
+          sent_at TEXT NOT NULL,
+          told_settled INTEGER CHECK (told_settled >= 0),
+          told_void INTEGER NOT NULL DEFAULT 0 CHECK (told_void IN (0, 1)),
+          gone_at TEXT,
+          revision INTEGER NOT NULL DEFAULT 1 CHECK (revision >= 1),
+          created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+          updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+          updated_by TEXT NOT NULL DEFAULT 'local',
+          UNIQUE (organization_id, business_id, document_id)
+        ) STRICT, WITHOUT ROWID;
+      `),
+  },
+]
 
 // Made again from current code after the steps, so no trigger stands in a step's way.
 function dropIndexesTriggersAndViews(db: Database) {

@@ -307,6 +307,11 @@ describe("history", () => {
       ["schedules", { id: "schedule", party_id: "party", frequency: "monthly", start_date: at }, { name: "n" }],
       ["schedule_lines", { id: "sline", schedule_id: "schedule" }, { name: "n" }],
       ["events", { id: "event", party_id: "party", type: "t" }, {}],
+      [
+        "cloud_documents",
+        { id: "sent", business_id: "b", document_id: "doc", client_email: "a@b.test", sent_at: at },
+        { told_settled: 5 },
+      ],
     ]
   }
   const appendOnly = ["payments", "payment_allocations", "stock_movements", "events", "images"]

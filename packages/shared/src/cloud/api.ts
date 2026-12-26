@@ -2,6 +2,15 @@
 
 import type { SentInvoice } from "./sentInvoice.ts"
 
+/** `GET /status` */
+export type CloudStatusAnswer = {
+  on: boolean
+  /** Who's signed in, or null. */
+  email: string | null
+  /** The signed-in account's business, or null when signed out. */
+  business_id: string | null
+}
+
 /** `PUT /invoices/:id` */
 export type SendAnswer = {
   /** The link for the client. */

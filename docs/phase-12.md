@@ -213,3 +213,63 @@ Known limits:
 - Cloudflare answers built files before the Worker runs, so `/index.html` and the app's scripts can still be opened on
   the `INVOICE_ORIGIN` address. They'd have none of anyone's books there.
 - `INVOICE_ORIGIN` must not be the app's own address: the app would stop loading there.
+
+## 7. In the app
+
+Built before step 6, so nothing is emailed yet: Send uploads the invoice and gives a link, and the person sends that
+themselves. The app never says an email went out.
+
+### The books, version 8
+
+The first real migration.
+
+| Table | Holds |
+| --- | --- |
+| `cloud_documents` | An invoice sent from these books: the cloud business it's with, the client's email, the payment link, its link or null once closed, when it was sent, and what the server was last told: settled, and void |
+| `inbox` | Every event the server gave, by business and number, and when it was applied. Null when these books don't have the invoice |
+
+- The position to ask from is the highest number in `inbox` for that business, so a restored backup asks for what it's
+  missing. An event is saved and applied in one write, and twice is once.
+- The setting `cloud` holds the business these books are with and the usual payment link. The session stays in the
+  browser's cookie and never goes in the books.
+- `payments.external_id` waits for A2, which is what needs it.
+
+### Settings → Cloud
+
+- Says first what is sent, to whom and when, as the assistant's page does. When the server has no cloud it says so.
+- Sign in with an address and a code. Signing in puts these books with that account. If they were with another one,
+  the app asks before it changes, and what was sent there counts as not sent.
+- The usual payment link, checked with `readPaymentLink`.
+- Sign out; turn off, which deletes the server's copies and closes the links; and delete the account. The last two ask
+  first. The books keep their history.
+- Events for invoices these books don't have are counted here.
+
+### On an invoice
+
+- **Send…** is there on an issued invoice in US dollars once the books are with an account. It asks for the client's
+  email, filled in from the client, and the payment link, filled in from Settings. An agent's press needs the
+  person's approval, as issuing does.
+- Then the link, with Copy, Write email (opens the person's own email app, as a reminder does), and See what they see
+  (`#preview`). Later also New link and Close link, which ask first.
+- History shows sent, viewed, new link and link closed.
+- Each error says what to do. `number_taken` says these books may be an older copy.
+
+### Keeping the server right
+
+- The app compares what it last told the server with the books: when they open, after a change to invoices or payments,
+  when the browser comes back online or to the page, and every five minutes. It sends what differs, then asks for events.
+- Settled is what's paid plus what's credited. A void invoice is told as void.
+- A failure is never in the way: it tries again at the next occasion. Settings says when it last worked and what's
+  wrong. A 401 means signed out, and the app stops asking until the person signs in.
+- **Books that aren't with an account make no request**, except on the Settings page. The app works the same offline.
+
+`GET /status` also answers `business_id`, so the app knows which account it's talking to.
+
+After a restore, or after opening a copy in place of the books in the browser, the app forgets what it told the server
+and tells it all again: the backup agrees with its own old values, so comparing alone would find nothing to say.
+
+Known limits:
+
+- An older books file opened by hand isn't noticed, so the server keeps what it was told last until something changes.
+- A backup from before an invoice was sent has no row for it. Sending it again puts that right.
+- The status "Sent" on an unpaid invoice means issued, and was there before Send. The two are easy to mix up.

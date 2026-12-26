@@ -72,6 +72,11 @@ function words({ type, data }: DocumentEvent, id: string) {
   if (type === "refund_reversed") return `Refund of ${sum} reversed`
   // Only that it was opened is known, not that anything was sent.
   if (type === "reminder_opened") return `Reminder opened, with ${sum} owed`
+  // Nothing is emailed: it was put at a link for the person to send.
+  if (type === "sent") return `Put online for ${data?.email}`
+  if (type === "viewed") return "Viewed online"
+  if (type === "link_replaced") return "New link made"
+  if (type === "link_closed") return "Link closed"
   return type.replaceAll("_", " ").replace(/^./, (letter) => letter.toUpperCase())
 }
 

@@ -39,12 +39,12 @@ pages still load.
 ## Accounts
 
 A person signs in with a six-digit code sent to their email. There are no passwords. Accounts are off unless
-`AUTH_SECRET`, `INVITED_EMAILS` and `EMAIL_FROM` are all set, and there's no screen for them yet. With some set
+`AUTH_SECRET`, `INVITED_EMAILS` and `EMAIL_FROM` are all set. The app signs in under Settings → Cloud. With some set
 but not all, or a bad one, the routes below answer 500 and the log names the setting; the rest works.
 
 | Route | Body | Answers |
 | --- | --- | --- |
-| `GET /api/v1/cloud/status` | | `{ "on": true, "email": null }`, with the address when signed in |
+| `GET /api/v1/cloud/status` | | `{ "on": true, "email": null, "business_id": null }`, with both when signed in |
 | `POST /api/v1/cloud/code` | `{ "email" }` | `{ "ok": true }`, invited or not |
 | `POST /api/v1/cloud/sign-in` | `{ "email", "code" }` | `{ "email" }` and the session cookie |
 | `POST /api/v1/cloud/sign-out` | | `{ "ok": true }` |
@@ -72,7 +72,8 @@ curl -H 'Origin: http://localhost:8787' -d '{"email":"you@example.com"}' http://
 
 ## Sent invoices
 
-What the app calls once someone is signed in. The screens don't use these yet, and no email is sent for an invoice.
+What the app calls once someone is signed in, from Settings → Cloud and from an invoice. No email is sent for an invoice
+yet: the person sends the client's link themselves.
 All are under `/api/v1/cloud`, need the session cookie, and, to change something, the `Origin` header.
 
 | Route | Body | Answers |

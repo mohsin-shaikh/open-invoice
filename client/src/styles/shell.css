@@ -700,3 +700,27 @@
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+
+/* A status that says nothing takes no room, and stays there to be announced. */
+.nx-status:empty,
+p.nx-warning:empty {
+  position: absolute;
+}
+
+.nx-warning {
+  color: var(--ui-destructive);
+}
+
+.nx-wrap-anywhere {
+  overflow-wrap: anywhere;
+}
+
+.nx-link-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.nx-link-actions a[data-slot="button"] {
+  text-decoration: none;
+}

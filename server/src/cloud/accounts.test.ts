@@ -160,7 +160,7 @@ describe("the tables", () => {
 describe("the settings", () => {
   it("leave the cloud off with none set", async () => {
     const { ask } = setup({ env: {} })
-    expect(await (await ask("GET", "status")).json()).toEqual({ on: false, email: null })
+    expect(await (await ask("GET", "status")).json()).toEqual({ on: false, email: null, business_id: null })
     for (const [method, path] of ROUTES) expect(await refusal(await ask(method, path))).toEqual([503, "cloud_off"])
   })
 
@@ -295,6 +295,17 @@ describe("signing in", () => {
     expect(await all("user")).toHaveLength(1)
     expect(await all("businesses")).toHaveLength(1)
     expect(await all("session")).toHaveLength(2)
+  })
+
+  it("says which business the session is for, and none when signed out", async () => {
+    const { signIn, ask } = setup()
+    const status = async (cookie?: string) => (await ask("GET", "status", { cookie })).json()
+    expect(await status()).toEqual({ on: true, email: null, business_id: null })
+    const cookie = await signIn(ADA)
+    const [business] = await all("businesses")
+    expect(await status(cookie)).toEqual({ on: true, email: ADA, business_id: business.business_id })
+    await ask("POST", "sign-out", { cookie })
+    expect(await status(cookie)).toEqual({ on: true, email: null, business_id: null })
   })
 
   it("ends a session after 30 days, however much it's used", async () => {

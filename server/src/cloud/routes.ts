@@ -2,6 +2,7 @@
 // code gets the same work and the same answer, so nobody can find out who's invited.
 
 import type { D1Database } from "@cloudflare/workers-types"
+import type { CloudStatusAnswer } from "@open-invoice/shared"
 import { createHash, createHmac } from "node:crypto"
 import type { Context, Hono, MiddlewareHandler } from "hono"
 import type { Log } from "../calls.ts"
@@ -141,10 +142,15 @@ export function createCloud({
     publicRoutes(api, { cloud, invoiceOrigin, now, log })
 
     api.get("/v1/cloud/status", async (c) => {
-      if (cloud === "off") return c.json({ on: false, email: null })
+      if (cloud === "off") return c.json<CloudStatusAnswer>({ on: false, email: null, business_id: null })
       if ("problem" in cloud) return unavailable(c)
       const user = await userOf(c, cloud)
-      return c.json({ on: true, email: user?.email ?? null })
+      return c.json<CloudStatusAnswer>({
+        on: true,
+        email: user?.email ?? null,
+        // So the app knows which account it's talking to.
+        business_id: user ? await ensureBusiness(cloud.db, user.id) : null,
+      })
     })
 
     api.post(
