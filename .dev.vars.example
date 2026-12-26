@@ -15,3 +15,5 @@ ACCESS_CODES=
 # AUTH_SECRET=
 # INVITED_EMAILS=
 # EMAIL_FROM=
+# Optional: an address of its own for the invoice page, such as https://pay.example.com
+# INVOICE_ORIGIN=

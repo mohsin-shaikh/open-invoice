@@ -5,8 +5,8 @@ import type { DocumentDetails, OrganizationSnapshot } from "../../db/repos/docum
 import type { PaperProps } from "./types.ts"
 
 /** An invoice as it was sent, with nothing paid or credited yet. */
-export function fromSentInvoice(sent: SentInvoice): PaperProps {
-  const { books_id: _books, version: _version, document_id, organization_snapshot, party_snapshot, logo, lines, ...document } = sent
+export function fromSentInvoice(sent: Omit<SentInvoice, "books_id">): PaperProps {
+  const { version: _version, document_id, organization_snapshot, party_snapshot, logo, lines, ...document } = sent
   const { contact } = party_snapshot
   const details: DocumentDetails = {
     ...document,

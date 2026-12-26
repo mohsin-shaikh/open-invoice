@@ -1,8 +1,11 @@
 // What the cloud's routes answer, for the server that writes it and the app that reads it.
 
+import type { SentInvoice } from "./sentInvoice.ts"
+
 /** `PUT /invoices/:id` */
 export type SendAnswer = {
-  token: string
+  /** The link for the client. */
+  url: string
   /** What's still to pay, in minor units. */
   due: number
 }
@@ -11,7 +14,18 @@ export type SendAnswer = {
 export type SettledAnswer = { due: number }
 
 /** `POST /invoices/:id/link` */
-export type LinkAnswer = { token: string }
+export type LinkAnswer = { url: string }
+
+/** `GET /api/v1/public/invoices/:token`: all the invoice page is told. */
+export type PublicInvoiceAnswer = {
+  invoice: Omit<SentInvoice, "books_id">
+  status: "open" | "void"
+  /** Paid or credited outside the cloud, in minor units. */
+  settled_outside: number
+  /** What's still to pay, in minor units. */
+  due: number
+  payment_link: string | null
+}
 
 /** Voiding, closing a link and deleting. */
 export type OkAnswer = { ok: true }

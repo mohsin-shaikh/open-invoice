@@ -7,6 +7,7 @@ describe("config", () => {
   it("has defaults, with the assistant off", () => {
     expect(readConfig({})).toEqual({
       cloud: null,
+      invoiceOrigin: null,
       assistant: null,
       accessCodes: [],
       dailyTokens: 2_000_000,
@@ -53,6 +54,37 @@ describe("config", () => {
     }
     expect(message).toContain("Access code 2 in ACCESS_CODES is too short")
     expect(message).not.toContain("short-secret")
+  })
+
+  it("takes INVOICE_ORIGIN as an https origin alone, or http on localhost", () => {
+    const cloud = { AUTH_SECRET: "s".repeat(32), INVITED_EMAILS: "a@example.com", EMAIL_FROM: "b@example.com" }
+    for (const [given, read] of [
+      ["https://pay.example.com", "https://pay.example.com"],
+      [" https://Pay.Example.com/ ", "https://pay.example.com"],
+      ["https://pay.example.com:8443", "https://pay.example.com:8443"],
+      ["http://localhost:8787", "http://localhost:8787"],
+    ]) {
+      const config = readConfig({ ...cloud, INVOICE_ORIGIN: given })
+      expect(config.invoiceOrigin, given).toBe(read)
+      expect(config.cloud).not.toHaveProperty("problem")
+    }
+    for (const bad of [
+      "pay.example.com",
+      "http://pay.example.com",
+      "http://127.0.0.1:8787",
+      "http://localhost.example.com",
+      "https://pay.example.com/i",
+      "https://pay.example.com?x=1",
+      "https://pay.example.com#x",
+      "https://user@pay.example.com",
+      "ftp://pay.example.com",
+    ]) {
+      const config = readConfig({ ...cloud, INVOICE_ORIGIN: bad })
+      expect(config.invoiceOrigin, bad).toBeNull()
+      expect(config.cloud, bad).toEqual({ problem: expect.stringContaining("INVOICE_ORIGIN") })
+    }
+    // With the cloud off there's nothing for it to break.
+    expect(readConfig({ INVOICE_ORIGIN: "nonsense" })).toMatchObject({ cloud: null, invoiceOrigin: null })
   })
 
   it("refuses values it can't use", () => {

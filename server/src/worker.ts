@@ -4,7 +4,7 @@
 import type { D1Database } from "@cloudflare/workers-types"
 import { waitUntil } from "cloudflare:workers"
 import { createApp, createBrokenApp } from "./app.ts"
-import { readConfig } from "./config.ts"
+import { readConfig, readOrigin } from "./config.ts"
 import { createMailer, type EmailBinding } from "./email/mailer.ts"
 import { createLimits } from "./limits.ts"
 import { createProvider } from "./providers/index.ts"
@@ -24,7 +24,8 @@ function build(env: Env) {
     config = readConfig(env as unknown as Record<string, string | undefined>)
   } catch (error) {
     // These messages name a setting and never its value.
-    return createBrokenApp({ reason: (error as Error).message, assets: env.ASSETS, now, log })
+    const invoiceOrigin = readOrigin((env as unknown as { INVOICE_ORIGIN?: string }).INVOICE_ORIGIN)
+    return createBrokenApp({ reason: (error as Error).message, assets: env.ASSETS, invoiceOrigin, now, log })
   }
   const limits = createLimits({
     db: env.DB,

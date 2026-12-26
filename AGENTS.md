@@ -13,6 +13,7 @@ To build a new component, also search `node_modules/@ui-sdk/react/docs/core.md` 
 - `client/src/modules`: the pages a business can switch on (quotes, recurring, expenses, time, stock).
 - `client/src/db`: the SQLite database (sql.js), the file it's saved to, and the store pages read and write through. The queries and writes for each area are in `db/repos`.
 - `client/src/agent`: the agent bridge, its WebMCP tools, the dev-only relay, and the approval dialog.
+- `client/src/invoicePage`: the page a client opens at `/i/<token>`, its own entry (`client/invoice.html`). It draws `core/paper` and must not import the app, `db` or ui-sdk.
 - `client/src/assistant`: the assistant panel, what it asks the server's model, the steps each answer becomes, and the plan runner.
 - `client/src/offline`: what registers the service worker (`client/public/sw.js`).
 - `client/src/theme`, `client/src/shared`, `client/src/styles`: the color scheme, icons, and global CSS.

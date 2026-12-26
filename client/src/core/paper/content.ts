@@ -128,6 +128,7 @@ function totalRows(
   document: DocumentDetails,
   money: (minor: number) => string,
   method?: string | null,
+  settled = 0,
 ) {
   const { type, currency, discount_type, discount_value } = document
   const minus = (minor: number) => `−${money(minor)}`
@@ -163,8 +164,9 @@ function totalRows(
     const label = type === "sales_receipt" && method ? `Paid with ${method}` : "Amount paid"
     if (document.paid) rows.push({ label, value: paid })
     if (document.credited) rows.push({ label: "Credits", value: minus(document.credited) })
+    if (settled) rows.push({ label: "Paid or credited", value: minus(settled) })
     if (type === "invoice" && document.status !== "void") {
-      rows.push({ label: "Balance due", value: money(document.balance), strong: true })
+      rows.push({ label: "Balance due", value: money(document.balance - settled), strong: true })
     }
   } else if (type === "credit_note" && document.status !== "void") {
     if (document.credited) rows.push({ label: "Applied", value: minus(document.credited) })
@@ -180,7 +182,7 @@ const isMixed = ({ is_exempt, lines }: DocumentDetails) =>
   !is_exempt && lines.some((line) => line.taxes.length) && lines.some((line) => !line.taxes.length)
 
 /** Everything a document shows. Both layouts draw from this, and only from this. */
-export function paperContent({ document, logo, business, client, look, source, method }: PaperProps) {
+export function paperContent({ document, logo, business, client, look, source, method, settled }: PaperProps) {
   const draft = document.status === "draft"
   // The snapshot also carries the look and the logo's ID.
   const snapshot = document.organization_snapshot as
@@ -303,7 +305,7 @@ export function paperContent({ document, logo, business, client, look, source, m
     facts,
     lines,
     discounted: lines.some((line) => line.discount),
-    totals: totalRows(document, money, method),
+    totals: totalRows(document, money, method, settled),
     exempt,
     notes: document.notes?.trim() || null,
     terms: document.terms?.trim() || null,
