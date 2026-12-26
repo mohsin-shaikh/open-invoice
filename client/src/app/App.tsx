@@ -9,6 +9,7 @@ import {
 import { lazy, Suspense, useState } from "react"
 import { useLocation, useNavigate, useRoutes } from "react-router"
 import { AgentApproval } from "../agent/AgentApproval"
+import { CloudSyncRunner } from "../cloud/CloudSyncRunner"
 import { assistantShown } from "../assistant/flag"
 import type { CommandSection } from "../core/CommandMenu"
 import { ErrorBoundary } from "../core/ErrorBoundary"
@@ -230,6 +231,7 @@ export function App({ books = defaultBooks, modules = allModules, onStore }: App
       {store ? (
         <StoreProvider store={store}>
           <Workspace modules={modules} onClosed={closed} />
+          <CloudSyncRunner />
           {assistantShown() && (
             // The books stay usable if the assistant's script can't be loaded.
             <ErrorBoundary fallback={null}>

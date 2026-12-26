@@ -623,7 +623,8 @@ export function deleteDraft(db: Database, id: string, actor = "local") {
   })
 }
 
-export function addEvent(db: Database, document: Row, type: string, data: object | null, actor: string) {
+/** `at` is when it happened, for what the server tells of. */
+export function addEvent(db: Database, document: Row, type: string, data: object | null, actor: string, at?: string) {
   // One write can add several within a millisecond, so their times alone don't order them.
   const { before } = row(
     db,
@@ -638,6 +639,7 @@ export function addEvent(db: Database, document: Row, type: string, data: object
     type,
     actor,
     data: data && JSON.stringify(data),
+    created_at: at,
   }
   insert(db, "events", event, actor)
 }

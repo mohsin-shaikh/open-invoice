@@ -15,6 +15,7 @@ To build a new component, also search `node_modules/@ui-sdk/react/docs/core.md` 
 - `client/src/agent`: the agent bridge, its WebMCP tools, the dev-only relay, and the approval dialog.
 - `client/src/invoicePage`: the page a client opens at `/i/<token>`, its own entry (`client/invoice.html`). It draws `core/paper` and must not import the app, `db` or ui-sdk.
 - `client/src/assistant`: the assistant panel, what it asks the server's model, the steps each answer becomes, and the plan runner.
+- `client/src/cloud`: sending invoices online: the server's routes, the sync that keeps it right, and what Send, the links and Settings → Cloud do. Its SQL is in `db/repos/cloud.ts`.
 - `client/src/offline`: what registers the service worker (`client/public/sw.js`).
 - `client/src/theme`, `client/src/shared`, `client/src/styles`: the color scheme, icons, and global CSS.
 - `client/src/test`: Vitest setup, the in-memory file that stands in for File System Access, and render helpers.

@@ -10,7 +10,7 @@ import { SCHEMA_VERSION } from "./schema.ts"
 import type { Store } from "./store.ts"
 import { v7File } from "./testing.ts"
 
-// The app has no step yet, so these tests add one. Not mocked: the setup file has already loaded it.
+// These tests add a step of their own after the app's. Not mocked: the setup file has already loaded it.
 const steps = migrations as Migration[]
 const real = steps.length
 afterEach(() => {
@@ -82,6 +82,19 @@ test("books still open when the copy can't be saved, and say so", async () => {
   await store.flush()
   await vi.waitFor(async () => expect(await names(store)).toEqual([backupName()]))
   expect(store.backups.problem.get()).toMatch(/before this update/)
+  await store.close()
+})
+
+test("a released version 7 file is kept as it was before the app's own upgrade", async () => {
+  disk.receipts.access = "ready"
+  const original = await v7File()
+  disk.put(original.slice())
+  const store = (await openBooks())!
+  expect(await names(store)).toEqual([copy()])
+  expect(await store.backups.read(copy())).toEqual(original)
+  await addClient(store)
+  await store.flush()
+  expect(versionIn(disk.read()!)).toBe(SCHEMA_VERSION)
   await store.close()
 })
 

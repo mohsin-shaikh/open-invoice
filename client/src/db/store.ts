@@ -12,6 +12,7 @@ import { loadSql } from "./sqlite.ts"
 import { exportDatabase, openDatabase } from "./open.ts"
 import { row, rows, transaction } from "./query.ts"
 import { noReceipts, type Receipts } from "./receipts.ts"
+import { forgetWhatWasTold } from "./repos/cloud.ts"
 import { getOrganization } from "./repos/settings.ts"
 import { createWriter, type SaveStatus } from "./writer.ts"
 
@@ -29,6 +30,7 @@ export type Area =
   | "stock"
   | "schedules"
   | "events"
+  | "cloud"
 
 export const TABLE_AREAS: Readonly<Record<string, Area>> = {
   organizations: "settings",
@@ -57,6 +59,7 @@ export const TABLE_AREAS: Readonly<Record<string, Area>> = {
   schedules: "schedules",
   schedule_lines: "schedules",
   events: "events",
+  cloud_documents: "cloud",
 }
 
 export type Query<T> = {
@@ -239,6 +242,8 @@ export function createStore(options: Options): Store {
     try {
       if (getOrganization(next).id !== place.id) throw new Error("That backup is of other books.")
       if (!(await makeBackup())) throw new Error(backupProblem ?? "The backup couldn't be saved.")
+      // The server may have been told something newer than the backup says, so it's all told again.
+      transaction(next, () => forgetWhatWasTold(next))
       // Through the writer, so an earlier save can't finish later and put the old books back.
       db = next
       writer.schedule()

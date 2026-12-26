@@ -13,6 +13,7 @@ import { loadSql } from "./sqlite.ts"
 import { createDatabase, exportDatabase, openDatabase, versionIn } from "./open.ts"
 import { row, transaction } from "./query.ts"
 import { noReceipts, receiptsIn, type Receipts } from "./receipts.ts"
+import { forgetWhatWasTold } from "./repos/cloud.ts"
 import { getOrganization, seed, type Setup } from "./repos/settings.ts"
 import { createStore, type Store } from "./store.ts"
 
@@ -141,7 +142,10 @@ export function booksFrom(source: FileSource) {
     openCopy: source.replaceWith
       ? async (bytes: Uint8Array) => {
           await checkCopy(bytes)
-          return connect(() => source.replaceWith!(bytes))
+          const store = await connect(() => source.replaceWith!(bytes))
+          // A copy can be older than what the server was last told.
+          await store?.write((db) => forgetWhatWasTold(db))
+          return store
         }
       : undefined,
   }

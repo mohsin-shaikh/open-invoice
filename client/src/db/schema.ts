@@ -5,7 +5,7 @@ import { createTriggers } from "./triggers.ts"
 import { createViews } from "./views.ts"
 
 export const APPLICATION_ID = 0x4f494e56 // "OINV"
-export const SCHEMA_VERSION = 7
+export const SCHEMA_VERSION = 8
 
 export { DOCUMENT_STATUSES, DOCUMENT_TYPES }
 
@@ -347,12 +347,31 @@ const tables = [
   created_at TEXT NOT NULL DEFAULT (${now}),
   CHECK ((operation = 'delete') = (data IS NULL))
 ) STRICT;`,
+  // An invoice sent from these books. Kept by business, so going back to an account finds its rows again.
+  table(
+    "cloud_documents",
+    `business_id TEXT NOT NULL,
+  document_id TEXT NOT NULL REFERENCES documents (id),
+  client_email TEXT NOT NULL,
+  payment_link TEXT,
+  url TEXT,
+  sent_at TEXT NOT NULL,
+  told_settled INTEGER CHECK (told_settled >= 0),
+  ${flag("told_void")},
+  gone_at TEXT`,
+    ["UNIQUE (organization_id, business_id, document_id)"]
+  ),
+  // Every event the server gave. `applied_at` is null when these books don't have the invoice.
   `CREATE TABLE inbox (
-  external_id TEXT NOT NULL PRIMARY KEY,
+  business_id TEXT NOT NULL,
+  number INTEGER NOT NULL CHECK (number >= 1),
   type TEXT NOT NULL,
+  document_id TEXT NOT NULL,
   data TEXT NOT NULL CHECK (json_valid(data)),
+  created_at TEXT NOT NULL,
   received_at TEXT NOT NULL DEFAULT (${now}),
-  applied_at TEXT
+  applied_at TEXT,
+  PRIMARY KEY (business_id, number)
 ) STRICT, WITHOUT ROWID;`,
 ]
 

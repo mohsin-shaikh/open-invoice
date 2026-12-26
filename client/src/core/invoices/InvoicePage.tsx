@@ -14,11 +14,14 @@ import { href } from "../modules"
 import { PaperSheet } from "../paper"
 import { useRead } from "../read"
 import { ReminderDialog } from "../reminders"
+import { cloudDocumentQuery, cloudSettingQuery } from "../../db/repos/cloud"
 import { RecordNotFound } from "../RecordNotFound"
 import { RecordPage } from "../RecordPage"
 import { StatusBadge } from "../StatusBadge"
 import { markPaidConfirm, useInvoiceActions } from "./actions"
 import { BilledWork } from "./billed"
+import { CloudLink } from "./CloudLink"
+import { SendDialog } from "./SendDialog"
 import { History } from "./History"
 import { findField } from "./findField"
 import { Origin } from "./Origin"
@@ -38,6 +41,8 @@ function Invoice({ document }: { document: DocumentDetails }) {
   const notes = useRead(documentsQuery({ type: "credit_note", sourceId: document.id }))
   const credits = useRead(documentCreditsQuery(document.id))
   const modules = useRead(modulesQuery)
+  const cloud = useRead(cloudSettingQuery)
+  const sent = useRead(cloudDocumentQuery(document.id))
   const { id, status, number, state, balance, total, currency } = document
   const draft = status === "draft"
   const owed = status === "issued" && balance > 0
@@ -95,6 +100,7 @@ function Invoice({ document }: { document: DocumentDetails }) {
               Credit note
             </Button>
           )}
+          {status === "issued" && currency === "USD" && cloud?.business_id && <SendDialog document={document} />}
           <Button render={<Link to={href(`invoices/${id}/print`)} />}>Print / Save PDF</Button>
           <Button onClick={() => void actions.copy(id)}>Copy</Button>
           {status !== "void" && modules?.includes("recurring") && (
@@ -123,6 +129,7 @@ function Invoice({ document }: { document: DocumentDetails }) {
             </p>
             <Origin document={document} />
           </section>
+          {sent && <CloudLink document={document} sent={sent} />}
           {!draft && <Payments document={document} />}
           {elsewhere.length > 0 && (
             <section className="nx-credit-notes" aria-label="Credit notes">

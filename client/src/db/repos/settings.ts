@@ -4,6 +4,7 @@ import {
   findCountryPack,
   minorDigits,
   parseDecimal,
+  readPaymentLink,
   type DocumentType,
 } from "@open-invoice/shared"
 import type { Database } from "sql.js"
@@ -20,6 +21,8 @@ import {
   type ProblemInput,
 } from "./common.ts"
 import { stopTimer } from "./work.ts"
+
+export const PAYMENT_LINK_PROBLEM = "must be an https link to Stripe, Square, PayPal or Venmo"
 
 export type ModuleId = "quotes" | "recurring" | "expenses" | "time" | "stock"
 
@@ -44,6 +47,8 @@ export type Settings = {
   mileage_rate: string
   /** Which basis reports start with. */
   report_basis: Basis
+  /** The cloud account these books are with, "" for none, and the usual payment link. */
+  cloud: { business_id: string; payment_link: string }
 }
 
 /** Whether income counts when invoiced or when the money comes in. */
@@ -73,6 +78,7 @@ Thank you,
   quote_terms: "",
   mileage_rate: "",
   report_basis: "invoiced",
+  cloud: { business_id: "", payment_link: "" },
 }
 
 export const MAX_LOGO_BYTES = 300 * 1024
@@ -180,6 +186,12 @@ export function setSetting<K extends keyof Settings>(
   }
   if (key === "report_basis" && value !== "invoiced" && value !== "cash") {
     throw new ValidationError([{ field: key, message: "must be invoiced or cash" }])
+  }
+  if (key === "cloud") {
+    const { payment_link } = value as Settings["cloud"]
+    if (payment_link && !readPaymentLink(payment_link)) {
+      throw new ValidationError([{ field: "payment_link", message: PAYMENT_LINK_PROBLEM }])
+    }
   }
   if (key === "mileage_rate" && value !== "") {
     try {

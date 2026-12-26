@@ -92,7 +92,7 @@ npm run deploy
 
 After that, `npm run build && npm run deploy` is enough. Add the settings as secrets, for example `npx wrangler secret put ACCESS_CODES`.
 
-[Accounts](server/README.md#accounts), for sending invoices later, with a [page where a client sees one](server/README.md#the-invoice-page), stay off until you set them up. Their email needs a domain set up in Cloudflare Email Service, and on the free plan it only reaches addresses verified in your account.
+[Accounts](server/README.md#accounts) stay off until you set them up. With one, Settings → Cloud lets you send an invoice to a [page where a client sees it](server/README.md#the-invoice-page), and you email them the link yourself. Their email needs a domain set up in Cloudflare Email Service, and on the free plan it only reaches addresses verified in your account.
 
 ## Development
 

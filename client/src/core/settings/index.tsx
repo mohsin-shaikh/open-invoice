@@ -1,6 +1,7 @@
 import type { RouteObject } from "react-router"
 import { AssistantSettings } from "./AssistantSettings"
 import { BusinessSettings } from "./BusinessSettings"
+import { CloudSettings } from "./CloudSettings"
 import { FilesSettings } from "./FilesSettings"
 import { ImportSettings } from "./ImportSettings"
 import { InvoiceSettings } from "./InvoiceSettings"
@@ -19,4 +20,5 @@ export const routes: RouteObject[] = [
   { path: "settings/files", element: <FilesSettings /> },
   { path: "settings/import", element: <ImportSettings /> },
   { path: "settings/assistant", element: <AssistantSettings /> },
+  { path: "settings/cloud", element: <CloudSettings /> },
 ]

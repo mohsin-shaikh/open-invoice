@@ -16,6 +16,7 @@ const sections = [
   { path: "settings/modules", label: "Modules" },
   { path: "settings/files", label: "Files" },
   { path: "settings/import", label: "Import" },
+  { path: "settings/cloud", label: "Cloud" },
   { path: "settings/assistant", label: "Assistant" },
 ]
 
