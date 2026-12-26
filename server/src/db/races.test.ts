@@ -31,8 +31,9 @@ const openRows = async () => (await rows(db, "invoice_links")).filter((row) => r
 describe("at once", () => {
   it("saves identical requests once", async () => {
     const what = changed({ logo: SMALL_LOGO })
-    const added = await times(20, () => saveSentInvoice(db, business, what))
-    expect(added.filter(Boolean)).toHaveLength(1)
+    const sent = await times(20, () => saveSentInvoice(db, business, what))
+    expect(sent.filter((one) => one.added)).toHaveLength(1)
+    expect(new Set(sent.map((one) => one.token)).size).toBe(1)
     expect(await rows(db, "sent_invoices")).toHaveLength(1)
     expect(await rows(db, "sent_logos")).toHaveLength(1)
   })

@@ -135,3 +135,43 @@ Known limits, to settle before anyone outside is invited:
 - An address taken off `INVITED_EMAILS` can't sign in to leave, so its data stays until the server's owner deletes it.
 - Measured locally, the first code or sign-in after a cold start takes about 27 to 44 ms of CPU, and later ones 4 to
   9 ms. Cloudflare's free plan allows 10 ms for a request, so accounts may need the paid plan. A real deploy will tell.
+
+## 4. Cloud API
+
+What the app calls once someone is signed in. Every route uses `requireBusiness`, and the business comes from the
+session, never from the request. This step sends no email: that's step 6.
+
+| Route under `/api/v1/cloud` | Takes | Answers |
+| --- | --- | --- |
+| `PUT /invoices/:id` | `invoice`, `client_email`, `payment_link` or null | `token`, `due`; 201 when new, 200 when sent again |
+| `PUT /invoices/:id/settled` | `amount` | `due` |
+| `POST /invoices/:id/void` | | `ok` |
+| `POST /invoices/:id/link` | | `token` of a new link; the old one stops working |
+| `DELETE /invoices/:id/link` | | `ok`; the link stops working |
+| `DELETE /invoices` | | `ok`; deletes our copy of every invoice, and its links. Events and the account stay |
+| `GET /events?after=0` | | `events`, oldest first, at most 100, and `more` |
+
+- Every change can be sent twice with the same result, since a reply can get lost. A new link is the exception: each
+  call replaces the last.
+- The invoice is read with `readSentInvoice` and stored as it returns it. `:id` must be its `document_id`.
+  `client_email` follows the same rules as a sign-in address, and `payment_link` is what `readPaymentLink` returns.
+- Sending again opens a link if there's none. A void invoice can't be sent again or get a new link; its open link
+  stays, so the client sees that it's void.
+- A business can send 100 times in a UTC day, new or again, counted in D1 before the invoice is stored. That keeps a
+  stolen or dishonest account small.
+- A stopped business can't send or get a link. It can still say what's settled, void, close links, read events and
+  delete.
+- Who's signed in is checked before the body is read, and the body has a limit that fits the largest invoice allowed.
+- Another business's invoice answers exactly as one that doesn't exist.
+- The answers' types are in `packages/shared`, for the app to use in step 7.
+
+| Error | Status |
+| --- | --- |
+| `invalid_request`, with `problem` naming the field and never its value | 400 |
+| `unsupported_version`: the app is newer or older than the server | 400 |
+| `not_signed_in` | 401 |
+| `foreign_origin`, `business_stopped` | 403 |
+| `not_found` | 404 |
+| `invoice_changed`, `number_taken`, `invoice_void` | 409 |
+| `too_large` | 413 |
+| `rate_limited`, with `Retry-After` | 429 |

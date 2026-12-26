@@ -41,6 +41,7 @@ export async function deleteAccount(
       gone("invoice_links", OWN),
       gone("sent_logos", OWN),
       gone("sent_invoices", OWN),
+      gone("cloud_sends", OWN),
       gone("businesses", "user_id = ?1"),
       gone('"verification"', "identifier = ?1", codeIdentifier),
       gone("cloud_codes", "address_hash = ?1", addressHash),

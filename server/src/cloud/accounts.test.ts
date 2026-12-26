@@ -16,6 +16,7 @@ import type { Email } from "../email/mailer.ts"
 import { NO_LIMITS } from "../limits.ts"
 import { testD1 } from "../testD1.ts"
 import { authOptions } from "./auth.ts"
+import { takeSend } from "./limits.ts"
 import { createCloud } from "./routes.ts"
 
 const SECRET = "test-auth-secret-aaaaaaaaaaaaaaaaaaaa"
@@ -31,6 +32,7 @@ const TABLES = [
   "invoice_links",
   "sent_logos",
   "sent_invoices",
+  "cloud_sends",
   "businesses",
   "verification",
   "cloud_codes",
@@ -523,6 +525,7 @@ describe("leaving", () => {
     const what = changed({ logo: SMALL_LOGO })
     await saveSentInvoice(db, businessId, what)
     await openLink(db, businessId, what.invoice.document_id)
+    await takeSend(db, businessId, Date.now())
     await addEvent(db, businessId, { type: "viewed", document_id: what.invoice.document_id })
   }
 
@@ -541,7 +544,7 @@ describe("leaving", () => {
     expect(response.status).toBe(200)
     expect(response.headers.getSetCookie().join()).toContain("Max-Age=0")
 
-    for (const table of ["events", "invoice_links", "sent_logos", "sent_invoices", "businesses", "user", "session", "verification", "cloud_codes"]) {
+    for (const table of ["events", "invoice_links", "sent_logos", "sent_invoices", "cloud_sends", "businesses", "user", "session", "verification", "cloud_codes"]) {
       expect(before[table].length, table).toBeGreaterThan(1)
       expect(await all(table), table).toHaveLength(1)
     }

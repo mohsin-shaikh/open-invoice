@@ -32,6 +32,12 @@ export class NumberTakenError extends CloudError {
   }
 }
 
+export class InvoiceVoidError extends CloudError {
+  constructor() {
+    super("This invoice is void.")
+  }
+}
+
 export class InvoiceTooLargeError extends CloudError {
   constructor() {
     super("This invoice is too large to send.")

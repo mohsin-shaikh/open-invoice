@@ -9,6 +9,7 @@ import {
   BusinessStoppedError,
   InvoiceChangedError,
   InvoiceTooLargeError,
+  InvoiceVoidError,
   NotFoundError,
   NumberTakenError,
 } from "./errors.ts"
@@ -50,7 +51,7 @@ beforeEach(async () => {
   business = await createBusiness(db, "Acme")
 })
 
-const send = (what: InvoiceToSend = toSend, to = business) => saveSentInvoice(db, to, what)
+const send = async (what: InvoiceToSend = toSend, to = business) => (await saveSentInvoice(db, to, what)).added
 const state = () => Promise.all(TABLES.map((table) => rows(db, table)))
 
 describe("businesses", () => {
@@ -190,7 +191,7 @@ describe("sent invoices", () => {
     await voidSentInvoice(db, business, DOC)
     await voidSentInvoice(db, business, DOC)
     expect((await invoiceByToken(db, token))?.status).toBe("void")
-    expect(await send()).toBe(false)
+    expect(await caught(send())).toBeInstanceOf(InvoiceVoidError)
     expect((await getSentInvoice(db, business, DOC))?.status).toBe("void")
   })
 
@@ -365,10 +366,10 @@ describe("one business and another's rows", () => {
     expect((await getSentInvoice(db, business, DOC))?.invoice.logo).toBeNull()
     await checkCanSend(db, business)
     await setSettledOutside(db, business, DOC, 1)
-    await voidSentInvoice(db, business, DOC)
     const own = await openLink(db, business, DOC)
     expect(own).not.toBe(token)
     await replaceLink(db, business, DOC)
+    await voidSentInvoice(db, business, DOC)
     await closeLink(db, business, DOC)
     expect(await addEvent(db, business, { type: "viewed", document_id: DOC })).toBe(1)
     expect(await eventsAfter(db, business, 0, 10)).toHaveLength(1)
