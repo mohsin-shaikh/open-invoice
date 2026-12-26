@@ -2,14 +2,16 @@
 // exist are answered before this, so it sees /api and the misses.
 
 import type { D1Database } from "@cloudflare/workers-types"
+import { waitUntil } from "cloudflare:workers"
 import { createApp, createBrokenApp } from "./app.ts"
 import { readConfig } from "./config.ts"
+import { createMailer, type EmailBinding } from "./email/mailer.ts"
 import { createLimits } from "./limits.ts"
 import { createProvider } from "./providers/index.ts"
 import type { Assets } from "./static.ts"
 
 // The settings are read by name, so they aren't listed here.
-type Env = { DB: D1Database; ASSETS: Assets }
+type Env = { DB: D1Database; ASSETS: Assets; EMAIL?: EmailBinding }
 
 type Log = (entry: Record<string, unknown>) => void
 
@@ -32,7 +34,10 @@ function build(env: Env) {
     now,
   })
   const provider = config.assistant && createProvider(config.assistant.provider, config.assistant)
-  return createApp({ config, provider, limits, assets: env.ASSETS, now, log })
+  const from = config.cloud && "from" in config.cloud ? config.cloud.from : null
+  const mailer = env.EMAIL && from ? createMailer(env.EMAIL, from) : null
+  const cloud = { db: env.DB, mailer, later: waitUntil }
+  return createApp({ config, provider, limits, assets: env.ASSETS, cloud, now, log })
 }
 
 // Built once for each env an isolate is given; new settings come with a new one.

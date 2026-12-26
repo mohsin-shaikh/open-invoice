@@ -92,6 +92,8 @@ npm run deploy
 
 After that, `npm run build && npm run deploy` is enough. Add the settings as secrets, for example `npx wrangler secret put ACCESS_CODES`.
 
+[Accounts](server/README.md#accounts), for sending invoices later, stay off until you set them up. Their email needs a domain set up in Cloudflare Email Service, and on the free plan it only reaches addresses verified in your account.
+
 ## Development
 
 ```sh
@@ -101,7 +103,7 @@ npm run build    # type-check, then build to client/dist
 ```
 
 - `client/`: the React app and its SQLite database, which runs in the browser with sql.js
-- `server/`: the Cloudflare Worker (Hono) that runs the assistant; `wrangler.jsonc` serves the built app with it
+- `server/`: the Cloudflare Worker (Hono) that runs the assistant and accounts; `wrangler.jsonc` serves the built app with it
 - `packages/shared/`: money and document math, and the assistant's tools
 - `eval/`: measures how many commands a model gets right ([how it works](eval/README.md))
 

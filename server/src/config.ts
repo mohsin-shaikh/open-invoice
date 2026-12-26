@@ -1,5 +1,6 @@
 // The settings, read and checked once: the Worker's env, or a plain object.
 
+import { readEmail } from "./cloud/address.ts"
 import { PER_DAY, PER_MINUTE } from "./limits.ts"
 
 export const PROVIDERS = {
@@ -27,7 +28,13 @@ export type ProviderName = keyof typeof PROVIDERS
 
 export const CODE_MIN = 20
 
+export const SECRET_MIN = 32
+
+// null when the cloud is off, and `problem` names a wrong setting, never its value. Neither stops the rest.
+export type CloudConfig = { secret: string; invited: string[]; from: string } | { problem: string } | null
+
 export type Config = {
+  cloud: CloudConfig
   // null when no provider is chosen or its key is missing.
   assistant: { provider: ProviderName; model: string; apiKey: string } | null
   accessCodes: string[]
@@ -43,6 +50,28 @@ function wholeNumber(name: string, text: string | undefined, fallback: number, m
   const value = Number(text)
   if (!/^\d+$/.test(text) || value > max) throw new Error(`${name} must be a whole number from 0 to ${max}.`)
   return value
+}
+
+function readCloud(get: (name: string) => string | undefined): CloudConfig {
+  const names = ["AUTH_SECRET", "INVITED_EMAILS", "EMAIL_FROM"]
+  const missing = names.filter((name) => !get(name))
+  if (missing.length === names.length) return null
+  if (missing.length) return { problem: `The cloud also needs ${missing.join(" and ")}.` }
+
+  const secret = get("AUTH_SECRET")!
+  if (secret.length < SECRET_MIN) return { problem: `AUTH_SECRET needs at least ${SECRET_MIN} characters.` }
+  const entries = get("INVITED_EMAILS")!
+    .split(",")
+    .map((entry) => entry.trim())
+    .filter(Boolean)
+  const invited = entries.map(readEmail)
+  // Names the entry by its place, so it isn't printed.
+  const bad = invited.indexOf(null)
+  if (bad !== -1) return { problem: `Entry ${bad + 1} in INVITED_EMAILS isn't an email address.` }
+  if (!invited.length) return { problem: "INVITED_EMAILS has no address." }
+  const from = readEmail(get("EMAIL_FROM"))
+  if (!from) return { problem: "EMAIL_FROM must be an email address alone, with no name." }
+  return { secret, invited: invited as string[], from }
 }
 
 export function readConfig(env: Record<string, string | undefined>): Config {
@@ -63,6 +92,7 @@ export function readConfig(env: Record<string, string | undefined>): Config {
     throw new Error(`Access code ${short + 1} in ACCESS_CODES is too short. Each needs at least ${CODE_MIN} characters.`)
 
   return {
+    cloud: readCloud(get),
     assistant:
       provider && apiKey ? { provider, apiKey, model: get("ASSISTANT_MODEL") ?? PROVIDERS[provider].model } : null,
     accessCodes,
