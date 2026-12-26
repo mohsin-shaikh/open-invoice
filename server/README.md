@@ -69,6 +69,27 @@ the path of a text file holding the email, with the code in it:
 curl -H 'Origin: http://localhost:8787' -d '{"email":"you@example.com"}' http://localhost:8787/api/v1/cloud/code
 ```
 
+## Sent invoices
+
+What the app calls once someone is signed in. The screens don't use these yet, and no email is sent for an invoice.
+All are under `/api/v1/cloud`, need the session cookie, and, to change something, the `Origin` header.
+
+| Route | Body | Answers |
+| --- | --- | --- |
+| `PUT /invoices/:id` | `{ "invoice", "client_email", "payment_link" }` | `{ "token", "due" }`; 201 when new, 200 when sent again |
+| `PUT /invoices/:id/settled` | `{ "amount" }`, in cents | `{ "due" }` |
+| `POST /invoices/:id/void` | | `{ "ok": true }` |
+| `POST /invoices/:id/link` | | `{ "token" }` of a new link; the old one stops working |
+| `DELETE /invoices/:id/link` | | `{ "ok": true }` |
+| `DELETE /invoices` | | `{ "ok": true }`, after deleting every invoice and link |
+| `GET /events?after=0` | | `{ "events", "more" }`, oldest first, at most 100 |
+
+- `:id` is the invoice's `document_id`, and `invoice` is a `SentInvoice` from `packages/shared`.
+- A business can send 100 times in a UTC day.
+- A void invoice can't be sent again or get a new link. A stopped business can't send or get a link.
+- The answers and error codes are typed in `packages/shared/src/cloud/api.ts`.
+- Cloudflare's invocation logs are off in `wrangler.jsonc`, since they'd hold each request's URL.
+
 ## The database
 
 The counts and accounts are kept in the D1 database bound as `DB`. Its tables come from the SQL files in `server/migrations`,

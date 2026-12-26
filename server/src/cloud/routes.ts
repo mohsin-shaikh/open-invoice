@@ -4,14 +4,15 @@
 import type { D1Database } from "@cloudflare/workers-types"
 import { createHash, createHmac } from "node:crypto"
 import type { Context, Hono, MiddlewareHandler } from "hono"
-import { readBody } from "../body.ts"
 import type { Log } from "../calls.ts"
 import type { CloudConfig } from "../config.ts"
 import { deleteAccount, deleteExpiredSessions, ensureBusiness } from "../db/accounts.ts"
 import { failureCode, type Mailer } from "../email/mailer.ts"
 import { signInEmail } from "../email/signInEmail.ts"
 import { networkBucket, readEmail } from "./address.ts"
+import { invoiceRoutes } from "./invoices.ts"
 import { newCode, take, tryCode } from "./limits.ts"
+import { fail, invalid, readObject } from "./replies.ts"
 
 // What the cloud needs from where it runs. A missing one is a wrong setting.
 export type CloudServices = {
@@ -26,7 +27,7 @@ const MAX_BODY = 1024
 // Not six digits, so it can't match: an uninvited address is checked like any other and always refused.
 const NO_CODE = "uninvited"
 
-export type BusinessEnv = { Variables: { businessId: string } }
+export type BusinessEnv = { Variables: { db: D1Database; businessId: string } }
 
 export function createCloud({
   config,
@@ -68,9 +69,6 @@ export function createCloud({
 
   const cloud = read()
   type Cloud = Exclude<ReturnType<typeof read>, string | { problem: string }>
-
-  const fail = (c: Context, status: 400 | 401 | 403 | 413 | 429 | 500 | 503, error: string, message: string) =>
-    c.json({ error, message }, status)
 
   const unavailable = (c: Context) => {
     if (cloud === "off") return fail(c, 503, "cloud_off", "The cloud is off on this server.")
@@ -116,25 +114,12 @@ export function createCloud({
 
   // A JSON object with these text fields and no others, or the response that says why not.
   async function fields<Name extends string>(c: Context, ...names: Name[]) {
-    const text = await readBody(c.req.raw, MAX_BODY)
-    if (text === null) return { refused: fail(c, 413, "too_large", "The request is too large.") }
-    let body: unknown
-    try {
-      body = JSON.parse(text)
-    } catch {
-      body = null
-    }
-    const record = body as Record<Name, string>
-    const fits =
-      typeof body === "object" &&
-      body !== null &&
-      !Array.isArray(body) &&
-      Object.keys(body).length === names.length &&
-      names.every((name) => Object.hasOwn(body, name) && typeof record[name] === "string")
-    return fits ? { record } : { refused: invalid(c) }
+    const body = await readObject(c, MAX_BODY, names)
+    // These routes say no more than that it isn't valid.
+    if (body.refused) return { refused: body.refused.status === 413 ? body.refused : invalid(c) }
+    const record = body.record as Record<Name, string>
+    return names.every((name) => typeof record[name] === "string") ? { record } : { refused: invalid(c) }
   }
-
-  const invalid = (c: Context) => fail(c, 400, "invalid_request", "The request isn't valid.")
 
   // Counts this send or try, or gives the refusal.
   async function limited(c: Context, cloud: Cloud, kind: "send" | "try", email: string) {
@@ -149,6 +134,8 @@ export function createCloud({
   }
 
   function routes(api: Hono) {
+    invoiceRoutes(api, requireBusiness, now)
+
     api.get("/v1/cloud/status", async (c) => {
       if (cloud === "off") return c.json({ on: false, email: null })
       if ("problem" in cloud) return unavailable(c)
@@ -236,6 +223,7 @@ export function createCloud({
     if (foreign(c)) return refuseForeign(c)
     const user = await userOf(c, cloud)
     if (!user) return signedOut(c)
+    c.set("db", cloud.db)
     c.set("businessId", await ensureBusiness(cloud.db, user.id))
     await next()
   }

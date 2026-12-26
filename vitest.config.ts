@@ -17,7 +17,16 @@ export default mergeConfig(
           },
         },
         // The server has no page, and Miniflare can't start inside jsdom.
-        { test: { name: "server", environment: "node", include: ["server/**/*.test.ts"] } },
+        {
+          test: {
+            name: "server",
+            environment: "node",
+            include: ["server/**/*.test.ts"],
+            // Some make hundreds of calls to a real D1, which is slow while other work runs. One that times out
+            // keeps writing to the database the next ones use, and they fail too.
+            testTimeout: 30_000,
+          },
+        },
       ],
     },
   })

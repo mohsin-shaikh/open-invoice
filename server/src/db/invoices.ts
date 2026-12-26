@@ -5,7 +5,13 @@ import type { D1Database } from "@cloudflare/workers-types"
 import type { SentInvoice } from "@open-invoice/shared"
 import { mustSend } from "./businesses.ts"
 import { safely } from "./db.ts"
-import { InvoiceChangedError, InvoiceTooLargeError, NotFoundError, NumberTakenError } from "./errors.ts"
+import {
+  InvoiceChangedError,
+  InvoiceTooLargeError,
+  InvoiceVoidError,
+  NotFoundError,
+  NumberTakenError,
+} from "./errors.ts"
 import { checkAmount, readWhole } from "./money.ts"
 
 export type InvoiceToSend = {
@@ -17,7 +23,7 @@ export type InvoiceToSend = {
 export type StoredInvoice = InvoiceToSend & { settled_outside: number; status: "open" | "void" }
 
 // D1 holds 2,000,000 bytes in a row. The rest is for the numbers, the times and SQLite's own bookkeeping.
-const ROW_MAX_BYTES = 1_900_000
+export const ROW_MAX_BYTES = 1_900_000
 
 function checkRow(...values: (string | null)[]) {
   const encoder = new TextEncoder()
@@ -50,8 +56,31 @@ export async function getSentInvoice(
   return { ...kept, invoice: readInvoice(content, logo), settled_outside: readWhole(row.settled_outside) }
 }
 
-// True when it's new. Sending the same invoice again keeps it, and takes the email and payment link given now:
-// a mistyped address or a missing link can be put right.
+// 256 bits, as base64url.
+function newToken() {
+  const bytes = crypto.getRandomValues(new Uint8Array(32))
+  return btoa(String.fromCharCode(...bytes))
+    .replaceAll("+", "-")
+    .replaceAll("/", "_")
+    .replace("=", "")
+}
+
+// Adds an open link, unless there's one already, the invoice isn't there or is void, or the business is stopped.
+export const addLink = (db: D1Database, businessId: string, documentId: string, also = "true") =>
+  db
+    .prepare(
+      `INSERT INTO invoice_links (token, business_id, document_id)
+       SELECT ?3, i.business_id, i.document_id FROM sent_invoices i JOIN businesses b USING (business_id)
+       WHERE i.business_id = ?1 AND i.document_id = ?2 AND i.status = 'open' AND b.stopped_at IS NULL AND ${also}
+       ON CONFLICT (business_id, document_id) WHERE closed_at IS NULL DO NOTHING`,
+    )
+    .bind(businessId, documentId, newToken())
+
+type SendState = { stopped: number; sent: number; status: string | null; token: string; due: number }
+
+// Stores the invoice and opens its link if it has none, in one batch: nothing can void or stop in between.
+// Sending the same invoice again keeps it, and takes the email and payment link given now: a mistyped address
+// or a missing link can be put right.
 export async function saveSentInvoice(
   db: D1Database,
   businessId: string,
@@ -84,7 +113,7 @@ export async function saveSentInvoice(
               .prepare("INSERT INTO sent_logos (business_id, document_id, logo) SELECT ?1, ?2, ?3 WHERE changes() = 1")
               .bind(businessId, document_id, logo),
           ]
-    return db.batch<{ stopped: number; sent: number }>([
+    return db.batch<SendState>([
       insert,
       ...addLogo,
       // Matches the same invoice only, the one just added included.
@@ -92,27 +121,34 @@ export async function saveSentInvoice(
         .prepare(
           `UPDATE sent_invoices SET client_email = ?7, payment_link = ?8
            WHERE business_id = ?1 AND document_id = ?2 AND books_id = ?3 AND number = ?4 AND total = ?5
-             AND content = ?6
+             AND content = ?6 AND status = 'open'
              AND (SELECT logo FROM sent_logos WHERE business_id = ?1 AND document_id = ?2) IS ?9
              AND EXISTS (SELECT 1 FROM businesses WHERE business_id = ?1 AND stopped_at IS NULL)
            RETURNING 1`,
         )
         .bind(businessId, document_id, books_id, number, total, content, client_email, payment_link, logo),
+      // The statement before matched only if this invoice was taken, so a refused one opens no link.
+      addLink(db, businessId, document_id, "changes() = 1"),
       db
         .prepare(
-          `SELECT stopped_at IS NOT NULL AS stopped,
-             EXISTS (SELECT 1 FROM sent_invoices WHERE business_id = ?1 AND document_id = ?2) AS sent
-           FROM businesses WHERE business_id = ?1`,
+          `SELECT b.stopped_at IS NOT NULL AS stopped, i.document_id IS NOT NULL AS sent, i.status, l.token,
+             max(i.total - i.settled_outside, 0) AS due
+           FROM businesses b
+           LEFT JOIN sent_invoices i ON i.business_id = b.business_id AND i.document_id = ?2
+           LEFT JOIN invoice_links l
+             ON l.business_id = b.business_id AND l.document_id = ?2 AND l.closed_at IS NULL
+           WHERE b.business_id = ?1`,
         )
         .bind(businessId, document_id),
     ])
   })
 
-  const { sent } = mustSend(results.at(-1)!.results[0])
-  if (results[0].results.length) return true
-  if (results.at(-2)!.results.length) return false
-  // No row for this invoice, so it was the number that conflicted.
-  throw sent ? new InvoiceChangedError() : new NumberTakenError()
+  const { sent, status, token, due } = mustSend(results.at(-1)!.results[0])
+  if (status === "void") throw new InvoiceVoidError()
+  const added = results[0].results.length > 0
+  // No row for this invoice means it was the number that conflicted.
+  if (!added && !results.at(-3)!.results.length) throw sent ? new InvoiceChangedError() : new NumberTakenError()
+  return { added, token, due: readWhole(due) }
 }
 
 // Returns what is still due, never below 0.

@@ -109,7 +109,7 @@ export const changed = (changes: Partial<InvoiceToSend["invoice"]>): InvoiceToSe
 })
 
 // Children first.
-export const TABLES = ["sent_logos", "invoice_links", "events", "sent_invoices", "businesses"]
+export const TABLES = ["sent_logos", "invoice_links", "events", "sent_invoices", "cloud_sends", "businesses"]
 
 export const clearTables = (db: D1Database) => db.batch(TABLES.map((table) => db.prepare(`DELETE FROM ${table}`)))
 

@@ -1,9 +1,13 @@
-// How often a code can be sent and tried. Kept in D1, as the assistant's limits are.
+// How often a code can be sent and tried, and an invoice sent. Kept in D1, as the assistant's limits are.
 
 import type { D1Database } from "@cloudflare/workers-types"
 import { safely } from "../db/db.ts"
 
 const HOUR = 3_600_000
+const DAY = 24 * HOUR
+
+// For one business in one UTC day, new or again.
+export const SENDS_PER_DAY = 100
 
 export const CODE_LIFE = 600_000
 export const CODE_TRIES = 3
@@ -66,4 +70,22 @@ export async function tryCode(db: D1Database, addressHash: string, time: number)
       .run(),
   )
   return taken.meta.changes > 0
+}
+
+// Counts one invoice sent, or says how many seconds until the next UTC day. A refused one isn't counted.
+export async function takeSend(db: D1Database, businessId: string, time: number) {
+  const day = Math.floor(time / DAY)
+  const counted = await safely(() =>
+    db
+      .prepare(
+        `INSERT INTO cloud_sends (business_id, day, count) VALUES (?1, ?2, 1)
+         ON CONFLICT (business_id) DO UPDATE SET
+           count = CASE WHEN excluded.day > day THEN 1 ELSE count + 1 END,
+           day = max(day, excluded.day)
+         WHERE excluded.day > day OR count < ?3`,
+      )
+      .bind(businessId, day, SENDS_PER_DAY)
+      .run(),
+  )
+  return counted.meta.changes ? null : Math.ceil(((day + 1) * DAY - time) / 1000)
 }
