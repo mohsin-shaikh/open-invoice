@@ -93,7 +93,7 @@ function setup({ env = ENV, database = db }: { env?: Record<string, string>; dat
         ...SENDING,
         invoice: { ...invoice, document_id: doc, ...changes },
       })
-    const sentToken = async (response: Promise<Response>) => ((await (await response).json()) as SendAnswer).token
+    const sentToken = async (response: Promise<Response>) => tokenOf((await (await response).json()) as SendAnswer)
     const businessId = async () => {
       await as("GET", "events")
       const row = await db
@@ -107,6 +107,8 @@ function setup({ env = ENV, database = db }: { env?: Record<string, string>; dat
 
   return { app, ask, person, lines }
 }
+
+const tokenOf = ({ url }: SendAnswer) => url.slice(url.lastIndexOf("/") + 1)
 
 async function reply(response: Response | Promise<Response>) {
   const got = await response
@@ -149,7 +151,7 @@ describe("every route", () => {
       const run = async (id: string) => {
         const response = await bob.as(route.method, route.path(id), route.body?.(id))
         const text = await response.text()
-        return [response.status, [...response.headers], text.replace(/"token":"[^"]+"/, '"token":""')]
+        return [response.status, [...response.headers], text.replace(/"url":"[^"]+"/, '"url":""')]
       }
       const unknown = await run(UNKNOWN)
       expect(await run(DOC), `${route.method} ${route.path(":id")}`).toEqual(unknown)
@@ -213,7 +215,7 @@ describe("every route", () => {
     const { person } = setup()
     const ada = await person(ADA)
     const first = await reply(ada.send())
-    expect(first).toEqual([201, { token: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/), due: 36000 }])
+    expect(first).toEqual([201, { url: expect.stringMatching(/^http:\/\/localhost\/i\/[A-Za-z0-9_-]{43}$/), due: 36000 }])
     expect(await reply(ada.send())).toEqual([200, first[1]])
     for (const route of ROUTES.slice(1).filter((route) => !(route.method === "POST" && route.path("").endsWith("link")))) {
       const run = () => reply(ada.as(route.method, route.path(DOC), route.body?.(DOC)))
@@ -234,7 +236,7 @@ describe("sending", () => {
       client_email: "  PAY@Initech.Example ",
       payment_link: " https://PayPal.me/a ",
     })
-    const { token } = (await response.json()) as SendAnswer
+    const token = tokenOf((await response.json()) as SendAnswer)
     expect(response.status).toBe(201)
     const found = await invoiceByToken(db, token)
     expect(found?.invoice).toEqual({ ...invoice, logo: BIG_LOGO })
@@ -248,9 +250,9 @@ describe("sending", () => {
     const token = await ada.sentToken(ada.send())
     const settled = (amount: number) => reply(ada.as("PUT", `invoices/${DOC}/settled`, { amount }))
     expect(await settled(1000)).toEqual([200, { due: 35000 }])
-    expect(await reply(ada.send())).toEqual([200, { token, due: 35000 }])
+    expect(await reply(ada.send())).toEqual([200, { url: `${ORIGIN}/i/${token}`, due: 35000 }])
     expect(await settled(Number.MAX_SAFE_INTEGER)).toEqual([200, { due: 0 }])
-    expect(await reply(ada.send())).toEqual([200, { token, due: 0 }])
+    expect(await reply(ada.send())).toEqual([200, { url: `${ORIGIN}/i/${token}`, due: 0 }])
     expect(await settled(0)).toEqual([200, { due: 36000 }])
   })
 
@@ -367,7 +369,7 @@ describe("at once", () => {
     const ada = await person(ADA)
     const answers = await Promise.all(Array.from({ length: 6 }, () => ada.send({ logo: SMALL_LOGO })))
     expect(answers.map((one) => one.status).sort()).toEqual([200, 200, 200, 200, 200, 201])
-    const tokens = await Promise.all(answers.map(async (one) => ((await one.json()) as SendAnswer).token))
+    const tokens = await Promise.all(answers.map(async (one) => tokenOf((await one.json()) as SendAnswer)))
     expect(new Set(tokens).size).toBe(1)
     expect(await links()).toHaveLength(1)
   })
@@ -398,6 +400,23 @@ describe("at once", () => {
     const working = await Promise.all([first, ...tokens].map((token) => invoiceByToken(db, token)))
     expect(working.filter(Boolean)).toHaveLength(1)
     expect(await open()).toHaveLength(1)
+  })
+})
+
+describe("the link answered", () => {
+  it("is on the app's address, or on the invoice page's own", async () => {
+    for (const [env, origin] of [
+      [ENV, ORIGIN],
+      [{ ...ENV, INVOICE_ORIGIN: "https://pay.example" }, "https://pay.example"],
+    ] as const) {
+      await db.batch(TABLES.map((table) => db.prepare(`DELETE FROM "${table}"`)))
+      const { person } = setup({ env })
+      const ada = await person(ADA)
+      const link = new RegExp(`^${origin}/i/[A-Za-z0-9_-]{43}$`)
+      expect(((await (await ada.send()).json()) as SendAnswer).url).toMatch(link)
+      const replaced = await (await ada.as("POST", `invoices/${DOC}/link`)).json()
+      expect(replaced).toEqual({ url: expect.stringMatching(link) })
+    }
   })
 })
 

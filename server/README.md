@@ -30,6 +30,7 @@ To run it on your computer, copy `.dev.vars.example` to `.dev.vars`, both at the
 | `AUTH_SECRET` | none | For accounts: 32 characters or more. `openssl rand -hex 32` makes one |
 | `INVITED_EMAILS` | none | For accounts: the addresses that may sign in, comma separated |
 | `EMAIL_FROM` | none | For accounts: the address the codes come from, alone, such as `signin@example.com` |
+| `INVOICE_ORIGIN` | none | For accounts, optional: an [address of its own](#an-address-of-its-own) for the invoice page |
 
 The assistant is on only when a provider is named and its key is set. With no access codes, the server refuses every
 command. If an assistant setting can't be read, every `/api` request answers 500, the log says which setting, and the app's
@@ -76,19 +77,51 @@ All are under `/api/v1/cloud`, need the session cookie, and, to change something
 
 | Route | Body | Answers |
 | --- | --- | --- |
-| `PUT /invoices/:id` | `{ "invoice", "client_email", "payment_link" }` | `{ "token", "due" }`; 201 when new, 200 when sent again |
+| `PUT /invoices/:id` | `{ "invoice", "client_email", "payment_link" }` | `{ "url", "due" }`; 201 when new, 200 when sent again |
 | `PUT /invoices/:id/settled` | `{ "amount" }`, in cents | `{ "due" }` |
 | `POST /invoices/:id/void` | | `{ "ok": true }` |
-| `POST /invoices/:id/link` | | `{ "token" }` of a new link; the old one stops working |
+| `POST /invoices/:id/link` | | `{ "url" }` of a new link; the old one stops working |
 | `DELETE /invoices/:id/link` | | `{ "ok": true }` |
 | `DELETE /invoices` | | `{ "ok": true }`, after deleting every invoice and link |
 | `GET /events?after=0` | | `{ "events", "more" }`, oldest first, at most 100 |
 
+- `url` is the client's link, `/i/<token>` on `INVOICE_ORIGIN` or else on the address that was asked.
 - `:id` is the invoice's `document_id`, and `invoice` is a `SentInvoice` from `packages/shared`.
 - A business can send 100 times in a UTC day.
 - A void invoice can't be sent again or get a new link. A stopped business can't send or get a link.
 - The answers and error codes are typed in `packages/shared/src/cloud/api.ts`.
 - Cloudflare's invocation logs are off in `wrangler.jsonc`, since they'd hold each request's URL.
+
+## The invoice page
+
+What a client opens: `/i/<token>`. It's a second page of the same build (`client/invoice.html`, code in
+`client/src/invoicePage`) that never loads the app or the books. The server answers every token with that one file,
+so nothing about an invoice is in it, and the page then asks:
+
+| Route under `/api/v1/public` | Answers |
+| --- | --- |
+| `GET /invoices/:token` | `{ "invoice", "status", "settled_outside", "due", "payment_link" }`; the invoice has no `books_id` |
+| `POST /invoices/:token/viewed` | `{ "ok": true }`; needs the `Origin` header and takes no body |
+
+- A link that's closed, replaced, unknown or badly formed, a stopped business, and a cloud that's off or set up
+  wrong all answer the same 404.
+- The page sends `viewed` after it has been on screen for two seconds. It adds one `viewed` event for each link, and
+  none for a void invoice. Add `#preview` to the link to look without it counting.
+- The page and its file are sent with a content policy that allows only their own scripts, styles and requests, and
+  with `no-store`, `no-referrer` and `noindex`. The headers are in `server/src/static.ts` and, for the file asked for
+  by name, `client/public/_headers`.
+
+### An address of its own
+
+With `INVOICE_ORIGIN` set, such as `https://pay.example.com`, add that domain to the Worker too. It must not be the
+address the app is used at, or the app stops loading there. It's `https` and nothing after the host; `http` only
+for `localhost`. A wrong value turns off only the cloud.
+
+- On that address the Worker answers `/i/...` and `/api/v1/public/...`, and 404s everything else.
+- On the app's address, `/i/...` redirects there and the public routes answer 404.
+- Files that exist are answered before the Worker runs, so on both addresses anyone can still get what's in
+  `client/dist`: `/assets/*`, `/index.html` (which opens the app, with empty storage of that address's own),
+  `/sw.js`, `/manifest.webmanifest`, `/favicon.svg` and `/invoice.html`. None of them holds anyone's data.
 
 ## The database
 

@@ -28,10 +28,16 @@ self.addEventListener("activate", (event) => {
   )
 })
 
+// The invoice page a client opens, and its address. It's none of the app's, and is never kept.
+function isInvoice(url) {
+  return url.pathname.startsWith("/i/") || url.pathname === "/invoice.html"
+}
+
 function shouldCache(url) {
   if (url.origin !== self.location.origin) return false
   if (url.pathname === "/sw.js") return false
   if (url.pathname.startsWith("/api/")) return false
+  if (isInvoice(url)) return false
   return true
 }
 
@@ -89,6 +95,8 @@ self.addEventListener("fetch", (event) => {
   if (url.pathname === "/sw.js") return
   // The server's answers are never cached, and never stood in for.
   if (url.pathname.startsWith("/api/")) return
+  // Left to the browser: kept as a page, it would stand in for the app.
+  if (isInvoice(url)) return
   const isPage = request.mode === "navigate" && request.destination === "document"
   event.respondWith(isPage ? page(request) : networkFirst(request))
 })

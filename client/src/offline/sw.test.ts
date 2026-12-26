@@ -49,10 +49,10 @@ function worker({ caches: names = [] as string[] } = {}) {
     })
     return (await answer!).text()
   }
-  const handles = (path: string) => {
+  const handles = (path: string, mode = "cors", destination = "") => {
     let handled = false
     listeners.get("fetch")!({
-      request: { url: urlOf(path), method: "GET", mode: "cors", destination: "" },
+      request: { url: urlOf(path), method: "GET", mode, destination },
       respondWith: (response: Promise<Response>) => {
         handled = true
         void response.catch(() => {})
@@ -117,4 +117,21 @@ test("leaves the server's answers alone", async () => {
   expect(app.handles("/api/health")).toBe(false)
   await app.message(["/api/v1/assistant/status", "/assets/a.js"])
   expect([...app.cached.keys()]).toEqual(["https://app.test/assets/a.js"])
+})
+
+test("leaves the invoice page alone, and offline still opens the app", async () => {
+  const app = worker()
+  await app.install()
+  await app.visit("/clients")
+  const kept = () => Promise.all([...app.cached].map(async ([url, response]) => [url, await response.clone().text()]))
+  const before = await kept()
+  app.net.version = 2
+  for (const path of ["/i/abc", "/i/abc#preview", "/invoice.html"]) {
+    expect(app.handles(path, "navigate", "document")).toBe(false)
+    expect(app.handles(path)).toBe(false)
+  }
+  await app.message(["/i/abc", "/invoice.html", "/i/", "/api/v1/public/invoices/abc"])
+  expect(await kept()).toEqual(before)
+  app.net.online = false
+  expect(await app.visit("/invoices")).toBe("page 1")
 })

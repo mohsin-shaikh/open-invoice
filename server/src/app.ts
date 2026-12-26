@@ -1,14 +1,15 @@
 // The Hono app. It listens to nothing: worker.ts serves it on Cloudflare, tests call app.request().
 
 import { TOOLS_VERSION } from "@open-invoice/shared"
-import { Hono } from "hono"
+import { Hono, type MiddlewareHandler } from "hono"
 import { createAccess } from "./access.ts"
 import { callsHandler, type Log } from "./calls.ts"
 import { createCloud, type CloudServices } from "./cloud/routes.ts"
 import { PROVIDERS, type Config } from "./config.ts"
 import type { Limits } from "./limits.ts"
 import type { Provider } from "./providers/types.ts"
-import { serveApp, type Assets } from "./static.ts"
+import { publicRoutes } from "./cloud/publicInvoices.ts"
+import { atOrigin, serveApp, serveInvoicePage, type Assets } from "./static.ts"
 
 export type AppOptions = {
   config: Config
@@ -22,8 +23,24 @@ export type AppOptions = {
   log: Log
 }
 
+type Shell = { now: () => number; log: Log; invoiceOrigin: string | null }
+
+// The invoice page's own address has that page and what it asks, and nothing else of the server. Files that
+// exist never get here.
+const onlyInvoices =
+  (origin: string): MiddlewareHandler =>
+  async (c, next) => {
+    const { method, path } = c.req
+    const page = path.startsWith("/i/") && (method === "GET" || method === "HEAD")
+    if (!atOrigin(c.req.url, origin) || page || path.startsWith("/api/v1/public/")) return next()
+    return c.json({ error: "not_found", message: "There's nothing at this address." }, 404, {
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+    })
+  }
+
 // What every app has: errors as JSON, and an /api that is never stored and never the app.
-function createShell({ now, log }: { now: () => number; log: Log }, routes: (api: Hono) => void) {
+function createShell({ now, log, invoiceOrigin }: Shell, routes: (api: Hono) => void) {
   const app = new Hono()
 
   app.onError((error, c) => {
@@ -32,6 +49,8 @@ function createShell({ now, log }: { now: () => number; log: Log }, routes: (api
     c.header("Cache-Control", "no-store")
     return c.json({ error: "internal", message: "Something went wrong on the server." }, 500)
   })
+
+  if (invoiceOrigin) app.use("*", onlyInvoices(invoiceOrigin))
 
   const api = new Hono()
   api.use("*", async (c, next) => {
@@ -44,13 +63,28 @@ function createShell({ now, log }: { now: () => number; log: Log }, routes: (api
 }
 
 // For settings that can't be read: /api says so, and the app's pages still load.
-export function createBrokenApp({ reason, assets, now, log }: { reason: string; assets: Assets; now: () => number; log: Log }) {
-  const app = createShell({ now, log }, (api) => {
+export function createBrokenApp({
+  reason,
+  assets,
+  invoiceOrigin = null,
+  now,
+  log,
+}: {
+  reason: string
+  assets: Assets
+  invoiceOrigin?: string | null
+  now: () => number
+  log: Log
+}) {
+  const app = createShell({ now, log, invoiceOrigin }, (api) => {
+    // A client is told no more than that the invoice isn't available.
+    publicRoutes(api, { cloud: { problem: reason }, invoiceOrigin, now, log })
     api.all("*", (c) => {
       log({ time: new Date(now()).toISOString(), status: 500, error: "bad_config", reason })
       return c.json({ error: "bad_config", message: "The server's settings are wrong. Its log says which." }, 500)
     })
   })
+  serveInvoicePage(app, assets, invoiceOrigin)
   serveApp(app, assets)
   return app
 }
@@ -59,7 +93,8 @@ export function createApp({ config, provider, limits, assets, cloud, now, log }:
   const checkAccess = createAccess(config.accessCodes)
   const assistant = config.accessCodes.length && provider ? config.assistant : null
 
-  const app = createShell({ now, log }, (api) => {
+  const { invoiceOrigin } = config
+  const app = createShell({ now, log, invoiceOrigin }, (api) => {
     api.get("/health", (c) => c.json({ ok: true }))
     api.get("/v1/assistant/status", (c) => {
       const authorization = c.req.header("authorization")
@@ -82,11 +117,12 @@ export function createApp({ config, provider, limits, assets, cloud, now, log }:
         log,
       }),
     )
-    createCloud({ config: config.cloud, services: cloud, now, log }).routes(api)
+    createCloud({ config: config.cloud, invoiceOrigin, services: cloud, now, log }).routes(api)
     api.all("*", (c) => c.json({ error: "not_found", message: "There's nothing at this address." }, 404))
   })
 
   // Only for what isn't under /api, which has answered already.
+  serveInvoicePage(app, assets, invoiceOrigin)
   serveApp(app, assets)
 
   return app

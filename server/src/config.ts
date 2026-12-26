@@ -35,6 +35,8 @@ export type CloudConfig = { secret: string; invited: string[]; from: string } | 
 
 export type Config = {
   cloud: CloudConfig
+  // Where the invoice page is served on its own, or null to serve everything at one address.
+  invoiceOrigin: string | null
   // null when no provider is chosen or its key is missing.
   assistant: { provider: ProviderName; model: string; apiKey: string } | null
   accessCodes: string[]
@@ -50,6 +52,15 @@ function wholeNumber(name: string, text: string | undefined, fallback: number, m
   const value = Number(text)
   if (!/^\d+$/.test(text) || value > max) throw new Error(`${name} must be a whole number from 0 to ${max}.`)
   return value
+}
+
+// An origin alone, so a link is it and a path. Plain http only for a computer's own address.
+export function readOrigin(text: string | undefined): string | null {
+  const given = text?.trim().replace(/\/$/, "")
+  if (!given || !URL.canParse(given)) return null
+  const url = new URL(given)
+  const safe = url.protocol === "https:" || (url.protocol === "http:" && url.hostname === "localhost")
+  return safe && url.origin === given.toLowerCase() ? url.origin : null
 }
 
 function readCloud(get: (name: string) => string | undefined): CloudConfig {
@@ -71,6 +82,8 @@ function readCloud(get: (name: string) => string | undefined): CloudConfig {
   if (!invited.length) return { problem: "INVITED_EMAILS has no address." }
   const from = readEmail(get("EMAIL_FROM"))
   if (!from) return { problem: "EMAIL_FROM must be an email address alone, with no name." }
+  if (get("INVOICE_ORIGIN") && !readOrigin(get("INVOICE_ORIGIN")))
+    return { problem: "INVOICE_ORIGIN must be an https address with nothing after the host." }
   return { secret, invited: invited as string[], from }
 }
 
@@ -93,6 +106,7 @@ export function readConfig(env: Record<string, string | undefined>): Config {
 
   return {
     cloud: readCloud(get),
+    invoiceOrigin: readOrigin(get("INVOICE_ORIGIN")),
     assistant:
       provider && apiKey ? { provider, apiKey, model: get("ASSISTANT_MODEL") ?? PROVIDERS[provider].model } : null,
     accessCodes,

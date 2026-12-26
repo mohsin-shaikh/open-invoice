@@ -41,4 +41,6 @@ export type PaperProps = {
   source?: string | null
   /** How a sales receipt was paid. */
   method?: string | null
+  /** On the client's page: what of an invoice was paid or credited, as one amount in minor units. */
+  settled?: number
 }

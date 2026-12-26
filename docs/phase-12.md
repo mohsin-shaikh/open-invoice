@@ -175,3 +175,41 @@ session, never from the request. This step sends no email: that's step 6.
 | `invoice_changed`, `number_taken`, `invoice_void` | 409 |
 | `too_large` | 413 |
 | `rate_limited`, with `Retry-After` | 429 |
+
+## 5. Invoice page
+
+What the client opens: `/i/<token>`. It draws the paper from the `SentInvoice` and knows nothing about the books.
+
+- **Its own entry** in the same Vite build, `client/invoice.html`, with its code in `client/src/invoicePage`. It never
+  loads the database, sql.js, the app or ui-sdk, and doesn't register the service worker. A test follows its imports.
+- The Worker answers `/i/<token>` with that file and never puts anything about the invoice in it, so a link preview
+  shows none. The page then asks `GET /api/v1/public/invoices/<token>`.
+- **The answer** has the invoice without `books_id`, `status`, `settled_outside`, `due` and `payment_link`. Never the
+  client's email or anything about the account.
+- A link that's closed, replaced, unknown or badly formed, a stopped business, and a cloud that's off all look the
+  same: "This invoice isn't available. Ask the business that sent it for a new link." A server that can't be reached
+  says that instead, with Try again.
+- **What's due** stands above the paper, and the paper agrees with it: what was settled is one row, "Paid or credited".
+  When nothing is due it says so. A void invoice says so and shows no Pay button.
+- **Pay** opens the payment link in a new tab, with no referrer. It names the provider, and says the amount and invoice
+  number to enter if the provider asks. The link is checked again with `readPaymentLink` before it's
+  used. Without one, there's no button.
+- **Print** prints the paper alone.
+- **Viewed**: after the page has been visible for two seconds in all, it sends `POST .../viewed` once. The server adds
+  a `viewed` event once for each link, in one batch, and none for a void invoice. `#preview` at the end of the address
+  sends nothing, for the business's own look. It's a hint, not proof.
+- **Safe on the app's own address**, which is all a one-click deploy has. `sw.js` leaves `/i/` alone. The page has a
+  content policy that allows its own scripts, styles and requests, and images from data URLs, and nothing else; it
+  can't be framed, isn't indexed, isn't stored, and sends no referrer.
+- **Better on its own**: `INVOICE_ORIGIN`, such as `https://pay.example.com`, is optional. When it's set, that address
+  serves only the invoice page and what it needs, and `/i/` on the app's address redirects there.
+- Sending and replacing a link now answer `url`, in place of `token`, so the app never builds one itself.
+- The token is never logged.
+
+A link to report a false invoice comes with the email, in step 6.
+
+Known limits:
+
+- Cloudflare answers built files before the Worker runs, so `/index.html` and the app's scripts can still be opened on
+  the `INVOICE_ORIGIN` address. They'd have none of anyone's books there.
+- `INVOICE_ORIGIN` must not be the app's own address: the app would stop loading there.

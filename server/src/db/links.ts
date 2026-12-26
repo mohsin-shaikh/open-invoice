@@ -72,6 +72,47 @@ export async function replaceLink(db: D1Database, businessId: string, documentId
   return token
 }
 
+// Records that the invoice was viewed, once for each link and never for a void one. Says whether the link
+// works, which is the answer whether or not anything was recorded.
+export async function markViewed(db: D1Database, token: string) {
+  const results = await safely(() =>
+    db.batch([
+      db
+        .prepare(
+          `UPDATE invoice_links SET viewed_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+           WHERE token = ?1 AND closed_at IS NULL AND viewed_at IS NULL
+             AND EXISTS (SELECT 1 FROM sent_invoices i JOIN businesses b USING (business_id)
+               WHERE i.business_id = invoice_links.business_id AND i.document_id = invoice_links.document_id
+                 AND i.status = 'open' AND b.stopped_at IS NULL)`,
+        )
+        .bind(token),
+      // changes() is what the statement just before did, so these two follow only a first view. Each must
+      // stay where it is.
+      db
+        .prepare(
+          `UPDATE businesses SET last_event = last_event + 1
+           WHERE changes() = 1 AND business_id = (SELECT business_id FROM invoice_links WHERE token = ?1)`,
+        )
+        .bind(token),
+      db
+        .prepare(
+          `INSERT INTO events (business_id, number, type, document_id)
+           SELECT b.business_id, b.last_event, 'viewed', l.document_id
+           FROM invoice_links l JOIN businesses b USING (business_id)
+           WHERE l.token = ?1 AND changes() = 1`,
+        )
+        .bind(token),
+      db
+        .prepare(
+          `SELECT 1 FROM invoice_links l JOIN businesses b USING (business_id)
+           WHERE l.token = ?1 AND l.closed_at IS NULL AND b.stopped_at IS NULL`,
+        )
+        .bind(token),
+    ]),
+  )
+  return results[3].results.length > 0
+}
+
 export type PublicInvoice = {
   business_id: string
   business_name: string

@@ -70,8 +70,16 @@ function documentId(c: Context) {
   return id
 }
 
-export function invoiceRoutes(api: Hono, requireBusiness: MiddlewareHandler<BusinessEnv>, now: () => number) {
+export function invoiceRoutes(
+  api: Hono,
+  requireBusiness: MiddlewareHandler<BusinessEnv>,
+  invoiceOrigin: string | null,
+  now: () => number,
+) {
   const ok = (c: Context) => c.json<OkAnswer>({ ok: true })
+  // The app is given the whole link, so it never builds one. A change has passed the Origin check, so the
+  // request's own origin is the app's.
+  const link = (c: Context, token: string) => `${invoiceOrigin ?? new URL(c.req.url).origin}/i/${token}`
 
   api.put("/v1/cloud/invoices/:id", requireBusiness, (c) =>
     refusing(c, async () => {
@@ -88,9 +96,9 @@ export function invoiceRoutes(api: Hono, requireBusiness: MiddlewareHandler<Busi
       if (c.req.param("id") !== invoice.document_id) return invalid(c, "document_id isn't the one in the address")
       const client_email = readEmail(body.record.client_email)
       if (!client_email) return invalid(c, "client_email isn't an email address")
-      const link = body.record.payment_link
-      const payment_link = link === null ? null : readPaymentLink(link)
-      if (link !== null && !payment_link) return invalid(c, "payment_link isn't a link to a payment provider")
+      const given = body.record.payment_link
+      const payment_link = given === null ? null : readPaymentLink(given)
+      if (given !== null && !payment_link) return invalid(c, "payment_link isn't a link to a payment provider")
 
       const { db, businessId } = c.var
       // So a stopped business's tries aren't counted. Saving checks it again, inside its SQL.
@@ -102,7 +110,7 @@ export function invoiceRoutes(api: Hono, requireBusiness: MiddlewareHandler<Busi
       }
 
       const { added, token, due } = await saveSentInvoice(db, businessId, { invoice, client_email, payment_link })
-      return c.json<SendAnswer>({ token, due }, added ? 201 : 200)
+      return c.json<SendAnswer>({ url: link(c, token), due }, added ? 201 : 200)
     }),
   )
 
@@ -128,7 +136,7 @@ export function invoiceRoutes(api: Hono, requireBusiness: MiddlewareHandler<Busi
   api.post("/v1/cloud/invoices/:id/link", requireBusiness, (c) =>
     refusing(c, async () => {
       const token = await replaceLink(c.var.db, c.var.businessId, documentId(c))
-      return c.json<LinkAnswer>({ token })
+      return c.json<LinkAnswer>({ url: link(c, token) })
     }),
   )
 

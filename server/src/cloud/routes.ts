@@ -12,6 +12,7 @@ import { signInEmail } from "../email/signInEmail.ts"
 import { networkBucket, readEmail } from "./address.ts"
 import { invoiceRoutes } from "./invoices.ts"
 import { newCode, take, tryCode } from "./limits.ts"
+import { publicRoutes } from "./publicInvoices.ts"
 import { fail, invalid, readObject } from "./replies.ts"
 
 // What the cloud needs from where it runs. A missing one is a wrong setting.
@@ -31,11 +32,13 @@ export type BusinessEnv = { Variables: { db: D1Database; businessId: string } }
 
 export function createCloud({
   config,
+  invoiceOrigin = null,
   services,
   now,
   log,
 }: {
   config: CloudConfig
+  invoiceOrigin?: string | null
   services: CloudServices | undefined
   now: () => number
   log: Log
@@ -134,7 +137,8 @@ export function createCloud({
   }
 
   function routes(api: Hono) {
-    invoiceRoutes(api, requireBusiness, now)
+    invoiceRoutes(api, requireBusiness, invoiceOrigin, now)
+    publicRoutes(api, { cloud, invoiceOrigin, now, log })
 
     api.get("/v1/cloud/status", async (c) => {
       if (cloud === "off") return c.json({ on: false, email: null })

@@ -1,0 +1,222 @@
+/* The page around the paper. It follows the computer's light or dark; the paper stays paper. The colors are
+   the app's. */
+:root {
+  color-scheme: light dark;
+  --page-background: oklch(0.967 0 0);
+  --page-foreground: oklch(0.145 0 0);
+  --page-muted: oklch(0.45 0 0);
+  --page-border: oklch(0.87 0 0);
+  color: var(--page-foreground);
+  background: var(--page-background);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page-background: oklch(0.226 0 0);
+    --page-foreground: oklch(0.985 0 0);
+    --page-muted: oklch(0.75 0 0);
+    --page-border: oklch(0.4 0 0);
+  }
+}
+
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  line-height: 1.45;
+}
+
+.page {
+  box-sizing: border-box;
+  max-width: calc(8.5in + 2rem);
+  margin-inline: auto;
+  padding: 1.5rem 1rem 3rem;
+}
+
+.page-summary {
+  margin-block-end: 1.5rem;
+  overflow-wrap: anywhere;
+}
+
+/* Still there for a screen reader, but nothing flashes. */
+.page-summary[data-quiet] {
+  visibility: hidden;
+}
+
+.page-summary :is(h1, p) {
+  margin: 0;
+}
+
+.page-summary h1 {
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+
+.page-status {
+  margin-block-start: 0.25rem;
+}
+
+.page-status[data-due] {
+  font-size: 2rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.page-hint {
+  color: var(--page-muted);
+  font-size: 0.875rem;
+}
+
+.page-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-block: 1rem 0.5rem;
+}
+
+.page-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-height: 2.75rem;
+  padding: 0.5rem 1.25rem;
+  border: 1px solid var(--page-border);
+  border-radius: 0.5rem;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.page-pay {
+  border-color: var(--page-foreground);
+  background: var(--page-foreground);
+  color: var(--page-background);
+}
+
+.page :focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+/* Too narrow to shrink a sheet and still read it, so the paper is set again in one column at full size. */
+@media screen and (max-width: 44rem) {
+  .page-paper .nx-paper-scale {
+    width: auto;
+    zoom: 1 !important;
+  }
+
+  .page-paper .nx-paper[data-size] {
+    width: auto;
+    min-height: 0;
+    padding: 1.25rem 1rem;
+    font-size: 14px;
+  }
+
+  .page-paper .nx-paper[data-layout="classic"] .nx-paper-head {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 1rem;
+  }
+
+  .page-paper .nx-paper[data-layout="classic"] .nx-paper-heading {
+    flex: auto;
+    text-align: start;
+  }
+
+  .page-paper .nx-paper[data-layout="classic"] .nx-paper-facts > div {
+    justify-content: flex-start;
+  }
+
+  .page-paper .nx-paper[data-layout="modern"] .nx-paper-head {
+    flex-wrap: wrap;
+    gap: 0.5rem 1rem;
+  }
+
+  .page-paper .nx-paper[data-layout] .nx-paper-parties {
+    grid-auto-flow: row;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+  }
+
+  .page-paper .nx-paper[data-layout="modern"] .nx-paper-foot {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+  }
+
+  .page-paper .nx-paper[data-layout="modern"] .nx-paper-foot > .nx-paper-totals {
+    grid-column: 1;
+  }
+
+  .page-paper .nx-paper[data-layout="modern"] .nx-paper-extras {
+    grid-row: 2;
+  }
+
+  .page-paper .nx-paper .nx-paper-totals {
+    width: 100%;
+  }
+
+  /* Each line becomes a block: what it is, then "2 hour × $180.00" with the amount at the end. */
+  .page-paper .nx-paper .nx-paper-lines,
+  .page-paper .nx-paper .nx-paper-lines tbody {
+    display: block;
+  }
+
+  .page-paper .nx-paper .nx-paper-lines tbody {
+    border-top: 2px solid var(--nx-paper-accent);
+  }
+
+  .page-paper .nx-paper .nx-paper-lines thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .page-paper .nx-paper .nx-paper-lines tbody tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: 0.35rem;
+    padding-block: 0.5rem;
+    border-bottom: 1px solid #ddd;
+  }
+
+  .page-paper .nx-paper[data-layout] .nx-paper-lines tbody td {
+    width: auto;
+    padding: 0;
+    border: 0;
+  }
+
+  .page-paper .nx-paper[data-layout] .nx-paper-lines tbody td:first-child {
+    width: 100%;
+  }
+
+  .page-paper .nx-paper .nx-paper-lines td:empty {
+    display: none;
+  }
+
+  .page-paper .nx-paper .nx-paper-lines td:nth-child(3):not(:empty)::before {
+    content: "× ";
+  }
+
+  .page-paper .nx-paper .nx-paper-lines td:nth-child(4):not(:last-child)::before {
+    content: "· Discount ";
+  }
+
+  .page-paper .nx-paper .nx-paper-lines td:last-child {
+    margin-inline-start: auto;
+    font-weight: 600;
+  }
+}
+
+@media print {
+  :root {
+    color-scheme: light;
+    background: #fff;
+  }
+}
