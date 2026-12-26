@@ -38,6 +38,8 @@ export async function deleteAccount(
   await safely(() =>
     db.batch([
       gone("events", OWN),
+      gone("invoice_emails", OWN),
+      gone("cloud_emails", OWN),
       gone("invoice_links", OWN),
       gone("sent_logos", OWN),
       gone("sent_invoices", OWN),

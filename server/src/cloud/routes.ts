@@ -10,6 +10,7 @@ import type { CloudConfig } from "../config.ts"
 import { deleteAccount, deleteExpiredSessions, ensureBusiness } from "../db/accounts.ts"
 import { failureCode, type Mailer } from "../email/mailer.ts"
 import { signInEmail } from "../email/signInEmail.ts"
+import type { Pdf } from "../pdf/pdf.ts"
 import { networkBucket, readEmail } from "./address.ts"
 import { invoiceRoutes } from "./invoices.ts"
 import { newCode, take, tryCode } from "./limits.ts"
@@ -20,7 +21,10 @@ import { fail, invalid, readObject } from "./replies.ts"
 export type CloudServices = {
   db: D1Database | undefined
   mailer: Mailer | null
-  // Keeps work going after the response, so sending an email takes no time anyone can measure.
+  // Without it, an invoice is emailed with its link alone.
+  pdf?: Pdf | null
+  // Keeps work going after the response: a sign-in code takes no time anyone can measure, and an invoice's
+  // email is finished even if the person who asked has gone.
   later: (work: Promise<unknown>) => void
 }
 
@@ -29,7 +33,7 @@ const MAX_BODY = 1024
 // Not six digits, so it can't match: an uninvited address is checked like any other and always refused.
 const NO_CODE = "uninvited"
 
-export type BusinessEnv = { Variables: { db: D1Database; businessId: string } }
+export type BusinessEnv = { Variables: { db: D1Database; businessId: string; account: string } }
 
 export function createCloud({
   config,
@@ -53,7 +57,8 @@ export function createCloud({
     if ("problem" in config) return { problem: config.problem }
     if (!services?.db) return { problem: "The DB binding is missing." }
     if (!services.mailer) return { problem: "The EMAIL binding is missing." }
-    const { db, mailer, later } = services as CloudServices & { db: D1Database; mailer: Mailer }
+    const { db, mailer, later, pdf = null } = services as CloudServices & { db: D1Database; mailer: Mailer }
+    const reportTo = config.reportTo ?? null
     const invited = new Set(config.invited)
     const { secret } = config
     let auth: Promise<Awaited<ReturnType<typeof load>>> | undefined
@@ -65,6 +70,8 @@ export function createCloud({
       db,
       mailer,
       later,
+      pdf,
+      reportTo,
       invited,
       auth: () => (auth ??= load()),
       hash: (value: string) => createHmac("sha256", secret).update(value).digest("hex"),
@@ -138,7 +145,8 @@ export function createCloud({
   }
 
   function routes(api: Hono) {
-    invoiceRoutes(api, requireBusiness, invoiceOrigin, now)
+    const emails = typeof cloud === "string" || "problem" in cloud ? null : cloud
+    invoiceRoutes(api, requireBusiness, { invoiceOrigin, emails, now, log })
     publicRoutes(api, { cloud, invoiceOrigin, now, log })
 
     api.get("/v1/cloud/status", async (c) => {
@@ -235,6 +243,8 @@ export function createCloud({
     if (!user) return signedOut(c)
     c.set("db", cloud.db)
     c.set("businessId", await ensureBusiness(cloud.db, user.id))
+    // For an email's Reply-To, when the invoice has no address.
+    c.set("account", user.email)
     await next()
   }
 

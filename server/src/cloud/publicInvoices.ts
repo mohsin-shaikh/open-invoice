@@ -21,7 +21,7 @@ export function publicRoutes(
     log,
   }: {
     // As createCloud reads it: on, "off", or which setting is wrong.
-    cloud: { db: D1Database } | "off" | { problem: string }
+    cloud: { db: D1Database; reportTo: string | null } | "off" | { problem: string }
     invoiceOrigin: string | null
     now: () => number
     log: Log
@@ -29,32 +29,33 @@ export function publicRoutes(
 ) {
   const unavailable = (c: Context) => fail(c, 404, "not_found", "This invoice isn't available.")
 
-  // The database, when this address answers for invoices.
-  function database(c: Context) {
+  // The cloud, when this address answers for invoices.
+  function open(c: Context) {
     if (invoiceOrigin && !atOrigin(c.req.url, invoiceOrigin)) return null
     if (cloud === "off") return null
     if ("problem" in cloud) {
       log({ time: new Date(now()).toISOString(), status: 404, error: "bad_config", reason: cloud.problem })
       return null
     }
-    return cloud.db
+    return cloud
   }
 
   api.get("/v1/public/invoices/:token", async (c) => {
-    const db = database(c)
+    const here = open(c)
     const token = c.req.param("token")
-    const found = db && TOKEN.test(token) ? await invoiceByToken(db, token) : null
+    const found = here && TOKEN.test(token) ? await invoiceByToken(here.db, token) : null
     if (!found) return unavailable(c)
     // The books' ID is ours to keep. The rest of what is answered is named, so nothing else can slip in.
     const { books_id: _books, ...invoice } = found.invoice
     const { status, settled_outside, payment_link } = found
     const due = Math.max(invoice.total - settled_outside, 0)
-    return c.json<PublicInvoiceAnswer>({ invoice, status, settled_outside, due, payment_link })
+    const report_to = here!.reportTo
+    return c.json<PublicInvoiceAnswer>({ invoice, status, settled_outside, due, payment_link, report_to })
   })
 
   // Takes no body, so none is read.
   api.post("/v1/public/invoices/:token/viewed", async (c) => {
-    const db = database(c)
+    const db = open(c)?.db
     if (!db) return unavailable(c)
     if (c.req.header("origin") !== new URL(c.req.url).origin)
       return fail(c, 403, "foreign_origin", "This request came from another site.")

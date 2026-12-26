@@ -178,8 +178,8 @@ export async function voidSentInvoice(db: D1Database, businessId: string, docume
   if (!row) throw new NotFoundError()
 }
 
-// For turning the cloud off. The keys of sent_logos and invoice_links are ON DELETE CASCADE, so their rows go
-// in the same statement. Events have no key to an invoice, so they stay.
+// For turning the cloud off. The keys of sent_logos, invoice_links and invoice_emails are ON DELETE CASCADE, so
+// their rows go in the same statement. Events have no key to an invoice, so they stay.
 export async function deleteBusinessInvoices(db: D1Database, businessId: string) {
   await safely(() => db.prepare("DELETE FROM sent_invoices WHERE business_id = ?1").bind(businessId).run())
 }

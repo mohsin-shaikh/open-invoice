@@ -57,7 +57,7 @@ function setup({ env = ENV, database = db }: { env?: Record<string, string>; dat
     limits: NO_LIMITS,
     cloud: {
       db: database,
-      mailer: { send: async (email) => void sent.push(email) },
+      mailer: { send: async (email) => (sent.push(email), null) },
       later: (promise) => void work.push(promise),
     },
     now: Date.now,
@@ -128,6 +128,7 @@ const open = async () => (await links()).filter((link) => link.closed_at === nul
 const ROUTES = [
   { method: "PUT", path: (id: string) => `invoices/${id}`, body: (id: string) => ({ ...SENDING, invoice: { ...invoice, document_id: id, number: id } }), changes: true, stopped: 403 },
   { method: "PUT", path: (id: string) => `invoices/${id}/settled`, body: () => ({ amount: 5 }), changes: true, stopped: 200 },
+  { method: "POST", path: (id: string) => `invoices/${id}/email`, body: () => ({ email_id: "00000000-0000-4000-8000-000000000001" }), changes: true, stopped: 403 },
   { method: "POST", path: (id: string) => `invoices/${id}/void`, changes: true, stopped: 200 },
   { method: "POST", path: (id: string) => `invoices/${id}/link`, changes: true, stopped: 403 },
   { method: "DELETE", path: (id: string) => `invoices/${id}/link`, changes: true, stopped: 200 },

@@ -1,4 +1,4 @@
-import { formatDay, formatMoney, readPaymentLink, type PublicInvoiceAnswer } from "@open-invoice/shared"
+import { formatDay, formatMoney, readPaymentLink, reportHref, type PublicInvoiceAnswer } from "@open-invoice/shared"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { fromSentInvoice } from "../core/paper/fromSentInvoice.ts"
 import { PaperSheet } from "../core/paper/PaperSheet.tsx"
@@ -60,6 +60,23 @@ function useInvoice(token: string | null) {
   return { state, retry }
 }
 
+// Whether the paper and its logo are drawn: what the server waits for before it prints the page to a PDF.
+function useDrawn(answer: PublicInvoiceAnswer | null) {
+  const paper = useRef<HTMLDivElement>(null)
+  const [drawn, setDrawn] = useState<PublicInvoiceAnswer | null>(null)
+  useEffect(() => {
+    if (!answer) return
+    let current = true
+    const images = [...paper.current!.querySelectorAll("img")]
+    // A logo that can't be decoded doesn't hold the paper back.
+    void Promise.allSettled(images.map((image) => image.decode?.())).then(() => current && setDrawn(answer))
+    return () => {
+      current = false
+    }
+  }, [answer])
+  return { paper, ready: answer && drawn === answer ? answer.status : undefined }
+}
+
 function Actions({ answer }: { answer: PublicInvoiceAnswer }) {
   const { invoice, status, due } = answer
   // Checked again here, since this is what the client clicks.
@@ -93,6 +110,7 @@ export function InvoicePage() {
   const heading = useRef<HTMLHeadingElement>(null)
   const answer = state.kind === "ready" ? state.answer : null
   useViewed(answer && token)
+  const drawn = useDrawn(answer)
   const paper = useMemo(() => answer && fromSentInvoice(answer.invoice), [answer])
 
   const { title, status } = {
@@ -144,13 +162,18 @@ export function InvoicePage() {
         )}
       </header>
       {answer && paper && (
-        <div className="page-paper">
+        <div className="page-paper" ref={drawn.paper} data-ready={drawn.ready}>
           <PaperSheet
             {...paper}
             document={void_ ? { ...paper.document, status: "void", state: "void" } : paper.document}
             settled={void_ ? undefined : answer.invoice.total - answer.due}
           />
         </div>
+      )}
+      {answer?.report_to && (
+        <p className="page-report">
+          <a href={reportHref(answer.report_to, location.origin + location.pathname)}>Report this invoice</a>
+        </p>
       )}
     </main>
   )

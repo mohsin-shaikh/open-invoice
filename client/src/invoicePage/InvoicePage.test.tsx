@@ -1,4 +1,4 @@
-import { calculateTotals, readSentInvoice, type PublicInvoiceAnswer } from "@open-invoice/shared"
+import { calculateTotals, PAPER_READY, readSentInvoice, type PublicInvoiceAnswer } from "@open-invoice/shared"
 import { act, cleanup, render, screen } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { InvoicePage } from "./InvoicePage.tsx"
@@ -95,6 +95,7 @@ const answer = (changes: Partial<PublicInvoiceAnswer> = {}): PublicInvoiceAnswer
   settled_outside: 0,
   due: 36000,
   payment_link: "https://paypal.me/acme",
+  report_to: null,
   ...changes,
 })
 
@@ -269,6 +270,57 @@ describe("viewed", () => {
     fetched.mockRejectedValue(new TypeError("offline"))
     await pass(2000)
     expect(viewed()).toHaveLength(1)
+    expect(status()).toBe("$360.00 due")
+  })
+})
+
+describe("printing to a PDF", () => {
+  const paper = () => document.querySelector(PAPER_READY)
+
+  it("is marked as drawn only once the invoice is there and its logo decoded", async () => {
+    let decoded!: () => void
+    HTMLImageElement.prototype.decode = () => new Promise<void>((resolve) => (decoded = resolve))
+    answering(answer({ invoice: { ...invoice(), logo: "data:image/png;base64,iVBORw0KGgo=" } }))
+    await open()
+    expect(screen.getByRole("article")).toBeTruthy()
+    expect(paper()).toBeNull()
+    await act(async () => decoded())
+    expect(paper()).not.toBeNull()
+    Reflect.deleteProperty(HTMLImageElement.prototype, "decode")
+  })
+
+  it("is never marked for a void invoice, or one that can't be shown", async () => {
+    for (const [body, code] of [
+      [answer({ status: "void" }), 200],
+      [{ error: "not_found" }, 404],
+      [{}, 500],
+    ] as const) {
+      answering(body, code)
+      await open()
+      expect(paper()).toBeNull()
+      cleanup()
+    }
+  })
+})
+
+describe("reporting", () => {
+  it("has a link only when the server takes reports, with the invoice's address in it", async () => {
+    answering(answer())
+    await open(`/i/${TOKEN}#preview`)
+    expect(screen.queryByRole("link", { name: "Report this invoice" })).toBeNull()
+    cleanup()
+    answering(answer({ report_to: "abuse@example.com" }))
+    await open(`/i/${TOKEN}#preview`)
+    const href = screen.getByRole("link", { name: "Report this invoice" }).getAttribute("href")!
+    expect(href).toMatch(/^mailto:abuse@example\.com\?subject=/)
+    expect(decodeURIComponent(href)).toContain(`${location.origin}/i/${TOKEN}`)
+    expect(href).not.toContain("preview")
+  })
+
+  it("takes an answer from a server that doesn't say", async () => {
+    const { report_to: _report, ...older } = answer()
+    answering(older)
+    await open()
     expect(status()).toBe("$360.00 due")
   })
 })

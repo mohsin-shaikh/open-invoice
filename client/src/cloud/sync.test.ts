@@ -304,7 +304,7 @@ describe("events", () => {
     await invoice(A)
     await send(A)
     cloud.server.pageSize = 2
-    cloud.server.events = [viewed(1, A), { ...viewed(2, A), type: "bounced" }, viewed(3, B)]
+    cloud.server.events = [viewed(1, A), { ...viewed(2, A), type: "paid" }, viewed(3, B)]
     await sync.run()
     await sync.run()
     expect(await history(store, A)).toEqual(["issued", "sent", "viewed"])
@@ -315,6 +315,26 @@ describe("events", () => {
     await store.write((db) => db.run("DELETE FROM inbox WHERE number = 3"))
     await sync.run()
     expect((await history(store, A)).filter((type) => type === "viewed")).toHaveLength(1)
+  })
+
+  test("that an earlier version left waiting are applied: bounced and marked as spam", async () => {
+    const { sync, cloud, invoice, send, store } = await setup()
+    await invoice(A)
+    await send(A)
+    await store.write((db) => {
+      for (const [number, type, data] of [
+        [1, "bounced", '{"bounce":"hard"}'],
+        [2, "complained", "{}"],
+      ])
+        db.run(
+          `INSERT INTO inbox (business_id, number, type, document_id, data, created_at)
+           VALUES ('business-a', ?, ?, ?, ?, ?)`,
+          [number, type, A, data, new Date().toISOString()],
+        )
+    })
+    cloud.server.requests.length = 0
+    await sync.run()
+    expect(await history(store, A)).toEqual(["issued", "sent", "bounced", "complained"])
   })
 
   test("for an invoice that turns up later is applied then", async () => {
