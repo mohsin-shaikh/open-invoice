@@ -37,3 +37,6 @@ eval/results
 .dev.vars.*
 !.dev.vars.example
 .wrangler
+
+.perch
+.archify

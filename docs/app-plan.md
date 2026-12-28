@@ -188,7 +188,7 @@ numbers have no gaps.
 
 | Type | Stored | Shown |
 | --- | --- | --- |
-| Invoice | Draft → Issued → Void | Draft, Sent, Partly paid, Paid, Overdue, Void |
+| Invoice | Draft → Issued → Void | Draft, Issued, Partly paid, Paid, Overdue, Void |
 | Quote | Draft → Issued → Accepted, Declined or Void | The same, plus Expired and Invoiced |
 | Credit note | Draft → Issued → Void | Draft, Open, Applied, Void |
 | Sales receipt | Draft → Issued → Void | Draft, Paid, Refunded, Void |
@@ -208,7 +208,7 @@ A sidebar replaces the top bar and shows only the modules that are on. On a phon
 │ Home         │ ┌──────────┬───────────┬──────────┬──────────┬────────────┐  │
 │ Invoices     │ │ Number   │ Client    │ Due      │ Status   │    Balance │  │
 │ Quotes       │ ├──────────┼───────────┼──────────┼──────────┼────────────┤  │
-│ Clients      │ │ INV-0042 │ Globex    │ Jan 5    │ Sent     │  $1,200.00 │  │
+│ Clients      │ │ INV-0042 │ Globex    │ Jan 5    │ Issued   │  $1,200.00 │  │
 │ Items        │ │ INV-0041 │ Initech   │ Dec 1    │ Overdue  │    $600.00 │  │
 │ Time       ◦ │ │ Draft    │ Umbrella  │ –        │ Draft    │    $800.00 │  │
 │ Expenses   ◦ │ └──────────┴───────────┴──────────┴──────────┴────────────┘  │

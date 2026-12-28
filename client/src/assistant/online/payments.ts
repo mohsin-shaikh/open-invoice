@@ -11,7 +11,7 @@ import { dialog, entry, heading, later, numberArg, pick, press, set, status, tex
 
 type Problem = { problem: string }
 
-const OWED = ["Sent", "Partly paid", "Overdue"]
+const OWED = ["Issued", "Partly paid", "Overdue"]
 const PAYMENTS = { title: "Payments", path: "/payments", filters: ["all"] }
 
 const asking = (live: Live, button: string) =>
