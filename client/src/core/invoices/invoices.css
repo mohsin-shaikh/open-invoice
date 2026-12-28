@@ -331,3 +331,12 @@
 .nx-send p {
   margin: 0;
 }
+
+.nx-send .nx-check[data-slot="field"] {
+  flex-wrap: wrap;
+}
+
+.nx-send .nx-check [data-slot="field-description"] {
+  flex-basis: 100%;
+  overflow-wrap: anywhere;
+}

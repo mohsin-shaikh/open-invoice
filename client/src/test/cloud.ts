@@ -1,6 +1,6 @@
 // A stand-in for the server's cloud routes, for tests.
 
-import type { CloudEvent } from "@open-invoice/shared"
+import type { CloudEvent, EmailAnswer } from "@open-invoice/shared"
 import { createCloudApi, type CloudApi } from "../cloud/api"
 
 type Sent = { settled: number; void: boolean; url: string | null }
@@ -17,6 +17,10 @@ export function fakeCloud() {
     /** Answers instead of the route, when it returns something. */
     fail: null as null | ((call: string) => Failure | "offline" | null),
     pageSize: 100,
+    /** Each email_id asked for, and how it's answered. A repeated one gets the same answer. */
+    emails: new Map<string, EmailAnswer>(),
+    /** How the next new one goes. */
+    emailAnswer: { status: "sent", pdf: true, error: null } as EmailAnswer,
   }
   let links = 0
   const link = () => `https://pay.test/i/token-${++links}`
@@ -71,6 +75,11 @@ export function fakeCloud() {
     }
     const found = server.invoices.get(id)
     if (!found) return refuse({ status: 404, error: "not_found" })
+    if (action === "email") {
+      const answer = server.emails.get(body.email_id) ?? server.emailAnswer
+      server.emails.set(body.email_id, answer)
+      return reply(answer)
+    }
     if (action === "settled") {
       found.settled = body.amount
       return reply({ due: 0 })

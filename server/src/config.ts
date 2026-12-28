@@ -31,7 +31,10 @@ export const CODE_MIN = 20
 export const SECRET_MIN = 32
 
 // null when the cloud is off, and `problem` names a wrong setting, never its value. Neither stops the rest.
-export type CloudConfig = { secret: string; invited: string[]; from: string } | { problem: string } | null
+export type CloudConfig =
+  | { secret: string; invited: string[]; from: string; reportTo?: string }
+  | { problem: string }
+  | null
 
 export type Config = {
   cloud: CloudConfig
@@ -84,7 +87,10 @@ function readCloud(get: (name: string) => string | undefined): CloudConfig {
   if (!from) return { problem: "EMAIL_FROM must be an email address alone, with no name." }
   if (get("INVOICE_ORIGIN") && !readOrigin(get("INVOICE_ORIGIN")))
     return { problem: "INVOICE_ORIGIN must be an https address with nothing after the host." }
-  return { secret, invited: invited as string[], from }
+  const report = get("REPORT_EMAIL")
+  const reportTo = readEmail(report)
+  if (report && !reportTo) return { problem: "REPORT_EMAIL must be an email address alone, with no name." }
+  return { secret, invited: invited as string[], from, ...(reportTo ? { reportTo } : {}) }
 }
 
 export function readConfig(env: Record<string, string | undefined>): Config {

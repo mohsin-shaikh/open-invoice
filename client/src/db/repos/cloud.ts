@@ -10,7 +10,7 @@ import { addEvent } from "./documents.ts"
 import { getSetting, setSetting, type Settings } from "./settings.ts"
 
 /** The event types this version writes into history. Others wait in the inbox for one that knows them. */
-const APPLIED = ["viewed"]
+const APPLIED = ["viewed", "bounced", "complained"]
 const applied = APPLIED.map((type) => `'${type}'`).join(", ")
 
 export type CloudDocument = {
@@ -79,6 +79,11 @@ export function recordSent(db: Database, sending: Sending, actor = "local", at =
   if (current) update(db, "cloud_documents", current.id, values, actor)
   else insert(db, "cloud_documents", { organization_id: organizationId(db), ...values }, actor)
   addEvent(db, find(db, "documents", document_id)!, "sent", { email: client_email }, actor)
+}
+
+/** After the server emailed an invoice to its client. */
+export function recordEmailed(db: Database, documentId: string, email: string, pdf: boolean, actor = "local") {
+  addEvent(db, find(db, "documents", documentId)!, "emailed", { email, pdf }, actor)
 }
 
 export type Tell = {

@@ -10,7 +10,9 @@ import {
   getCloudSetting,
   leaveCloud,
   markGone,
+  markTold,
   recordClosedLink,
+  recordEmailed,
   recordNewLink,
   recordSent,
   saveCloudSetting,
@@ -79,6 +81,65 @@ export function sendInvoice(store: Store, documentId: string, email: string, pay
       throw new Error("The invoice was uploaded, but the books couldn't note it. Send it again.")
     }
     return { url, warning }
+  })
+}
+
+export type Emailed =
+  | { status: "sent"; pdf: boolean; message: string }
+  /** It may or may not have gone out. `again` says whether asking with the same ID can tell. */
+  | { status: "unsure"; again: boolean; message: string }
+  | { status: "failed"; message: string }
+
+const MAY_HAVE = "The email may have gone out."
+
+/**
+ * Emails a sent invoice to the client it was sent with. The same `emailId` never sends twice: asking again
+ * with it answers how the first went.
+ */
+export function emailInvoice(store: Store, documentId: string, emailId: string): Promise<Emailed> {
+  const sync = syncFor(store)
+  return sync.exclusive(async (): Promise<Emailed> => {
+    const business_id = await ownAccount(store)
+    const sent = await read(store, (db) => getCloudDocument(db, business_id, documentId))
+    if (!sent) throw new Error("This invoice hasn't been sent.")
+    // First, or the PDF could show the wrong amount.
+    const settled = await read(store, (db) => settledOutside(db, documentId))
+    try {
+      await sync.api.tellSettled(documentId, settled)
+    } catch (error) {
+      const why = error instanceof CloudError ? ` ${error.message}` : ""
+      return { status: "failed", message: `Nothing was emailed: what's already paid couldn't be told.${why}` }
+    }
+    await store.write((db, actor) => markTold(db, sent.id, { settled }, actor))
+
+    let answer
+    try {
+      answer = await sync.api.emailInvoice(documentId, emailId)
+    } catch (error) {
+      // The request may have got there though its answer didn't get back.
+      const lost = error instanceof CloudError && ["timeout", "unreachable", "offline", "reply", "internal"]
+      if (lost && lost.includes(error.code))
+        return { status: "unsure", again: true, message: `${error.message} ${MAY_HAVE} Trying again can't send it twice.` }
+      return { status: "failed", message: error instanceof Error ? error.message : new CloudError("email_failed").message }
+    }
+    if (answer.status === "failed") return { status: "failed", message: new CloudError(answer.error ?? "email_failed").message }
+    if (answer.status === "sending")
+      return { status: "unsure", again: true, message: "The email is still being sent. Check again in a moment." }
+    if (answer.status === "unknown")
+      return {
+        status: "unsure",
+        again: false,
+        message: `${MAY_HAVE} The server never heard how it went. Ask your client before emailing again.`,
+      }
+    const { pdf } = answer
+    const to = sent.client_email
+    try {
+      await store.write((db, actor) => recordEmailed(db, documentId, to, pdf, actor))
+    } catch (error) {
+      console.error(error)
+    }
+    const without = pdf ? "" : " The PDF couldn't be made, so it went without one."
+    return { status: "sent", pdf, message: `Emailed to ${to}.${without}` }
   })
 }
 

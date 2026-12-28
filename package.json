@@ -55,6 +55,9 @@
       "ACCESS_CODES": {
         "description": "Codes you make up for the people who may use the assistant, 20 characters or longer, separated by commas. `openssl rand -hex 16` makes one."
       },
+      "BROWSER": {
+        "description": "Prints an emailed invoice to a PDF."
+      },
       "DB": {
         "description": "Holds the assistant's counts and, later, sent invoices."
       }

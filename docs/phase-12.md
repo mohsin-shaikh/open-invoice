@@ -273,3 +273,40 @@ Known limits:
 - An older books file opened by hand isn't noticed, so the server keeps what it was told last until something changes.
 - A backup from before an invoice was sent has no row for it. Sending it again puts that right.
 - The status "Sent" on an unpaid invoice means issued, and was there before Send. The two are easy to mix up.
+
+## 6. PDF and email
+
+Built last, and without a domain: locally Wrangler saves each email to a file. Only a real domain can prove delivery.
+
+- `POST /api/v1/cloud/invoices/:id/email` takes `email_id`, a UUID the app makes, and emails the client the link and the
+  PDF. It's its own route because the server must know what's settled first, or the PDF shows the wrong amount.
+- **At most once.** The ID is saved before anything is sent, so asking again with it sends nothing and answers how the
+  first went: `sending`, `sent` or `failed`. One still `sending` after two minutes answers `unknown`, and so does a send
+  that broke with no code from Cloudflare. The app then says it may have gone out, and lets the person decide.
+- **The PDF** is the invoice page printed by [Browser Run](https://developers.cloudflare.com/browser-run/quick-actions/pdf-endpoint/),
+  so it's the same paper, at its own size. It opens the page with `#preview`, so it isn't a view. If there's no PDF, the
+  email still goes with the link, and the app says it went without one.
+- **The email** is from `"<Business> via Open Invoice"` at `EMAIL_FROM`, with Reply-To set to the business's address on
+  the invoice, or the account's if it has none. It has the number, what's due and when, and the link. No advertising, no
+  tracking, no remote pictures. Everything from the invoice is escaped, and nothing from it can add a header.
+- Refused for a void invoice, a closed link and a stopped business. Void and stopped are checked in the SQL that saves
+  the ID.
+- **Limits**: 50 emails for a business and 5 for an invoice in a UTC day. Sign-in codes share the account's sending
+  limit, so one business mustn't be able to use it up.
+- **Bounces**: the Worker takes Email Service's `bounced` and `complained` messages from a queue, finds the email by its
+  message ID, and adds one event for each. The queue is set up by hand and isn't in `wrangler.jsonc`: naming one that
+  doesn't exist could stop a deploy. Without it everything else works.
+- **Reporting**: with the optional `REPORT_EMAIL`, the invoice page and the email have "Report this invoice", which
+  opens the reader's own email app.
+- Logs have Cloudflare's error code and nothing about the invoice or the client.
+
+In the app, Send gets "Email it to the client", on to begin with. It uploads, tells what's settled, notes it in the
+books, then asks for the email. If telling what's settled fails, nothing is emailed. History shows emailed, bounced and
+marked as spam. Copy link and Write email stay.
+
+Known limits, until there's a domain to try it with:
+
+- Cloudflare's page on events says they're published for email "to verified destination addresses". If that means only
+  those, a client's bounce never arrives, and History can't show it.
+- Its docs don't say whether a queue's consumer added in the dashboard survives a deploy.
+- Closing the Send dialog forgets the email's ID, so opening it and sending again is a new email.

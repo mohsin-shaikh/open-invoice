@@ -8,6 +8,7 @@ import { createApp } from "../app.ts"
 import { readConfig } from "../config.ts"
 import { ensureBusiness } from "../db/accounts.ts"
 import { stopBusiness } from "../db/businesses.ts"
+import { claimEmail } from "../db/emails.ts"
 import { addEvent } from "../db/events.ts"
 import { saveSentInvoice } from "../db/invoices.ts"
 import { openLink } from "../db/links.ts"
@@ -29,10 +30,12 @@ const ENV = { AUTH_SECRET: SECRET, INVITED_EMAILS: ` ${ADA.toUpperCase()} , ${BO
 
 const TABLES = [
   "events",
+  "invoice_emails",
   "invoice_links",
   "sent_logos",
   "sent_invoices",
   "cloud_sends",
+  "cloud_emails",
   "businesses",
   "verification",
   "cloud_codes",
@@ -76,7 +79,7 @@ function recording(statements: string[]) {
   } as unknown as D1Database
 }
 
-type Options = { env?: Record<string, string>; database?: D1Database; send?: (email: Email) => Promise<void>; mail?: boolean }
+type Options = { env?: Record<string, string>; database?: D1Database; send?: (email: Email) => Promise<string | null>; mail?: boolean }
 
 function setup({ env = ENV, database = db, send, mail = true }: Options = {}) {
   const sent: Email[] = []
@@ -84,7 +87,7 @@ function setup({ env = ENV, database = db, send, mail = true }: Options = {}) {
   const lines: Record<string, unknown>[] = []
   const services = {
     db: database,
-    mailer: mail ? { send: send ?? (async (email: Email) => void sent.push(email)) } : null,
+    mailer: mail ? { send: send ?? (async (email: Email) => (sent.push(email), null)) } : null,
     later: (promise: Promise<unknown>) => void work.push(promise),
   }
   const config = readConfig(env)
@@ -173,6 +176,7 @@ describe("the settings", () => {
       [{ ...ENV, INVITED_EMAILS: `${ADA},not-an-address` }, "Entry 2 in INVITED_EMAILS"],
       [{ ...ENV, INVITED_EMAILS: " , " }, "INVITED_EMAILS"],
       [{ ...ENV, EMAIL_FROM: "Ada <ada@example.com>" }, "EMAIL_FROM"],
+      [{ ...ENV, REPORT_EMAIL: "Abuse <abuse@example.com>" }, "REPORT_EMAIL"],
     ]
     for (const [env, named] of bad) {
       const { app, ask, lines } = setup({ env })
@@ -226,7 +230,7 @@ describe("asking for a code", () => {
 
   it("sends after answering", async () => {
     let finish = () => {}
-    const { requestCode, work } = setup({ send: () => new Promise<void>((resolve) => (finish = resolve)) })
+    const { requestCode, work } = setup({ send: () => new Promise<null>((resolve) => (finish = () => resolve(null))) })
     expect((await requestCode(ADA)).status).toBe(200)
     expect(work).toHaveLength(1)
     finish()
@@ -537,6 +541,8 @@ describe("leaving", () => {
     await saveSentInvoice(db, businessId, what)
     await openLink(db, businessId, what.invoice.document_id)
     await takeSend(db, businessId, Date.now())
+    const email = { emailId: "00000000-0000-4000-8000-000000000001", documentId: what.invoice.document_id }
+    await claimEmail(db, businessId, { ...email, time: Date.now() })
     await addEvent(db, businessId, { type: "viewed", document_id: what.invoice.document_id })
   }
 
@@ -555,7 +561,7 @@ describe("leaving", () => {
     expect(response.status).toBe(200)
     expect(response.headers.getSetCookie().join()).toContain("Max-Age=0")
 
-    for (const table of ["events", "invoice_links", "sent_logos", "sent_invoices", "cloud_sends", "businesses", "user", "session", "verification", "cloud_codes"]) {
+    for (const table of ["events", "invoice_emails", "invoice_links", "sent_logos", "sent_invoices", "cloud_sends", "cloud_emails", "businesses", "user", "session", "verification", "cloud_codes"]) {
       expect(before[table].length, table).toBeGreaterThan(1)
       expect(await all(table), table).toHaveLength(1)
     }

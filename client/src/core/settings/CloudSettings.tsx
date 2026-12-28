@@ -426,12 +426,17 @@ export function CloudSettings() {
         <section className="nx-section nx-cloud" aria-labelledby="nx-cloud-title">
           <h2 id="nx-cloud-title">Cloud</h2>
           <div className="nx-muted nx-wrap-anywhere">
-            <p>Send an invoice and your client gets a link to it. No email goes out yet: you send the link.</p>
+            <p>Send an invoice and your client gets a link to it, by email with a PDF if you choose.</p>
             <p>
               Sent, when you press Send: what the invoice's paper shows, the logo, the client's email address and your
               payment link. After that, only how much of it was paid or credited, and whether it's void.
             </p>
             <p>To: the server this app comes from, {window.location.host}. Whoever has the link can see the invoice.</p>
+            <p>
+              With "Email it to the client" on, the server emails that address the link and a PDF, from your business's
+              name, with replies to your business's address, or yours here if the invoice has none. Cloudflare, which
+              runs the server, makes the PDF and delivers the email, and says if it bounces or is marked as spam.
+            </p>
             <p>Never sent: your books, notes on clients, or card and bank details.</p>
           </div>
           <Account />

@@ -56,7 +56,7 @@ function setup({ env = ENV as Record<string, string>, assets = files().assets, d
     provider: null,
     limits: NO_LIMITS,
     assets,
-    cloud: { db: database, mailer: { send: async () => {} }, later: () => {} },
+    cloud: { db: database, mailer: { send: async () => null }, later: () => {} },
     now: Date.now,
     log: (entry) => void lines.push(entry),
   })
@@ -95,7 +95,7 @@ describe("the invoice", () => {
     const [status, answer] = await reply(setup().get(token))
     expect([status, answer]).toEqual([
       200,
-      { invoice: shown, status: "open", settled_outside: 1000, due: 35000, payment_link: null },
+      { report_to: null, invoice: shown, status: "open", settled_outside: 1000, due: 35000, payment_link: null },
     ])
     const text = JSON.stringify(answer)
     for (const hidden of ["books_id", invoice.books_id, toSend.client_email, business]) expect(text).not.toContain(hidden)

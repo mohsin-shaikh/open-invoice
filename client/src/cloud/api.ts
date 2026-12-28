@@ -4,6 +4,7 @@
 import type {
   CloudErrorCode,
   CloudStatusAnswer,
+  EmailAnswer,
   EventsAnswer,
   LinkAnswer,
   SendAnswer,
@@ -33,6 +34,16 @@ const MESSAGES: Record<CloudFailure, string> = {
     "The server already has another invoice with this number. These books may be an older copy: open the newest one.",
   invoice_void: "This invoice is void on the server, so it can't be sent or get a new link.",
   too_large: "This invoice is too large to send. Shorten it or use a smaller logo.",
+  link_closed: "This invoice's link is closed, so nothing was emailed. Make a new link, then send again.",
+  email_quota:
+    "That's all the emails for today: 5 for an invoice and 50 in all. Send the link yourself, or try tomorrow.",
+  email_refused:
+    "That address can't get email from this server: it bounced or marked one as spam. Check it, or send the link yourself.",
+  email_unverified:
+    "This server can only email addresses verified in its Cloudflare account. Send the link yourself, or ask whoever runs the server.",
+  email_limit: "The server has reached its email limit. Try again later, or send the link yourself.",
+  email_setup: "The server's email isn't set up right. Send the link yourself, and tell whoever runs the server.",
+  email_failed: "The email couldn't be sent. Try again, or send the link yourself.",
   rate_limited: "The server is taking no more for now. Wait a while, then try again.",
   cloud_off: "The cloud is off on this server.",
   bad_config: "The server's cloud settings are wrong. Ask whoever runs it to check its log.",
@@ -53,7 +64,8 @@ export class CloudError extends Error {
   readonly problem?: string
 
   constructor(code: CloudFailure, { retryAfter, problem }: { retryAfter?: number; problem?: string } = {}) {
-    super(retryAfter ? `Too many tries. Wait ${waitFor(retryAfter)}, then try again.` : MESSAGES[code])
+    // An email's own limit says more than a time to wait.
+    super(retryAfter && code !== "email_quota" ? `Too many tries. Wait ${waitFor(retryAfter)}, then try again.` : MESSAGES[code])
     this.name = "CloudError"
     this.code = code
     this.retryAfter = retryAfter
@@ -66,6 +78,8 @@ export type CloudApiOptions = { fetcher?: typeof fetch; timeout?: number }
 const TIMEOUT_MS = 15_000
 // An invoice with its logo can be a few megabytes on a slow line.
 const SEND_TIMEOUT_MS = 60_000
+// The server makes the PDF first, which it gives 20 seconds.
+const EMAIL_TIMEOUT_MS = 45_000
 
 type Fields = Record<string, unknown>
 const isObject = (value: unknown): value is Fields =>
@@ -94,6 +108,10 @@ const isEvent = (value: unknown) =>
   isObject(value.data) &&
   typeof value.created_at === "string" &&
   !Number.isNaN(Date.parse(value.created_at))
+const EMAIL_STATES = ["sending", "sent", "failed", "unknown"]
+// A failure this app doesn't know is read as the general one.
+const isEmail = (value: Fields) =>
+  EMAIL_STATES.includes(value.status as string) && typeof value.pdf === "boolean" && optionalText(value.error)
 const isEvents = (value: Fields) =>
   typeof value.more === "boolean" && Array.isArray(value.events) && value.events.every(isEvent)
 
@@ -178,6 +196,8 @@ export function createCloudApi({ fetcher, timeout }: CloudApiOptions = {}) {
         { invoice: sent, client_email, payment_link },
         SEND_TIMEOUT_MS
       ),
+    emailInvoice: (id: string, email_id: string) =>
+      request<EmailAnswer>("POST", `${invoice(id)}/email`, isEmail, { email_id }, EMAIL_TIMEOUT_MS),
     tellSettled: (id: string, amount: number) =>
       request<SettledAnswer>("PUT", `${invoice(id)}/settled`, (answer) => isAmount(answer.due), { amount }),
     tellVoid: (id: string) => request("POST", `${invoice(id)}/void`, ok),

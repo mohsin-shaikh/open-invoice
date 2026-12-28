@@ -34,6 +34,42 @@ export type PublicInvoiceAnswer = {
   /** What's still to pay, in minor units. */
   due: number
   payment_link: string | null
+  /** Where to report a false invoice, or null when the server takes no reports. */
+  report_to: string | null
+}
+
+/** What the invoice page's paper has once it's drawn and can be printed. A void one never gets it. */
+export const PAPER_READY = '.page-paper[data-ready="open"]'
+
+/** A report of a false invoice, written in the reader's own email app. */
+export function reportHref(to: string, link: string) {
+  const address = encodeURIComponent(to).replace("%40", "@")
+  const body = `I think this invoice is false:\n${link}\n\nWhy:\n`
+  return `mailto:${address}?subject=${encodeURIComponent("Report this invoice")}&body=${encodeURIComponent(body)}`
+}
+
+/** Why an email didn't go. */
+export type EmailFailure = Extract<
+  CloudErrorCode,
+  | "email_refused"
+  | "email_unverified"
+  | "email_limit"
+  | "email_setup"
+  | "email_failed"
+  | "invoice_void"
+  | "business_stopped"
+  | "link_closed"
+  | "not_found"
+>
+
+/** `POST /invoices/:id/email`: how the email with this `email_id` went, asked the first time or again. */
+export type EmailAnswer = {
+  /** `unknown`: it's been too long for the send to still be going, so it may or may not have gone out. */
+  status: "sending" | "sent" | "failed" | "unknown"
+  /** Whether it had the PDF. */
+  pdf: boolean
+  /** With `failed`, why. */
+  error: EmailFailure | null
 }
 
 /** Voiding, closing a link and deleting. */
@@ -62,6 +98,13 @@ export type CloudErrorCode =
   | "invoice_changed"
   | "number_taken"
   | "invoice_void"
+  | "link_closed"
+  | "email_quota"
+  | "email_refused"
+  | "email_unverified"
+  | "email_limit"
+  | "email_setup"
+  | "email_failed"
   | "too_large"
   | "rate_limited"
   | "cloud_off"

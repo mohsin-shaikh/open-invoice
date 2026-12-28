@@ -1,4 +1,5 @@
-import { act, screen, waitFor, within } from "@testing-library/react"
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
+import { createAgent } from "@ui-sdk/react/agent"
 import { toast } from "@ui-sdk/react/toast"
 import { afterEach, expect, test, vi } from "vitest"
 import { getCloudSetting, saveCloudSetting } from "../../db/repos/cloud"
@@ -119,7 +120,9 @@ test("sending once, however often it's pressed, gives the link and notes it in h
   expect(document.activeElement).toBe(payment)
   await user.clear(payment)
 
-  await user.dblClick(send)
+  // Twice at once: the fake server answers too fast for a double click to be one.
+  fireEvent.click(send)
+  fireEvent.click(send)
   const link = await within(dialog).findByRole<HTMLInputElement>("textbox", { name: "Client's link" })
   expect(link.value).toBe("https://pay.test/i/token-1")
   await waitFor(() => expect(document.activeElement).toBe(link))
@@ -142,4 +145,111 @@ test("sending once, however often it's pressed, gives the link and notes it in h
   await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Close link" }))
   expect(await screen.findByText("The link is closed.")).toBeTruthy()
   expect(await screen.findByText("Link closed")).toBeTruthy()
+})
+
+const emails = (cloud: ReturnType<typeof fakeCloud>) =>
+  cloud.server.requests.filter((request) => request.call === `POST /invoices/${ID}/email`)
+
+async function openSend() {
+  const view = await open(`invoices/${ID}`)
+  await view.user.click(await screen.findByRole("button", { name: "Send…" }))
+  const dialog = await screen.findByRole("dialog", { name: /^Send invoice/ })
+  await within(dialog).findByRole("textbox", { name: "Client's email" })
+  return { ...view, dialog, inside: within(dialog) }
+}
+
+test("Send emails the client by default, says from whom, and history says so", async () => {
+  const cloud = server()
+  const { user, dialog, inside } = await openSend()
+  const check = inside.getByRole("checkbox", { name: "Email it to the client" })
+  expect(check.getAttribute("aria-checked")).toBe("true")
+  expect(dialog.textContent).toMatch(/From “.+ via Open Invoice”, with a PDF\. Replies go to /)
+  const send = inside.getByRole("button", { name: "Send" })
+  expect(send.getAttribute("data-agent-confirm")).toContain("emails its link and a PDF to ap@globex.test")
+  await user.click(send)
+  expect(await inside.findByText("Emailed to ap@globex.test.")).toBeTruthy()
+  expect(emails(cloud)).toHaveLength(1)
+  expect(inside.queryByRole("button", { name: /again/i })).toBeNull()
+  // What's settled is told before the email is asked for.
+  const calls = cloud.calls()
+  expect(calls.indexOf(`PUT /invoices/${ID}/settled`)).toBeLessThan(calls.indexOf(`POST /invoices/${ID}/email`))
+  await user.click(inside.getByRole("button", { name: "Done" }))
+  expect(await screen.findByText("Emailed to ap@globex.test")).toBeTruthy()
+})
+
+test("with the box off, nothing is emailed", async () => {
+  const cloud = server()
+  const { user, inside } = await openSend()
+  await user.click(inside.getByRole("checkbox", { name: "Email it to the client" }))
+  const send = inside.getByRole("button", { name: "Send" })
+  expect(send.getAttribute("data-agent-confirm")).not.toMatch(/email/i)
+  await user.click(send)
+  await inside.findByRole("textbox", { name: "Client's link" })
+  await waitFor(() => expect(inside.getByRole("button", { name: "Done" })).toHaveProperty("disabled", false))
+  expect(emails(cloud)).toEqual([])
+})
+
+test("a lost reply is asked about with the same ID, and the dialog stays while it runs", async () => {
+  const cloud = server()
+  cloud.server.fail = (call) => (call.endsWith("/email") ? "offline" : null)
+  const { user, inside } = await openSend()
+  await user.click(inside.getByRole("button", { name: "Send" }))
+  expect(await inside.findByText(/may have gone out/)).toBeTruthy()
+  cloud.server.fail = null
+  cloud.server.emailAnswer = { status: "sent", pdf: false, error: null }
+  await user.click(inside.getByRole("button", { name: "Check again" }))
+  expect(await inside.findByText(/went without one/)).toBeTruthy()
+  const [first, second] = emails(cloud)
+  expect(second.body!.email_id).toBe(first.body!.email_id)
+  await user.click(inside.getByRole("button", { name: "Done" }))
+  expect(await screen.findByText("Emailed to ap@globex.test, without a PDF")).toBeTruthy()
+})
+
+test.each([
+  [{ status: "failed", pdf: false, error: "email_refused" }, /can't get email from this server/, "Try email again"],
+  [{ status: "failed", pdf: false, error: "email_unverified" }, /only email addresses verified/, "Try email again"],
+  [{ status: "unknown", pdf: false, error: null }, /never heard how it went/, "Email again"],
+] as const)("an email answered %o says so, and another try has a new ID", async (answer, said, button) => {
+  const cloud = server()
+  cloud.server.emailAnswer = answer
+  const { user, inside } = await openSend()
+  await user.click(inside.getByRole("button", { name: "Send" }))
+  expect(await inside.findByText(said)).toBeTruthy()
+  expect(inside.getByRole("textbox", { name: "Client's link" })).toBeTruthy()
+  const again = inside.getByRole("button", { name: button })
+  expect(again.getAttribute("data-agent-confirm")).toContain("ap@globex.test")
+  await user.click(again)
+  await waitFor(() => expect(emails(cloud)).toHaveLength(2))
+  expect(emails(cloud)[1].body!.email_id).not.toBe(emails(cloud)[0].body!.email_id)
+})
+
+test("when what's paid can't be told, nothing is emailed until it can", async () => {
+  const cloud = server()
+  cloud.server.fail = (call) => (call.endsWith("/settled") ? { status: 500, error: "internal" } : null)
+  const { user, inside } = await openSend()
+  await user.click(inside.getByRole("button", { name: "Send" }))
+  expect(await inside.findByText("Nothing was emailed.")).toBeTruthy()
+  expect(emails(cloud)).toEqual([])
+  cloud.server.fail = null
+  await user.click(inside.getByRole("button", { name: "Try email again" }))
+  expect(await inside.findByText("Emailed to ap@globex.test.")).toBeTruthy()
+  expect(inside.queryByText(/wrong amount due/)).toBeNull()
+})
+
+test("a limit for the day is said as one", async () => {
+  const cloud = server()
+  cloud.server.fail = (call) => (call.endsWith("/email") ? { status: 429, error: "email_quota", retryAfter: 3600 } : null)
+  const { user, inside } = await openSend()
+  await user.click(inside.getByRole("button", { name: "Send" }))
+  expect(await inside.findByText(/That's all the emails for today/)).toBeTruthy()
+})
+
+test("an agent can't email a client without being allowed", async () => {
+  const cloud = server()
+  const { inside } = await openSend()
+  const agent = createAgent({ allow: (step) => !step.confirm })
+  const refused = await act(() => agent.act({ steps: [{ ref: "Send", action: "press" }] }))
+  expect(refused.ok).toBe(false)
+  expect(inside.getByRole("button", { name: "Send" })).toBeTruthy()
+  expect(cloud.calls().filter((call) => call.startsWith("PUT") || call.endsWith("/email"))).toEqual([])
 })

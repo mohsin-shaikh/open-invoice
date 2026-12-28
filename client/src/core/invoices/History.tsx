@@ -72,8 +72,14 @@ function words({ type, data }: DocumentEvent, id: string) {
   if (type === "refund_reversed") return `Refund of ${sum} reversed`
   // Only that it was opened is known, not that anything was sent.
   if (type === "reminder_opened") return `Reminder opened, with ${sum} owed`
-  // Nothing is emailed: it was put at a link for the person to send.
+  // Only that it has a link: an email is its own line.
   if (type === "sent") return `Put online for ${data?.email}`
+  if (type === "emailed") return `Emailed to ${data?.email}${data?.pdf ? "" : ", without a PDF"}`
+  if (type === "bounced") {
+    if (data?.bounce === "hard") return "Email bounced: the address can't get it"
+    return "Email bounced: it couldn't be delivered"
+  }
+  if (type === "complained") return "Email marked as spam"
   if (type === "viewed") return "Viewed online"
   if (type === "link_replaced") return "New link made"
   if (type === "link_closed") return "Link closed"

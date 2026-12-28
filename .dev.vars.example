@@ -15,5 +15,7 @@ ACCESS_CODES=
 # AUTH_SECRET=
 # INVITED_EMAILS=
 # EMAIL_FROM=
+# Optional: where "Report this invoice" writes to.
+# REPORT_EMAIL=
 # Optional: an address of its own for the invoice page, such as https://pay.example.com
 # INVOICE_ORIGIN=

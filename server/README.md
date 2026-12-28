@@ -29,7 +29,8 @@ To run it on your computer, copy `.dev.vars.example` to `.dev.vars`, both at the
 | `DAILY_TOKENS` | `2000000` | Tokens the whole server may use in one UTC day |
 | `AUTH_SECRET` | none | For accounts: 32 characters or more. `openssl rand -hex 32` makes one |
 | `INVITED_EMAILS` | none | For accounts: the addresses that may sign in, comma separated |
-| `EMAIL_FROM` | none | For accounts: the address the codes come from, alone, such as `signin@example.com` |
+| `EMAIL_FROM` | none | For accounts: the address the codes and the invoices come from, alone, such as `billing@example.com` |
+| `REPORT_EMAIL` | none | For accounts, optional: where a client [reports an invoice](#reports-and-stopping-a-business) |
 | `INVOICE_ORIGIN` | none | For accounts, optional: an [address of its own](#an-address-of-its-own) for the invoice page |
 
 The assistant is on only when a provider is named and its key is set. With no access codes, the server refuses every
@@ -59,7 +60,7 @@ but not all, or a bad one, the routes below answer 500 and the log names the set
 
 ### Email
 
-Codes are sent with [Cloudflare Email Service](https://developers.cloudflare.com/email-service/), through the
+Codes and invoices are sent with [Cloudflare Email Service](https://developers.cloudflare.com/email-service/), through the
 `EMAIL` binding in `wrangler.jsonc`. The domain of `EMAIL_FROM` has to be set up in Email Service in your
 Cloudflare account. On the free plan, email only goes to addresses verified in that account.
 
@@ -72,14 +73,15 @@ curl -H 'Origin: http://localhost:8787' -d '{"email":"you@example.com"}' http://
 
 ## Sent invoices
 
-What the app calls once someone is signed in, from Settings → Cloud and from an invoice. No email is sent for an invoice
-yet: the person sends the client's link themselves.
+What the app calls once someone is signed in, from Settings → Cloud and from an invoice. Send puts an invoice online at
+a link and, unless the person turns it off, emails that link to the client with a PDF.
 All are under `/api/v1/cloud`, need the session cookie, and, to change something, the `Origin` header.
 
 | Route | Body | Answers |
 | --- | --- | --- |
 | `PUT /invoices/:id` | `{ "invoice", "client_email", "payment_link" }` | `{ "url", "due" }`; 201 when new, 200 when sent again |
 | `PUT /invoices/:id/settled` | `{ "amount" }`, in cents | `{ "due" }` |
+| `POST /invoices/:id/email` | `{ "email_id" }`, a UUID the app makes | `{ "status", "pdf", "error" }` |
 | `POST /invoices/:id/void` | | `{ "ok": true }` |
 | `POST /invoices/:id/link` | | `{ "url" }` of a new link; the old one stops working |
 | `DELETE /invoices/:id/link` | | `{ "ok": true }` |
@@ -93,6 +95,26 @@ All are under `/api/v1/cloud`, need the session cookie, and, to change something
 - The answers and error codes are typed in `packages/shared/src/cloud/api.ts`.
 - Cloudflare's invocation logs are off in `wrangler.jsonc`, since they'd hold each request's URL.
 
+### An invoice's email
+
+- It goes to the `client_email` sent with the invoice, never to an address in the request.
+- It comes from `<Business> via Open Invoice` at `EMAIL_FROM`. Replies go to the business's address on the invoice,
+  or else to the account's. It holds no tracking and no remote pictures.
+- One `email_id` is sent at most once. Asking again answers `sending`, `sent` or `failed`, and `unknown` when a send
+  has been going for over 2 minutes.
+- A void invoice, a closed link and a stopped business are refused.
+- In a UTC day, a business can send 50 and one invoice 5. A send that fails counts too.
+- The database keeps the ID, the message ID, the status and the times, not the address. Logs hold error codes only.
+
+### The PDF
+
+The PDF is the invoice page, printed with [Browser Run](https://developers.cloudflare.com/browser-run/) through the
+`BROWSER` binding in `wrangler.jsonc`, without counting as a view. If it can't be made, or the binding is missing, the
+email goes with the link alone and the app says so. The free plan allows 10 minutes of browser time a day and one new
+PDF every 10 seconds ([limits](https://developers.cloudflare.com/browser-run/limits/)).
+
+On your computer, `wrangler dev` downloads a Chrome the first time it makes a PDF, and prints with that.
+
 ## The invoice page
 
 What a client opens: `/i/<token>`. It's a second page of the same build (`client/invoice.html`, code in
@@ -101,7 +123,7 @@ so nothing about an invoice is in it, and the page then asks:
 
 | Route under `/api/v1/public` | Answers |
 | --- | --- |
-| `GET /invoices/:token` | `{ "invoice", "status", "settled_outside", "due", "payment_link" }`; the invoice has no `books_id` |
+| `GET /invoices/:token` | `{ "invoice", "status", "settled_outside", "due", "payment_link", "report_to" }`; the invoice has no `books_id` |
 | `POST /invoices/:token/viewed` | `{ "ok": true }`; needs the `Origin` header and takes no body |
 
 - A link that's closed, replaced, unknown or badly formed, a stopped business, and a cloud that's off or set up
@@ -123,6 +145,66 @@ for `localhost`. A wrong value turns off only the cloud.
 - Files that exist are answered before the Worker runs, so on both addresses anyone can still get what's in
   `client/dist`: `/assets/*`, `/index.html` (which opens the app, with empty storage of that address's own),
   `/sw.js`, `/manifest.webmanifest`, `/favicon.svg` and `/invoice.html`. None of them holds anyone's data.
+
+## Set up invoice email
+
+You need a domain on Cloudflare. A `workers.dev` address can't send email.
+
+1. In the Cloudflare dashboard, open Email Service and onboard your domain for sending. Cloudflare adds its DNS records.
+2. Set the Worker secret `EMAIL_FROM` to an address on that domain, such as `billing@example.com`. `AUTH_SECRET` and
+   `INVITED_EMAILS` must be set too.
+3. Optional: set `REPORT_EMAIL` to an address that you read.
+4. Deploy with `npm run deploy`.
+5. Send an invoice to yourself, and check the email and the PDF.
+
+### Bounces and spam reports
+
+This step is optional. Without it, a bounce does not show in History. A queue isn't in `wrangler.jsonc`, so that a
+deploy never needs one.
+
+1. In the dashboard, go to **Queues** and create a queue, such as `open-invoice-email`.
+2. Open the queue's **Subscriptions** tab and select **Subscribe to events**.
+3. Choose Email Sending as the source and your sending domain. Choose the events `message.bounced` and
+   `message.complained`, then select **Subscribe**.
+4. In the queue's settings, add the `open-invoice` Worker as its consumer.
+5. After your next deploy, check that the consumer is still there.
+
+History then shows a bounce or a spam report the next time the app syncs.
+
+### Limits of your Cloudflare plan
+
+- Free plan: email goes only to addresses that you
+  [verified](https://developers.cloudflare.com/email-service/platform/limits/) in your account. Clients get nothing.
+- Workers Paid: any address, up to the daily quota of your account. A new account starts with a low quota.
+
+## Reports and stopping a business
+
+With `REPORT_EMAIL` set, the email and the invoice page have a "Report this invoice" link. It opens the reader's own
+email app, with the invoice's link in the message.
+
+To stop a business, which closes all its links and refuses new sends:
+
+1. In the dashboard, open the `open-invoice` D1 database and its **Console**.
+2. Find the business, by the address of the account that sent the invoice:
+
+   ```sql
+   SELECT b.business_id, u.email FROM businesses b JOIN "user" u ON u.id = b.user_id WHERE u.email = 'name@example.com';
+   ```
+
+   Or find it by the token in the reported link:
+
+   ```sql
+   SELECT business_id FROM invoice_links WHERE token = 'TOKEN';
+   ```
+
+3. Stop it:
+
+   ```sql
+   UPDATE businesses SET stopped_at = coalesce(stopped_at, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+   WHERE business_id = 'BUSINESS_ID';
+   ```
+
+Also take the address out of `INVITED_EMAILS` to end the account's access.
 
 ## The database
 

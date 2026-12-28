@@ -38,6 +38,12 @@ export class InvoiceVoidError extends CloudError {
   }
 }
 
+export class LinkClosedError extends CloudError {
+  constructor() {
+    super("This invoice's link is closed.")
+  }
+}
+
 export class InvoiceTooLargeError extends CloudError {
   constructor() {
     super("This invoice is too large to send.")
