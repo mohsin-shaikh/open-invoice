@@ -11,7 +11,7 @@ import {
 } from "@ui-sdk/react/alert-dialog"
 import { Button } from "@ui-sdk/react/button"
 import { useCallback, useEffect, useRef, useState } from "react"
-import type { CloudStatusAnswer } from "@open-invoice/shared"
+import type { CloudStatusAnswer, CodeAnswer } from "@open-invoice/shared"
 import { chooseAccount, deleteAccount, signOut, turnOff } from "../../cloud/actions"
 import { CloudError } from "../../cloud/api"
 import { useCloudSync } from "../../cloud/useCloudSync"
@@ -65,7 +65,9 @@ function SignIn({ onSignedIn }: { onSignedIn: () => Promise<void> }) {
   const { sync } = useCloudSync()
   const [email, setEmail] = useState("")
   const [code, setCode] = useState("")
-  const [step, setStep] = useState<"email" | "code">("email")
+  // The code that was asked for: only its request can try it. Without one, the address is asked for.
+  const [asked, setAsked] = useState<CodeAnswer | null>(null)
+  const step = asked ? "code" : "email"
   const [problem, setProblem] = useState("")
   const [said, setSaid] = useState("")
   const [busy, setBusy] = useState(false)
@@ -103,21 +105,23 @@ function SignIn({ onSignedIn }: { onSignedIn: () => Promise<void> }) {
         return moveTo(EMAIL_ID)
       }
       setSaid("")
-      await sync.api.requestCode(address)
-      setStep("code")
+      const answer = await sync.api.requestCode(address)
+      setAsked(answer)
       setCode("")
       // Everyone gets the same answer, invited or not.
-      setSaid(`If ${address} is invited, a code is on its way. It lasts 10 minutes.`)
+      setSaid(`If ${address} is invited, a code marked ${answer.label} is on its way. It lasts 10 minutes.`)
       moveTo(CODE_ID)
     })
 
   const signIn = () =>
     run(async () => {
-      if (!/^\d{6}$/.test(code.trim())) {
-        setProblem("Enter the 6 digits from the email.")
+      // The email shows it in two halves.
+      const digits = code.replace(/\s/g, "")
+      if (!/^\d{8}$/.test(digits)) {
+        setProblem("Enter the 8 digits from the email.")
         return moveTo(CODE_ID)
       }
-      await sync.api.signIn(email.trim(), code.trim())
+      await sync.api.signIn(email.trim(), digits, asked!.request)
       await onSignedIn()
     })
 
@@ -133,7 +137,7 @@ function SignIn({ onSignedIn }: { onSignedIn: () => Promise<void> }) {
         void (step === "email" ? sendCode() : signIn())
       }}
     >
-      {step === "email" ? (
+      {!asked ? (
         <TextField
           key="email"
           label="Your email"
@@ -146,11 +150,10 @@ function SignIn({ onSignedIn }: { onSignedIn: () => Promise<void> }) {
       ) : (
         <TextField
           key="code"
-          label="Code from the email"
+          label={`Enter the code from the email marked ${asked.label}`}
           id={CODE_ID}
           autoComplete="one-time-code"
           inputMode="numeric"
-          maxLength={6}
           value={code}
           onValueChange={setCode}
         />
@@ -174,7 +177,7 @@ function SignIn({ onSignedIn }: { onSignedIn: () => Promise<void> }) {
               type="button"
               disabled={busy}
               onClick={() => {
-                setStep("email")
+                setAsked(null)
                 setSaid("")
                 setProblem("")
                 moveTo(EMAIL_ID)

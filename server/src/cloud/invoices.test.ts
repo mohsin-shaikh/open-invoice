@@ -24,7 +24,7 @@ const ENV = {
   INVITED_EMAILS: `${ADA},${BOB}`,
   EMAIL_FROM: "hi@example.com",
 }
-const TABLES = [...OWN, "verification", "cloud_codes", "cloud_limits", "session", "account", "user"]
+const TABLES = [...OWN, "verification", "cloud_code_requests", "cloud_codes", "cloud_limits", "session", "account", "user"]
 const DOC = invoice.document_id
 const UNKNOWN = "00000000-0000-4000-8000-000000000000"
 const SENDING = { invoice, client_email: CLIENT, payment_link: null }
@@ -76,10 +76,10 @@ function setup({ env = ENV, database = db }: { env?: Record<string, string>; dat
   }
 
   async function signIn(email: string) {
-    await ask("POST", "code", { body: { email } })
+    const { request } = (await (await ask("POST", "code", { body: { email } })).json()) as { request: string }
     await Promise.all(work)
-    const code = /\d{6}/.exec(sent.findLast((one) => one.to === email)!.subject)![0]
-    const response = await ask("POST", "sign-in", { body: { email, code } })
+    const code = /\d{4} \d{4}/.exec(sent.findLast((one) => one.to === email)!.subject)![0]
+    const response = await ask("POST", "sign-in", { body: { email, code, request } })
     expect(response.status).toBe(200)
     return response.headers.getSetCookie()[0].split(";")[0]
   }

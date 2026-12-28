@@ -1,9 +1,10 @@
 // Accounts: who may sign in, by a code sent to their email, and who's signed in. Everyone who asks for a
-// code gets the same work and the same answer, so nobody can find out who's invited.
+// code gets the same work and the same answer, so nobody can find out who's invited. Each request has its
+// own code, which only that request can try.
 
 import type { D1Database } from "@cloudflare/workers-types"
-import type { CloudStatusAnswer } from "@open-invoice/shared"
-import { createHash, createHmac } from "node:crypto"
+import type { CloudStatusAnswer, CodeAnswer } from "@open-invoice/shared"
+import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from "node:crypto"
 import type { Context, Hono, MiddlewareHandler } from "hono"
 import type { Log } from "../calls.ts"
 import type { CloudConfig } from "../config.ts"
@@ -13,7 +14,8 @@ import { signInEmail } from "../email/signInEmail.ts"
 import type { Pdf } from "../pdf/pdf.ts"
 import { networkBucket, readEmail } from "./address.ts"
 import { invoiceRoutes } from "./invoices.ts"
-import { newCode, take, tryCode } from "./limits.ts"
+import { forgetBrowser, knownBrowser, rememberBrowser } from "./knownBrowser.ts"
+import { newCode, sendCounts, take, tryCode, tryCounts, useCode } from "./limits.ts"
 import { publicRoutes } from "./publicInvoices.ts"
 import { fail, invalid, readObject } from "./replies.ts"
 
@@ -30,8 +32,15 @@ export type CloudServices = {
 
 const MAX_BODY = 1024
 
-// Not six digits, so it can't match: an uninvited address is checked like any other and always refused.
-const NO_CODE = "uninvited"
+// Four letters from 16 that aren't taken for one another, or for digits.
+const LABEL_LETTERS = "ACDEFHJKMNPRTWXY"
+const newLabel = () => Array.from(randomBytes(4), (byte) => LABEL_LETTERS[byte % LABEL_LETTERS.length]).join("")
+
+// randomInt has no modulo bias.
+const newSignInCode = () => String(randomInt(100_000_000)).padStart(8, "0")
+
+// Each round lets at least one through, and no address has many more codes than this at once.
+const SESSION_TRIES = 15
 
 export type BusinessEnv = { Variables: { db: D1Database; businessId: string; account: string } }
 
@@ -63,8 +72,8 @@ export function createCloud({
     const { secret } = config
     let auth: Promise<Awaited<ReturnType<typeof load>>> | undefined
     const load = async () => {
-      const { createAuth, APIError } = await import("./auth.ts")
-      return { api: createAuth(db, secret, () => report(500, "auth")).api, APIError }
+      const { createAuth } = await import("./auth.ts")
+      return { api: createAuth(db, secret, () => report(500, "auth")).api }
     }
     return {
       db,
@@ -132,16 +141,35 @@ export function createCloud({
     return names.every((name) => typeof record[name] === "string") ? { record } : { refused: invalid(c) }
   }
 
+  const networkOf = (c: Context, cloud: Cloud) => cloud.hash(networkBucket(c.req.header("cf-connecting-ip")))
+
+  // How a request and its code are stored. The code's hash holds for one request and one address.
+  const requestHash = (cloud: Cloud, request: string) => cloud.hash(`request\n${request}`)
+  const codeHash = (cloud: Cloud, request: string, address: string, code: string) =>
+    cloud.hash(`code\n${request}\n${address}\n${code}`)
+
   // Counts this send or try, or gives the refusal.
-  async function limited(c: Context, cloud: Cloud, kind: "send" | "try", email: string) {
-    const keys = {
-      network: cloud.hash(networkBucket(c.req.header("cf-connecting-ip"))),
-      address: cloud.hash(email),
-    }
-    const wait = await take(cloud.db, kind, keys, now())
+  async function limited(c: Context, cloud: Cloud, counts: Parameters<typeof take>[1]) {
+    const wait = await take(cloud.db, counts, now())
     if (wait === null) return null
     c.header("Retry-After", String(wait))
     return fail(c, 429, "rate_limited", "Too many tries. Wait a while, then try again.")
+  }
+
+  // Better Auth makes the session and its cookie, from a code of its own that's used here at once and never
+  // leaves. It keeps one for each address and takes it once, so of two sign-ins at once one can miss: ask again.
+  async function sessionFor(cloud: Cloud, email: string) {
+    const { api } = await cloud.auth()
+    for (let attempt = 1; ; attempt++) {
+      try {
+        const otp = await api.createVerificationOTP({ body: { email, type: "sign-in" } })
+        return await api.signInEmailOTP({ body: { email, otp }, returnHeaders: true })
+      } catch (error) {
+        if (attempt === SESSION_TRIES) throw error
+        // Apart, so they don't meet again.
+        await new Promise((resolve) => setTimeout(resolve, Math.random() * 40 * attempt))
+      }
+    }
   }
 
   function routes(api: Hono) {
@@ -168,50 +196,54 @@ export function createCloud({
         if (body.refused) return body.refused
         const email = readEmail(body.record.email)
         if (!email) return invalid(c)
-        const refused = await limited(c, cloud, "send", email)
+        const address = cloud.hash(email)
+        const browser = knownBrowser(c, cloud.hash, address, now())
+        const refused = await limited(c, cloud, sendCounts(networkOf(c, cloud), address, browser))
         if (refused) return refused
-        const { api } = await cloud.auth()
+        const request = randomBytes(32).toString("base64url")
+        const code = newSignInCode()
+        const label = newLabel()
         // Made and stored for any address; only an invited one is sent it.
-        const code = await api.createVerificationOTP({ body: { email, type: "sign-in" } })
-        await newCode(cloud.db, cloud.hash(email), now())
+        const stored = { request: requestHash(cloud, request), address, code: codeHash(cloud, request, address, code) }
+        await newCode(cloud.db, stored, now())
         if (cloud.invited.has(email))
           cloud.later(
             cloud.mailer
-              .send(signInEmail(email, code))
+              .send(signInEmail(email, code, label))
               .catch((error: unknown) => report(500, "email_failed", { code: failureCode(error) })),
           )
-        return c.json({ ok: true })
+        return c.json<CodeAnswer>({ ok: true, request, label })
       }),
     )
 
     api.post(
       "/v1/cloud/sign-in",
       route(async (c, cloud) => {
-        const body = await fields(c, "email", "code")
+        const body = await fields(c, "email", "code", "request")
         if (body.refused) return body.refused
         const email = readEmail(body.record.email)
-        const { code } = body.record
-        if (!email || !/^\d{6}$/.test(code)) return invalid(c)
-        const refused = await limited(c, cloud, "try", email)
+        const code = body.record.code.replace(/\s/g, "")
+        const { request } = body.record
+        if (!email || !/^\d{8}$/.test(code) || !/^[A-Za-z0-9_-]{43}$/.test(request)) return invalid(c)
+        const refused = await limited(c, cloud, tryCounts(networkOf(c, cloud)))
         if (refused) return refused
 
-        // One answer for a wrong, used or expired code, too many tries, and an address with no invite.
+        // One answer for a wrong, used or expired code, too many tries, a request that's unknown or was made
+        // for another address, and an address with no invite.
         const wrong = () => fail(c, 401, "wrong_code", "That code is wrong or has expired. Ask for a new one.")
-        if (!(await tryCode(cloud.db, cloud.hash(email), now()))) return wrong()
-        const { api, APIError } = await cloud.auth()
-        let signedIn
-        try {
-          signedIn = await api.signInEmailOTP({
-            body: { email, otp: cloud.invited.has(email) ? code : NO_CODE },
-            returnHeaders: true,
-          })
-        } catch (error) {
-          if (error instanceof APIError && error.statusCode < 500) return wrong()
-          throw error
-        }
+        const address = cloud.hash(email)
+        const stored = await tryCode(cloud.db, requestHash(cloud, request), address, now())
+        if (stored === null) return wrong()
+        const given = codeHash(cloud, request, address, code)
+        if (!timingSafeEqual(Buffer.from(given), Buffer.from(stored))) return wrong()
+        if (!(await useCode(cloud.db, requestHash(cloud, request)))) return wrong()
+        if (!cloud.invited.has(email)) return wrong()
+
+        const signedIn = await sessionFor(cloud, email)
         await ensureBusiness(cloud.db, signedIn.response.user.id)
         await deleteExpiredSessions(cloud.db, now())
         for (const value of signedIn.headers.getSetCookie()) c.header("Set-Cookie", value, { append: true })
+        rememberBrowser(c, cloud.hash, address, now())
         return c.json({ email })
       }),
     )
@@ -229,6 +261,7 @@ export function createCloud({
           codeIdentifier: createHash("sha256").update(`sign-in-otp-${user.email}`).digest("base64url"),
           addressHash: cloud.hash(user.email),
         })
+        forgetBrowser(c, cloud.hash, cloud.hash(user.email))
         return signOut(c, cloud)
       }),
     )

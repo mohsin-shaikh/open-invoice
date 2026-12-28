@@ -12,22 +12,32 @@ export const SENDS_PER_DAY = 100
 export const CODE_LIFE = 600_000
 export const CODE_TRIES = 3
 
-// For one clock hour.
+// For one clock hour. A browser that signed in to the address before has its own count, and skips the pair's
+// and the address's, so strangers can't use up what its owner has. Tries have none for an address: that
+// locked its owner out, and the codes sent already hold guessing down.
 export const PER_HOUR = {
-  send: { address: 5, network: 20 },
-  try: { address: 10, network: 50 },
+  send: { network: 20, pair: 3, address: 10, browser: 5 },
+  try: { network: 50 },
 }
 
-// Counts one, or says how many seconds to wait. The network address comes first, so one that's used up
-// can't use up anyone's email address too. A refused one isn't counted.
-export async function take(
-  db: D1Database,
-  kind: keyof typeof PER_HOUR,
-  keys: { network: string; address: string },
-  time: number,
-) {
+type Count = [key: string, limit: number]
+
+// Network and address are keyed hashes. The narrower counts come first, so one that's used up can't use up
+// the wider ones.
+export function sendCounts(network: string, address: string, browser: string | null): Count[] {
+  const { send } = PER_HOUR
+  const first: Count = [`send:network:${network}`, send.network]
+  if (browser) return [first, [`send:browser:${browser}:${address}`, send.browser]]
+  return [first, [`send:pair:${network}:${address}`, send.pair], [`send:address:${address}`, send.address]]
+}
+
+export const tryCounts = (network: string): Count[] => [[`try:network:${network}`, PER_HOUR.try.network]]
+
+// Counts one in each, or says how many seconds to wait. A count that refuses doesn't go up, and the ones
+// after it aren't touched.
+export async function take(db: D1Database, counts: Count[], time: number) {
   const hour = Math.floor(time / HOUR)
-  for (const scope of ["network", "address"] as const) {
+  for (const [key, limit] of counts) {
     const counted = await safely(() =>
       db
         .prepare(
@@ -37,7 +47,7 @@ export async function take(
              hour = max(hour, excluded.hour)
            WHERE excluded.hour > hour OR count < ?3`,
         )
-        .bind(`${kind}:${scope}:${keys[scope]}`, hour, PER_HOUR[kind][scope])
+        .bind(key, hour, limit)
         .run(),
     )
     if (!counted.meta.changes) return Math.ceil(((hour + 1) * HOUR - time) / 1000)
@@ -45,31 +55,48 @@ export async function take(
   return null
 }
 
-// A new code has all its tries. Old rows are cleared here: the limits above keep both tables small.
-export async function newCode(db: D1Database, addressHash: string, time: number) {
+// Old rows are cleared here: the limits above keep both tables small.
+export async function newCode(
+  db: D1Database,
+  { request, address, code }: { request: string; address: string; code: string },
+  time: number,
+) {
   await safely(() =>
     db.batch([
       db
         .prepare(
-          `INSERT INTO cloud_codes (address_hash, tries, expires_at) VALUES (?1, 0, ?2)
-           ON CONFLICT (address_hash) DO UPDATE SET tries = 0, expires_at = excluded.expires_at`,
+          `INSERT INTO cloud_code_requests (request_hash, address_hash, code_hash, tries, expires_at)
+           VALUES (?1, ?2, ?3, 0, ?4)`,
         )
-        .bind(addressHash, time + CODE_LIFE),
-      db.prepare("DELETE FROM cloud_codes WHERE expires_at <= ?1").bind(time),
+        .bind(request, address, code, time + CODE_LIFE),
+      db.prepare("DELETE FROM cloud_code_requests WHERE expires_at <= ?1").bind(time),
       db.prepare("DELETE FROM cloud_limits WHERE hour < ?1").bind(Math.floor(time / HOUR)),
     ]),
   )
 }
 
-// Whether the address's code may be tried once more. One statement, taken before the code is looked at.
-export async function tryCode(db: D1Database, addressHash: string, time: number) {
-  const taken = await safely(() =>
+// Counts a try at this request's code and gives its hash, or null when there's none to try. One statement,
+// taken before the code is compared, so guesses arriving together can't get past the limit.
+export async function tryCode(db: D1Database, request: string, address: string, time: number) {
+  const row = await safely(() =>
     db
-      .prepare("UPDATE cloud_codes SET tries = tries + 1 WHERE address_hash = ?1 AND tries < ?2 AND expires_at > ?3")
-      .bind(addressHash, CODE_TRIES, time)
-      .run(),
+      .prepare(
+        `UPDATE cloud_code_requests SET tries = tries + 1
+         WHERE request_hash = ?1 AND address_hash = ?2 AND tries < ?3 AND expires_at > ?4
+         RETURNING code_hash`,
+      )
+      .bind(request, address, CODE_TRIES, time)
+      .first<{ code_hash: string }>(),
   )
-  return taken.meta.changes > 0
+  return row?.code_hash ?? null
+}
+
+// Uses the code up. Of two that arrive together, one gets true.
+export async function useCode(db: D1Database, request: string) {
+  const row = await safely(() =>
+    db.prepare("DELETE FROM cloud_code_requests WHERE request_hash = ?1 RETURNING request_hash").bind(request).first(),
+  )
+  return row !== null
 }
 
 // Counts one invoice sent, or says how many seconds until the next UTC day. A refused one isn't counted.

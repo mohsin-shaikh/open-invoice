@@ -1,13 +1,12 @@
-// Better Auth, set up for a code by email and nothing else. Its HTTP handler isn't mounted: routes.ts calls
-// its functions, so only the cloud's own routes exist. Imported when a cloud route first needs it.
+// Better Auth, for users and sessions. Its HTTP handler isn't mounted: routes.ts calls its functions, so only
+// the cloud's own routes exist. The code a person types is the routes' own; Better Auth's is made and used
+// inside the server, to start a session. Imported when a route first needs one.
 
 import type { D1Database } from "@cloudflare/workers-types"
 import { createHmac } from "node:crypto"
 import { betterAuth, type BetterAuthOptions } from "better-auth"
 import { emailOTP } from "better-auth/plugins/email-otp"
 import { CODE_LIFE, CODE_TRIES } from "./limits.ts"
-
-export { APIError } from "better-auth/api"
 
 const SESSION_DAYS = 30
 
@@ -35,12 +34,14 @@ export function authOptions(db: D1Database, secret: string, log: () => void) {
     },
     plugins: [
       emailOTP({
-        otpLength: 6,
+        // The same for an address each time, so sign-ins arriving together store one code instead of replacing
+        // each other's. It never leaves the server, and only someone with the secret could work it out.
+        generateOTP: ({ email }) => createHmac("sha256", secret).update(`inner\n${email}`).digest("base64url"),
         expiresIn: CODE_LIFE / 1000,
         allowedAttempts: CODE_TRIES,
         resendStrategy: "rotate",
         storeOTP: { hash: async (code) => createHmac("sha256", secret).update(code).digest("base64url") },
-        // Required, but unused: routes.ts makes the code and sends it itself.
+        // Required, but unused: its codes are never sent.
         sendVerificationOTP: async () => {},
       }),
     ],

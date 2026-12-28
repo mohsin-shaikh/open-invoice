@@ -49,13 +49,53 @@ test("signing in asks for a code, moves to its field, and puts the books with th
   const email = await screen.findByRole("textbox", { name: "Your email" })
   expect(email.closest("[data-agent-hidden]")).not.toBeNull()
   await user.type(email, "ada@example.com{Enter}")
-  const code = await screen.findByRole("textbox", { name: "Code from the email" })
+  const code = await screen.findByRole("textbox", { name: "Enter the code from the email marked KXTR" })
   expect(document.activeElement).toBe(code)
   expect(code.getAttribute("autocomplete")).toBe("one-time-code")
   expect(code.getAttribute("inputmode")).toBe("numeric")
   await user.type(code, "123456{Enter}")
+  expect(screen.getByText("Enter the 8 digits from the email.")).toBeTruthy()
+  await user.clear(code)
+  await user.type(code, "1234 5678{Enter}")
   expect(await screen.findByText("These books are with this account.")).toBeTruthy()
+  expect(cloud.server.requests.find((one) => one.call === "POST /sign-in")!.body).toEqual({
+    email: "ada@example.com",
+    code: "12345678",
+    request: "1".padStart(43, "r"),
+  })
   expect(await store.write(getCloudSetting)).toMatchObject({ business_id: "business-a" })
+})
+
+test("a new code is tried with its own request, and a refused one keeps the old", async () => {
+  const cloud = server()
+  cloud.server.email = null
+  const { user } = await open("settings/cloud", { account: "" })
+  await user.type(await screen.findByRole("textbox", { name: "Your email" }), "ada@example.com{Enter}")
+  const again = await screen.findByRole("button", { name: "Send a new code" })
+  cloud.server.fail = (call) => (call === "POST /code" ? { status: 429, error: "rate_limited", retryAfter: 3600 } : null)
+  await user.click(again)
+  expect(await screen.findByText("Too many tries. Wait 60 minutes, then try again.")).toBeTruthy()
+  expect(screen.getByRole("textbox", { name: /marked KXTR/ })).toBeTruthy()
+  cloud.server.fail = null
+  await user.click(again)
+  await user.type(await screen.findByRole("textbox", { name: /marked MWHA/ }), "12345678{Enter}")
+  await waitFor(() => expect(cloud.calls()).toContain("POST /sign-in"))
+  expect(cloud.server.requests.find((one) => one.call === "POST /sign-in")!.body!.request).toBe("2".padStart(43, "r"))
+})
+
+test("an agent can't see the code or sign in", async () => {
+  const cloud = server()
+  cloud.server.email = null
+  const { user } = await open("settings/cloud", { account: "" })
+  await user.type(await screen.findByRole("textbox", { name: "Your email" }), "ada@example.com{Enter}")
+  await user.type(await screen.findByRole("textbox", { name: /marked KXTR/ }), "12345678")
+  const agent = createAgent()
+  const seen = await act(async () => JSON.stringify(agent.snapshot()))
+  expect(seen).not.toContain("12345678")
+  expect(seen).not.toContain("marked KXTR")
+  const done = await act(() => agent.act({ steps: [{ ref: "Sign in", action: "press" }] }))
+  expect(done.ok).toBe(false)
+  expect(cloud.calls()).not.toContain("POST /sign-in")
 })
 
 test("books with another account are moved only after asking", async () => {

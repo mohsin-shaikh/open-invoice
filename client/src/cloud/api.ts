@@ -4,6 +4,7 @@
 import type {
   CloudErrorCode,
   CloudStatusAnswer,
+  CodeAnswer,
   EmailAnswer,
   EventsAnswer,
   LinkAnswer,
@@ -97,6 +98,12 @@ function isLink(value: unknown): value is string {
   }
 }
 
+const isCode = (value: Fields) =>
+  value.ok === true &&
+  typeof value.request === "string" &&
+  /^[A-Za-z0-9_-]{43}$/.test(value.request) &&
+  typeof value.label === "string" &&
+  /^[A-Z]{4}$/.test(value.label)
 const isStatus = (value: Fields) =>
   typeof value.on === "boolean" && optionalText(value.email) && optionalText(value.business_id)
 const isEvent = (value: unknown) =>
@@ -183,9 +190,14 @@ export function createCloudApi({ fetcher, timeout }: CloudApiOptions = {}) {
 
   return {
     status: () => request<CloudStatusAnswer>("GET", "/status", isStatus),
-    requestCode: (email: string) => request("POST", "/code", ok, { email }),
-    signIn: (email: string, code: string) =>
-      request<{ email: string }>("POST", "/sign-in", (answer) => typeof answer.email === "string", { email, code }),
+    requestCode: (email: string) => request<CodeAnswer>("POST", "/code", isCode, { email }),
+    // `request` is from the answer that sent the code.
+    signIn: (email: string, code: string, asked: string) =>
+      request<{ email: string }>("POST", "/sign-in", (answer) => typeof answer.email === "string", {
+        email,
+        code,
+        request: asked,
+      }),
     signOut: () => request("POST", "/sign-out", ok),
     deleteAccount: () => request("DELETE", "/account", ok),
     sendInvoice: (sent: SentInvoice, client_email: string, payment_link: string | null) =>

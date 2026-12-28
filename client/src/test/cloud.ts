@@ -23,6 +23,7 @@ export function fakeCloud() {
     emailAnswer: { status: "sent", pdf: true, error: null } as EmailAnswer,
   }
   let links = 0
+  let codes = 0
   const link = () => `https://pay.test/i/token-${++links}`
   const reply = (body: unknown, status = 200, headers?: Record<string, string>) =>
     new Response(JSON.stringify(body), { status, headers })
@@ -42,7 +43,11 @@ export function fakeCloud() {
     if (path === "/status") {
       return reply({ on: true, email: server.email, business_id: signedIn ? server.business : null })
     }
-    if (path === "/code") return reply({ ok: true })
+    if (path === "/code") {
+      // Each one new, as the server's are.
+      const request = String(++codes).padStart(43, "r")
+      return reply({ ok: true, request, label: codes === 1 ? "KXTR" : "MWHA" })
+    }
     if (path === "/sign-in") {
       server.email = body.email
       return reply({ email: body.email })

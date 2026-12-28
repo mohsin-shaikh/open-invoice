@@ -46,7 +46,7 @@ export async function deleteAccount(
       gone("cloud_sends", OWN),
       gone("businesses", "user_id = ?1"),
       gone('"verification"', "identifier = ?1", codeIdentifier),
-      gone("cloud_codes", "address_hash = ?1", addressHash),
+      gone("cloud_code_requests", "address_hash = ?1", addressHash),
       gone('"session"', '"userId" = ?1'),
       gone('"account"', '"userId" = ?1'),
       gone('"user"', "id = ?1"),
