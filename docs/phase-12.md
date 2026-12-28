@@ -104,11 +104,25 @@ passkey comes with A2, where connecting payments needs one. The screens come in 
   but not all, or a bad one, only the cloud's routes fail, and the log names the setting, never its value.
 - **By invite.** Only an address in `INVITED_EMAILS` gets a code. Everyone gets the same answer in the same time, so
   nobody can find out who's invited. Taking an address off the list ends its access at its next request.
-- **The code** has 6 digits, works once, lasts 10 minutes and allows 3 tries. It's stored hashed. A new one replaces
-  the old one.
-- **Limits**, in D1 and atomic, as the assistant's are: codes sent and codes tried, for each address and for each
-  network address (`CF-Connecting-IP` only). An uninvited address counts the same as an invited one. Addresses are
-  stored hashed in the counts.
+- **The code** has 8 digits, works once, lasts 10 minutes and allows 3 tries. It's stored hashed.
+- **Each request has its own code.** Asking for one answers with a random `request`, and only that request can try it.
+  So a stranger who asks for someone's address can't replace the owner's code or use up its tries. The email and the
+  screen show the same short `label`, since the owner may also get a code that a stranger asked for.
+- **Limits**, in D1 and atomic, for one clock hour. An uninvited address counts the same as an invited one, and
+  addresses are stored hashed. A network address is `CF-Connecting-IP` only.
+
+  | Counted | Codes sent | Codes tried |
+  | --- | --- | --- |
+  | A network address | 20 | 50 |
+  | An address from one network address | 3 | |
+  | An address, from browsers that never signed in to it | 10 | |
+  | An address, from one browser that did | 5 | |
+
+- **A browser that signed in before** has its own count for that address, and skips the two above it. It's known by an
+  `HttpOnly` cookie, signed with `AUTH_SECRET`, that lasts a year, names no address and stays after signing out. It
+  only counts: it never signs anyone in. So strangers can't lock an owner out of a browser they've used.
+- Tries have no limit for an address, since that is what locked its owner out. Guessing is held down by the codes sent:
+  at most 10 codes of 3 tries in an hour, from strangers, against 100,000,000 numbers.
 - **The session** is an `HttpOnly`, `Secure`, `SameSite=Lax` cookie for 30 days. Nothing about it goes in the books.
 - **Only the routes in the table exist.** Better Auth has many more; each of those answers 404.
 - A request that changes something must come from the app's own origin.
@@ -130,8 +144,8 @@ passkey comes with A2, where connecting payments needs one. The screens come in 
 
 Known limits, to settle before anyone outside is invited:
 
-- Someone who knows an invited address can use up its codes and tries for the hour, which keeps its owner from signing
-  in. Sessions already open aren't affected.
+- Someone with four or more network addresses can still use up an address's 10 codes for the hour, which keeps its owner
+  from signing in on a browser they never used. Without that limit they could fill the owner's inbox instead.
 - An address taken off `INVITED_EMAILS` can't sign in to leave, so its data stays until the server's owner deletes it.
 - Measured locally, the first code or sign-in after a cold start takes about 27 to 44 ms of CPU, and later ones 4 to
   9 ms. Cloudflare's free plan allows 10 ms for a request, so accounts may need the paid plan. A real deploy will tell.

@@ -29,7 +29,7 @@ const ENV = {
   INVITED_EMAILS: `${ADA},${BOB}`,
   EMAIL_FROM: "hi@example.com",
 }
-const TABLES = [...OWN, "verification", "cloud_codes", "cloud_limits", "session", "account", "user"]
+const TABLES = [...OWN, "verification", "cloud_code_requests", "cloud_codes", "cloud_limits", "session", "account", "user"]
 const DOC = invoice.document_id
 const PDF = new TextEncoder().encode("%PDF-1.7 fake").buffer as ArrayBuffer
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`
@@ -90,10 +90,10 @@ function setup({ env = ENV, send, print = async () => PDF }: Options = {}) {
     })
 
   async function person(address: string) {
-    await ask("POST", "code", { email: address })
+    const { request } = (await (await ask("POST", "code", { email: address })).json()) as { request: string }
     await Promise.all(work)
-    const code = /\d{6}/.exec(codes.findLast((one) => one.to === address)!.subject)![0]
-    const response = await ask("POST", "sign-in", { email: address, code })
+    const code = /\d{4} \d{4}/.exec(codes.findLast((one) => one.to === address)!.subject)![0]
+    const response = await ask("POST", "sign-in", { email: address, code, request })
     const cookie = response.headers.getSetCookie()[0].split(";")[0]
     const as = (method: string, path: string, body?: unknown) => ask(method, path, body, cookie)
     const upload = (changes: object = {}, doc = DOC) =>

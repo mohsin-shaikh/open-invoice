@@ -52,6 +52,13 @@ test("a number taken says the books may be an older copy", async () => {
   expect((await failure(api.tellVoid("x"))).message).toMatch(/older copy/)
 })
 
+test("a code's answer must have its request and label", async () => {
+  const good = { ok: true, request: "a".repeat(43), label: "KXTR" }
+  expect(await createCloudApi({ fetcher: answering(good, 200) }).requestCode("a@b.test")).toEqual(good)
+  for (const bad of [{ ok: true }, { ...good, request: "short" }, { ...good, label: "kx" }, { ...good, ok: false }])
+    expect((await failure(createCloudApi({ fetcher: answering(bad, 200) }).requestCode("a@b.test"))).code).toBe("reply")
+})
+
 test("too many requests says how long to wait", async () => {
   const api = createCloudApi({ fetcher: answering({ error: "rate_limited" }, 429, { "retry-after": "600" }) })
   const error = await failure(api.requestCode("a@b.test"))

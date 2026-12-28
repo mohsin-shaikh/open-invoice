@@ -11,6 +11,15 @@ export type CloudStatusAnswer = {
   business_id: string | null
 }
 
+/** `POST /code`: the same for every address, invited or not. */
+export type CodeAnswer = {
+  ok: true
+  /** Only with this can the code that was sent be tried. */
+  request: string
+  /** Four letters, shown on the screen and in the email. */
+  label: string
+}
+
 /** `PUT /invoices/:id` */
 export type SendAnswer = {
   /** The link for the client. */

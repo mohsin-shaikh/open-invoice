@@ -38,10 +38,11 @@ describe("addresses", () => {
 
 describe("the email", () => {
   it("is plain, with the code in the subject and body", () => {
-    const email = signInEmail("ada@example.com", "012345")
-    expect(email.subject).toContain("012345")
+    const email = signInEmail("ada@example.com", "01234567", "KXTR")
+    expect(email.subject).toBe("0123 4567 is your Open Invoice sign-in code (KXTR)")
     for (const body of [email.text, email.html]) {
-      expect(body).toContain("012345")
+      expect(body).toContain("0123 4567")
+      expect(body).toContain("KXTR")
       expect(body).toContain("10 minutes")
       expect(body).toContain("ignore this email")
     }
@@ -52,7 +53,7 @@ describe("the email", () => {
   it("is from the set address, and a failure is logged as a code", async () => {
     const sent: unknown[] = []
     const mailer = createMailer({ send: async (message) => sent.push(message) }, "hi@example.com")
-    await mailer.send(signInEmail("ada@example.com", "012345"))
+    await mailer.send(signInEmail("ada@example.com", "01234567", "KXTR"))
     expect(sent).toMatchObject([{ to: "ada@example.com", from: { email: "hi@example.com", name: "Open Invoice" } }])
     expect(failureCode(Object.assign(new Error("ada@example.com"), { code: "E_RATE_LIMIT_EXCEEDED" }))).toBe(
       "E_RATE_LIMIT_EXCEEDED",

@@ -39,23 +39,28 @@ pages still load.
 
 ## Accounts
 
-A person signs in with a six-digit code sent to their email. There are no passwords. Accounts are off unless
+A person signs in with an eight-digit code sent to their email. There are no passwords. Accounts are off unless
 `AUTH_SECRET`, `INVITED_EMAILS` and `EMAIL_FROM` are all set. The app signs in under Settings → Cloud. With some set
 but not all, or a bad one, the routes below answer 500 and the log names the setting; the rest works.
 
 | Route | Body | Answers |
 | --- | --- | --- |
 | `GET /api/v1/cloud/status` | | `{ "on": true, "email": null, "business_id": null }`, with both when signed in |
-| `POST /api/v1/cloud/code` | `{ "email" }` | `{ "ok": true }`, invited or not |
-| `POST /api/v1/cloud/sign-in` | `{ "email", "code" }` | `{ "email" }` and the session cookie |
+| `POST /api/v1/cloud/code` | `{ "email" }` | `{ "ok": true, "request", "label" }`, invited or not |
+| `POST /api/v1/cloud/sign-in` | `{ "email", "code", "request" }` | `{ "email" }`, the session cookie and the browser's |
 | `POST /api/v1/cloud/sign-out` | | `{ "ok": true }` |
 | `DELETE /api/v1/cloud/account` | | `{ "ok": true }`, after deleting the account and all it sent |
 
-- A code lasts 10 minutes and allows 3 tries. A new one replaces it.
-- In one clock hour, an email address can be sent 5 codes and tried 10 times, and a network address 20 and 50.
+- A code lasts 10 minutes and allows 3 tries. Each request for one has its own: only that `request` can try it, so
+  nobody else who asks can replace it or use up its tries. The email and the screen show the same `label`.
+- In one clock hour, a network address can be sent 20 codes and can try 50 times. An email address can be sent 3
+  from one network address and 10 in all. A code has no other limit on tries.
+- A browser that signed in to an address before can be sent 5 for it an hour, and skips the 3 and the 10. It's known
+  by an `HttpOnly` cookie that lasts a year, holds no address and signs nobody in. It stays after signing out and is
+  dropped when the account is deleted. A browser remembers 4 addresses.
 - A session lasts 30 days. Taking an address out of `INVITED_EMAILS` ends its access at its next request.
 - A request that changes something must have an `Origin` header equal to the address it's sent to.
-- The database keeps each signed-in person's address. Codes, and the addresses in codes and counts, are hashed.
+- The database keeps each signed-in person's address. Requests, codes, and the addresses in them and in counts, are hashed.
 - Changing `AUTH_SECRET` signs everyone out.
 
 ### Email
@@ -69,6 +74,13 @@ the path of a text file holding the email, with the code in it:
 
 ```sh
 curl -H 'Origin: http://localhost:8787' -d '{"email":"you@example.com"}' http://localhost:8787/api/v1/cloud/code
+```
+
+To sign in, send that answer's `request` with the code from the email:
+
+```sh
+curl -i -H 'Origin: http://localhost:8787' -d '{"email":"you@example.com","code":"12345678","request":"REQUEST"}' \
+  http://localhost:8787/api/v1/cloud/sign-in
 ```
 
 ## Sent invoices
