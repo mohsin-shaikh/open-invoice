@@ -71,7 +71,7 @@ If you have a `server/.env` from an earlier version, move it to `.dev.vars` at t
 
 ### Other AI agents
 
-In development, the page also offers its tools through [WebMCP](https://github.com/webmachinelearning/webmcp), so an outside agent such as Claude Code can work in the open page. It goes through the same approval step. [How it all fits together](docs/architecture.md) explains the relay it uses.
+The page offers its tools through standard [WebMCP](https://github.com/webmachinelearning/webmcp), in every build, in a browser that supports it. WebMCP is still an experiment in Chrome: to use it locally, use Chrome 149 or later and turn on `chrome://flags/#enable-webmcp-testing`. An outside agent such as Claude Code can then reach the tools through [Chrome DevTools MCP](https://developer.chrome.com/docs/devtools/agents/webmcp-debugging) started with `--categoryExperimentalWebmcp`, and work in the open page. It goes through the same approval step. [How it all fits together](docs/architecture.md) shows where this sits.
 
 ## Put it online
 

@@ -1,10 +1,6 @@
 import { createAgent, registerTools } from "@ui-sdk/react/agent"
 import { askPerson } from "./askPerson"
 
-if (import.meta.env.DEV) {
-  await import("./relay")
-}
-
 export const agent = createAgent({
   allow: (step, { signal }) =>
     step.confirm ? askPerson({ action: step.confirm }, { signal }) : true,
