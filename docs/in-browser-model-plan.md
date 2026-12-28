@@ -50,11 +50,11 @@ From `src/agent/agent.ts` and the `@ui-sdk` docs (`docs/agents.md` in `@ui-sdk/c
 
 - `createAgent` makes a bridge with three tools: `act`, `query` and `snapshot`. `agentTools` (from `@ui-sdk/core/agent`) holds their names, descriptions and JSON Schemas. Together they come to about 3,200 characters, roughly 800 tokens.
 - `act({ steps })` runs steps such as `{ ref: "Client name", action: "setValue", args: ["Acme"] }` in order. A step finds its component by label, so a model can plan from the words of the task without reading the page first. The docs say `act` is meant for exactly that.
-- In development, the bridge sits on `window.agent`, and `registerTools` also offers it over WebMCP.
+- In development, the bridge sits on `window.agent`. In every build, `registerTools` also offers it over WebMCP, in a browser that supports it.
 
 **How this fits WebMCP and the AI SDK:**
 
-- **WebMCP** is a proposed browser API, from engineers at Microsoft and Google, in which a page registers tools for in-browser AI agents (`navigator.modelContext.registerTool`). The app already supports it through `registerTools` and `@mcp-b/global` (a polyfill, dev only). The on-device model is a second caller of the same three tools: it calls the bridge directly in the page instead of going through WebMCP, and the same approval gate covers both.
+- **WebMCP** is a proposed browser API, from engineers at Microsoft and Google, in which a page registers tools for in-browser AI agents (`navigator.modelContext.registerTool`). The app already supports it through `registerTools`, in browsers that have it. The on-device model is a second caller of the same three tools: it calls the bridge directly in the page instead of going through WebMCP, and the same approval gate covers both.
 - **Vercel's AI SDK:** the repo doesn't use it yet; there's no `ai` or `@ai-sdk/*` in `package.json`. The ui-sdk docs show how to pair `agentTools` with the AI SDK's `useChat`, running each tool call on `agent` in the browser. If the app's chat UI moves to the AI SDK later, the on-device model can sit behind it as a custom model provider, so one chat UI can use the local model or an optional cloud model. That's worth a separate check before we commit to it.
 
 Labels a model would use (checked in the source):

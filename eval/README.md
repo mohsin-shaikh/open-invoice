@@ -83,10 +83,6 @@ collapses to a round button with Escape or its arrow button, and keeps the conve
 reloads. Turn it on with an access code (`server/README.md`). Under each reply, "Ran N steps" (or "Why") opens
 the steps and the time taken, and every run is logged to the console as `Assistant run`.
 
-The dev-only WebMCP relay looks for a local relay on ports 9333 to 9348 of `127.0.0.1` and `[::1]`, and the
-console logs a failed WebSocket for each port when none is running. That's harmless. `?relay=off` stops it for
-this browser (the relay then connects only when asked); `?relay=on` starts it again.
-
 ## Results
 
 History. The local model was removed on 2026-12-24 (`docs/phase-11.md`), so these rows and notes can't be

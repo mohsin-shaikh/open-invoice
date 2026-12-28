@@ -18,12 +18,10 @@ flowchart LR
     Runner["Runner<br/>checks the plan, runs it step by step<br/>(runner.ts, plan.ts, page.ts)"]
     Planner["Planner<br/>(planner.ts, hosted.ts)"]
     Steps["Calls to steps<br/>(planCommand.ts, callSteps.ts, online/)"]
-    Relay["WebMCP relay widget (dev only)<br/>@mcp-b/webmcp-local-relay"]
   end
 
   Server["Our server (Hono)<br/>and a small hosted model"]
-  LocalRelay["Local relay CLI<br/>ws://127.0.0.1:9333–9348"]
-  OutsideAI["Outside AI tools<br/>(e.g. Claude Code via .mcp.json)"]
+  OutsideAI["Outside AI tools<br/>(e.g. Claude Code via Chrome DevTools MCP)"]
 
   UI <--> Store --> File
   Bridge -- "reads and drives the components" --> UI
@@ -34,9 +32,7 @@ flowchart LR
   Runner --> Planner
   Planner -- "command, kind of page, date<br/>(only once it's turned on)" --> Server
   Planner --> Steps
-  Bridge -- "WebMCP tools" --> Relay
-  Relay <-- "WebSocket" --> LocalRelay
-  LocalRelay <--> OutsideAI
+  OutsideAI -- "tools, through the browser's WebMCP" --> Bridge
 ```
 
 ## The parts
@@ -115,11 +111,9 @@ doesn't exist is skipped, and when nothing could be done the answer says why.
 gets a checked plan from the planner, fills in its dates and amounts (`plan.ts`), and runs it with `act`, one press at a time, waiting for each new page. Model
 output never touches the page directly.
 
-**WebMCP relay (dev only).** `client/src/agent/agent.ts` also registers the bridge's three tools with
-WebMCP (`registerTools`, with the `@mcp-b/global` polyfill), so outside AI tools can use the same
-bridge and the same approval dialog. `client/src/agent/relay.ts` adds the relay widget, which looks for a
-local relay program on ports 9333 to 9348 and connects to it over a WebSocket; `.mcp.json` starts
-that program for an MCP client. `?relay=off` stops the port search.
+**WebMCP.** `client/src/agent/agent.ts` also registers the bridge's three tools with the browser's WebMCP
+(`registerTools`), in every build, where the browser supports it. Outside AI tools use the same bridge and
+the same approval dialog.
 
 ## One command: "add a client called Acme, info@acme.com"
 
