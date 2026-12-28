@@ -21,6 +21,8 @@
   // Browser Run, which prints an emailed invoice to a PDF. It creates nothing; without it the email has the
   // link alone. No queue is named here, since one that doesn't exist could stop a deploy: see server/README.md.
   "browser": { "binding": "BROWSER" },
+  // Settings added in the dashboard as plain text stay after a deploy. Secrets always do.
+  "keep_vars": true,
   // Without Cloudflare's own line for each request, which holds its URL and so an invoice's ID. What the
   // server logs itself is kept.
   "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false } },
