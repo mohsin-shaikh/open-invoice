@@ -326,7 +326,7 @@ describe("document_action", () => {
     await seedBooks({ ...initech, issued: [{ client: "Initech" }] })
     await renderBooks("/invoices")
     const result = await ask("delete INV-0001", call("document_action", { kind: "invoice", action: "delete", number: "INV-0001" }))
-    expect(result.message).toContain("Invoice INV-0001 can't be deleted: it's sent.")
+    expect(result.message).toContain("Invoice INV-0001 can't be deleted: it's issued.")
     expect((await savedInvoices())[0].status).toBe("issued")
   })
 

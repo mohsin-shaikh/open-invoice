@@ -85,7 +85,7 @@ describe("runCommand", () => {
     await renderBooks("/invoices")
     const result = await run("what's INV-0001?", "find_invoice", { number: "INV-0001" })
     expect(result.status, result.message).toBe("said")
-    expect(result.message).toMatch(/^INV-0001 for Initech is sent, due .+\. The total is \$100\.00, and \$100\.00 is owed\.$/)
+    expect(result.message).toMatch(/^INV-0001 for Initech is issued, due .+\. The total is \$100\.00, and \$100\.00 is owed\.$/)
     expect(window.location.pathname).toMatch(/^\/invoices\/.+/)
   })
 

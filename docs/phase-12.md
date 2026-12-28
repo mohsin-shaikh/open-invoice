@@ -286,7 +286,6 @@ Known limits:
 
 - An older books file opened by hand isn't noticed, so the server keeps what it was told last until something changes.
 - A backup from before an invoice was sent has no row for it. Sending it again puts that right.
-- The status "Sent" on an unpaid invoice means issued, and was there before Send. The two are easy to mix up.
 
 ## 6. PDF and email
 

@@ -4,7 +4,7 @@ import type { StatusTone } from "./StatusBadge"
 export const documentStates = {
   draft: { label: "Draft", tone: "neutral" },
   void: { label: "Void", tone: "neutral" },
-  sent: { label: "Sent", tone: "neutral" },
+  sent: { label: "Issued", tone: "neutral" },
   partly_paid: { label: "Partly paid", tone: "warning" },
   paid: { label: "Paid", tone: "good" },
   overdue: { label: "Overdue", tone: "bad" },

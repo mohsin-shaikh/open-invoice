@@ -97,7 +97,7 @@ const actionWords: Record<string, string> = {
   credit: "credited",
 }
 
-const OWED = ["Sent", "Partly paid", "Overdue"]
+const OWED = ["Issued", "Partly paid", "Overdue"]
 
 // Which rows an action can be meant for, when only a name was said.
 const forAction: Record<string, (status: string) => boolean> = {
@@ -106,9 +106,9 @@ const forAction: Record<string, (status: string) => boolean> = {
   remind: (status) => OWED.includes(status),
   void: (status) => status !== "Draft" && status !== "Void",
   credit: (status) => status !== "Draft" && status !== "Void",
-  accept: (status) => status === "Sent" || status === "Expired",
-  decline: (status) => status === "Sent" || status === "Expired",
-  invoice: (status) => ["Sent", "Expired", "Accepted"].includes(status),
+  accept: (status) => status === "Issued" || status === "Expired",
+  decline: (status) => status === "Issued" || status === "Expired",
+  invoice: (status) => ["Issued", "Expired", "Accepted"].includes(status),
 }
 
 const recordPage = (kind: Kind) => new RegExp(`^${KINDS[kind].path}/(?!new$)[^/]+$`)
